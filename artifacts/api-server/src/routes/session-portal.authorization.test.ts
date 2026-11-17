@@ -500,14 +500,19 @@ describe("portal administrator access", () => {
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
-  it("removes staff access and blocks later requests from that staff member", async () => {
+  it("blocks an already signed-in staff member after their access is removed", async () => {
     mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
     mocks.state.users.set("invited-user", makeVerifiedUser(invitedEmail));
     const record = makeAccessRecord(invitedEmail);
     mocks.state.accessRecords = [record];
     mocks.state.deletedRecords = [record];
+
+    const allowed = await request("GET", "/admin/team", "invited-user");
+    expect(allowed.status).toBe(200);
+
     const response = await request("DELETE", `/admin/team/members/${invitedEmail}`, "bootstrap-user");
     expect(response.status).toBe(204);
+
     const denied = await request("GET", "/admin/team", "invited-user");
     expect(denied.status).toBe(403);
   });
