@@ -68,6 +68,7 @@ import {
   queueParticipantReminderDeliveries,
   queueSessionReminderDeliveries,
 } from "../lib/scheduled-reminders";
+import { requirePortalAdmin as requireAdmin } from "../middlewares/requirePortalAdmin";
 
 const router: IRouter = Router();
 const GMAIL_STATE_LIFETIME_MS = 10 * 60 * 1000;
@@ -75,43 +76,6 @@ const PARTICIPANT_VERIFICATION_LIFETIME_MS = 30 * 60 * 1000;
 const PARTICIPANT_VERIFICATION_RESEND_MS = 60 * 1000;
 const PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT =
   "If this address can receive a verification link, it will be sent shortly.";
-
-const requireAdmin: RequestHandler = async (req, res, next) => {
-  const { userId } = getAuth(req);
-  const configuredEmail = process.env.PORTAL_ADMIN_EMAIL?.trim().toLowerCase();
-
-  if (!userId) {
-    res.status(401).json({ error: "Sign in is required." });
-    return;
-  }
-
-  const user = await clerkClient.users.getUser(userId);
-  const email = user.primaryEmailAddress
-    ? normalizeEmail(user.primaryEmailAddress.emailAddress)
-    : null;
-  if (
-    email &&
-    isVerifiedEmail(user, email) &&
-    configuredEmail &&
-    email === configuredEmail
-  ) {
-    next();
-    return;
-  }
-  const [access] = email && isVerifiedEmail(user, email)
-    ? await db
-        .select({ email: portalAdminAccessTable.email })
-        .from(portalAdminAccessTable)
-        .where(eq(portalAdminAccessTable.email, email))
-        .limit(1)
-    : [];
-  if (!access) {
-    res.status(403).json({ error: "Administrator access is required." });
-    return;
-  }
-
-  next();
-};
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();

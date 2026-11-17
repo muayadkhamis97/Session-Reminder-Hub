@@ -54,6 +54,7 @@ import NotFound from '@/pages/not-found';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { AdminEmailGroups } from '@/components/admin-email-groups';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 20_000 } },
@@ -516,7 +517,7 @@ function SignOutAction({ language }: { language: Language }) {
   </button>;
 }
 
-type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics' | 'email' | 'team';
+type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics' | 'email' | 'email-groups' | 'team';
 
 function AdminGate() {
   const { language, toggleLanguage, dir } = useLanguage();
@@ -621,6 +622,7 @@ function AdminArea({ language }: { language: Language }) {
     { id: 'participants', label: language === 'ar' ? 'المشاركون' : 'Participants', icon: Users },
     { id: 'analytics', label: language === 'ar' ? 'المشاهدة' : 'Viewing', icon: Activity },
     { id: 'email', label: language === 'ar' ? 'البريد الإلكتروني' : 'Email', icon: Mail },
+    { id: 'email-groups', label: language === 'ar' ? 'مجموعات البريد' : 'Email groups', icon: Users },
     { id: 'team', label: language === 'ar' ? 'إدارة الفريق' : 'Team access', icon: ShieldCheck },
   ];
   if (!isLoaded || teamAccess.isLoading) return <div className="mx-auto max-w-6xl px-5 py-16"><div className="h-12 w-1/3 animate-pulse rounded bg-secondary" /><div className="mt-8 grid gap-4 sm:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}</div></div>;
@@ -719,6 +721,8 @@ function AdminArea({ language }: { language: Language }) {
             </div>}
       </div>
     </section>}
+
+    {tab === 'email-groups' && <AdminEmailGroups language={language} />}
 
     {tab === 'team' && <TeamAccessPanel
       language={language}

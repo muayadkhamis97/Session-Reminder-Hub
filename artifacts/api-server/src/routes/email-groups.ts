@@ -1,0 +1,617 @@
+import {
+  AddAdminEmailGroupMemberBody,
+  AddAdminEmailGroupMemberParams,
+  AddAdminEmailGroupMemberResponse,
+  CreateAdminEmailGroupBody,
+  CreateAdminEmailGroupResponse,
+  DeleteAdminEmailGroupParams,
+  GetAdminEmailGroupParams,
+  GetAdminEmailGroupResponse,
+  ListAdminEmailGroupsResponse,
+  RemoveAdminEmailGroupMemberParams,
+  RemoveAdminEmailGroupMemberResponse,
+  SendAdminEmailGroupBody,
+  SendAdminEmailGroupParams,
+  SendAdminEmailGroupResponse,
+  UpdateAdminEmailGroupBody,
+  UpdateAdminEmailGroupParams,
+  UpdateAdminEmailGroupResponse,
+} from "@workspace/api-zod";
+import {
+  db,
+  emailGroupContactsTable,
+  emailGroupMembersTable,
+  emailGroupsTable,
+  gmailConnectionsTable,
+  participantsTable,
+} from "@workspace/db";
+import { and, asc, count, eq } from "drizzle-orm";
+import { Router, type IRouter } from "express";
+import {
+  decryptRefreshToken,
+  getGmailOAuthConfig,
+  GmailSetupError,
+  refreshGmailAccessToken,
+  sendGmailMessage,
+} from "../lib/gmail";
+import { requirePortalAdmin } from "../middlewares/requirePortalAdmin";
+
+const router: IRouter = Router();
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function normalizeGroupName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "23505"
+  );
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[char];
+  });
+}
+
+function buildEmail(recipient: string, subject: string, body: string): string {
+  const encodedSubject = Buffer.from(subject, "utf8").toString("base64");
+  const html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(body)}</div>`;
+  const message = [
+    `To: ${recipient}`,
+    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(html, "utf8").toString("base64"),
+  ].join("\r\n");
+  return Buffer.from(message, "utf8").toString("base64url");
+}
+
+async function getGroupSummary(id: number) {
+  const [summary] = await db
+    .select({
+      id: emailGroupsTable.id,
+      name: emailGroupsTable.name,
+      createdAt: emailGroupsTable.createdAt,
+      memberCount: count(emailGroupMembersTable.id),
+    })
+    .from(emailGroupsTable)
+    .leftJoin(
+      emailGroupMembersTable,
+      eq(emailGroupMembersTable.groupId, emailGroupsTable.id),
+    )
+    .where(eq(emailGroupsTable.id, id))
+    .groupBy(emailGroupsTable.id);
+  return summary;
+}
+
+async function getGroupMembers(id: number) {
+  const rows = await db
+    .select({
+      id: emailGroupMembersTable.id,
+      participantId: emailGroupMembersTable.participantId,
+      contactId: emailGroupMembersTable.contactId,
+      participantName: participantsTable.name,
+      participantEmail: participantsTable.email,
+      participantLanguage: participantsTable.language,
+      contactEmail: emailGroupContactsTable.email,
+    })
+    .from(emailGroupMembersTable)
+    .leftJoin(
+      participantsTable,
+      eq(emailGroupMembersTable.participantId, participantsTable.id),
+    )
+    .leftJoin(
+      emailGroupContactsTable,
+      eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
+    )
+    .where(eq(emailGroupMembersTable.groupId, id))
+    .orderBy(asc(emailGroupMembersTable.id));
+
+  return rows.flatMap((row) => {
+    const email = row.participantEmail ?? row.contactEmail;
+    if (!email) return [];
+    const isParticipant = row.participantId !== null;
+    return [{
+      id: row.id,
+      source: isParticipant ? "participant" as const : "manual" as const,
+      participantId: row.participantId,
+      contactId: row.contactId,
+      name: row.participantName,
+      email,
+      language:
+        row.participantLanguage === "ar" || row.participantLanguage === "en"
+          ? row.participantLanguage
+          : null,
+    }];
+  });
+}
+
+async function addGroupMember(
+  groupId: number,
+  participantId: number | null,
+  contactId: number | null,
+) {
+  const [member] = await db
+    .insert(emailGroupMembersTable)
+    .values({ groupId, participantId, contactId })
+    .onConflictDoNothing()
+    .returning({ id: emailGroupMembersTable.id });
+  return member;
+}
+
+function parseGroupMember(row: {
+  id: number;
+  participantId: number | null;
+  contactId: number | null;
+  name: string | null;
+  email: string;
+  language: string | null;
+}) {
+  return AddAdminEmailGroupMemberResponse.parse({
+    ...row,
+    source: row.participantId !== null ? "participant" : "manual",
+    language: row.language === "ar" || row.language === "en" ? row.language : null,
+  });
+}
+
+router.get(
+  "/admin/email-groups",
+  requirePortalAdmin,
+  async (_req, res): Promise<void> => {
+    const groups = await db
+      .select({
+        id: emailGroupsTable.id,
+        name: emailGroupsTable.name,
+        createdAt: emailGroupsTable.createdAt,
+        memberCount: count(emailGroupMembersTable.id),
+      })
+      .from(emailGroupsTable)
+      .leftJoin(
+        emailGroupMembersTable,
+        eq(emailGroupMembersTable.groupId, emailGroupsTable.id),
+      )
+      .groupBy(emailGroupsTable.id)
+      .orderBy(asc(emailGroupsTable.name));
+
+    res.json(ListAdminEmailGroupsResponse.parse(groups));
+  },
+);
+
+router.post(
+  "/admin/email-groups",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const parsed = CreateAdminEmailGroupBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const name = normalizeGroupName(parsed.data.name);
+    if (!name) {
+      res.status(400).json({ error: "Enter a group name." });
+      return;
+    }
+
+    try {
+      const [group] = await db
+        .insert(emailGroupsTable)
+        .values({ name })
+        .returning({ id: emailGroupsTable.id });
+      const summary = await getGroupSummary(group.id);
+      if (!summary) {
+        res.status(500).json({ error: "The email group could not be created." });
+        return;
+      }
+      res.status(201).json(CreateAdminEmailGroupResponse.parse(summary));
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        res.status(409).json({ error: "A group with this name already exists." });
+        return;
+      }
+      throw error;
+    }
+  },
+);
+
+router.get(
+  "/admin/email-groups/:id",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = GetAdminEmailGroupParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const group = await getGroupSummary(params.data.id);
+    if (!group) {
+      res.status(404).json({ error: "Email group not found." });
+      return;
+    }
+    res.json(
+      GetAdminEmailGroupResponse.parse({
+        group,
+        members: await getGroupMembers(params.data.id),
+      }),
+    );
+  },
+);
+
+router.patch(
+  "/admin/email-groups/:id",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = UpdateAdminEmailGroupParams.safeParse(req.params);
+    const parsed = UpdateAdminEmailGroupBody.safeParse(req.body);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const name = normalizeGroupName(parsed.data.name);
+    if (!name) {
+      res.status(400).json({ error: "Enter a group name." });
+      return;
+    }
+
+    try {
+      const [updated] = await db
+        .update(emailGroupsTable)
+        .set({ name })
+        .where(eq(emailGroupsTable.id, params.data.id))
+        .returning({ id: emailGroupsTable.id });
+      if (!updated) {
+        res.status(404).json({ error: "Email group not found." });
+        return;
+      }
+      const summary = await getGroupSummary(updated.id);
+      if (!summary) {
+        res.status(404).json({ error: "Email group not found." });
+        return;
+      }
+      res.json(UpdateAdminEmailGroupResponse.parse(summary));
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        res.status(409).json({ error: "A group with this name already exists." });
+        return;
+      }
+      throw error;
+    }
+  },
+);
+
+router.delete(
+  "/admin/email-groups/:id",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = DeleteAdminEmailGroupParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [deleted] = await db
+      .delete(emailGroupsTable)
+      .where(eq(emailGroupsTable.id, params.data.id))
+      .returning({ id: emailGroupsTable.id });
+    if (!deleted) {
+      res.status(404).json({ error: "Email group not found." });
+      return;
+    }
+    res.sendStatus(204);
+  },
+);
+
+router.post(
+  "/admin/email-groups/:id/members",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = AddAdminEmailGroupMemberParams.safeParse(req.params);
+    const parsed = AddAdminEmailGroupMemberBody.safeParse(req.body);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+
+    const hasParticipant = parsed.data.participantId != null;
+    const hasEmail = parsed.data.email != null;
+    if (hasParticipant === hasEmail) {
+      res.status(400).json({ error: "Select a participant or enter an email." });
+      return;
+    }
+    const [group] = await db
+      .select({ id: emailGroupsTable.id })
+      .from(emailGroupsTable)
+      .where(eq(emailGroupsTable.id, params.data.id))
+      .limit(1);
+    if (!group) {
+      res.status(404).json({ error: "Email group not found." });
+      return;
+    }
+
+    let participant: {
+      id: number;
+      name: string;
+      email: string;
+      language: string;
+    } | undefined;
+    let contactId: number | null = null;
+
+    if (hasParticipant) {
+      [participant] = await db
+        .select({
+          id: participantsTable.id,
+          name: participantsTable.name,
+          email: participantsTable.email,
+          language: participantsTable.language,
+        })
+        .from(participantsTable)
+        .where(eq(participantsTable.id, parsed.data.participantId!))
+        .limit(1);
+      if (!participant) {
+        res.status(404).json({ error: "Participant not found." });
+        return;
+      }
+    } else {
+      const email = normalizeEmail(parsed.data.email!);
+      [participant] = await db
+        .select({
+          id: participantsTable.id,
+          name: participantsTable.name,
+          email: participantsTable.email,
+          language: participantsTable.language,
+        })
+        .from(participantsTable)
+        .where(eq(participantsTable.email, email))
+        .limit(1);
+
+      if (!participant) {
+        const [insertedContact] = await db
+          .insert(emailGroupContactsTable)
+          .values({ email })
+          .onConflictDoNothing({ target: emailGroupContactsTable.email })
+          .returning({ id: emailGroupContactsTable.id });
+        if (insertedContact) {
+          contactId = insertedContact.id;
+        } else {
+          const [existingContact] = await db
+            .select({ id: emailGroupContactsTable.id })
+            .from(emailGroupContactsTable)
+            .where(eq(emailGroupContactsTable.email, email))
+            .limit(1);
+          if (!existingContact) {
+            res.status(500).json({ error: "The email contact could not be saved." });
+            return;
+          }
+          contactId = existingContact.id;
+        }
+      }
+    }
+
+    const email = participant?.email ?? normalizeEmail(parsed.data.email!);
+    const existingRows = await db
+      .select({
+        participantEmail: participantsTable.email,
+        contactEmail: emailGroupContactsTable.email,
+      })
+      .from(emailGroupMembersTable)
+      .leftJoin(
+        participantsTable,
+        eq(emailGroupMembersTable.participantId, participantsTable.id),
+      )
+      .leftJoin(
+        emailGroupContactsTable,
+        eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
+      )
+      .where(eq(emailGroupMembersTable.groupId, params.data.id));
+    if (
+      existingRows.some(
+        (row) =>
+          normalizeEmail(row.participantEmail ?? row.contactEmail ?? "") ===
+          normalizeEmail(email),
+      )
+    ) {
+      res.status(409).json({ error: "This recipient is already in the group." });
+      return;
+    }
+
+    const member = await addGroupMember(
+      params.data.id,
+      participant?.id ?? null,
+      contactId,
+    );
+    if (!member) {
+      res.status(409).json({ error: "This recipient is already in the group." });
+      return;
+    }
+    res.status(201).json(
+      parseGroupMember({
+        id: member.id,
+        participantId: participant?.id ?? null,
+        contactId,
+        name: participant?.name ?? null,
+        email,
+        language: participant?.language ?? null,
+      }),
+    );
+  },
+);
+
+router.delete(
+  "/admin/email-groups/:id/members/:memberId",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = RemoveAdminEmailGroupMemberParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [removed] = await db
+      .delete(emailGroupMembersTable)
+      .where(
+        and(
+          eq(emailGroupMembersTable.groupId, params.data.id),
+          eq(emailGroupMembersTable.id, params.data.memberId),
+        ),
+      )
+      .returning({ id: emailGroupMembersTable.id });
+    if (!removed) {
+      res.status(404).json({ error: "Email group member not found." });
+      return;
+    }
+    RemoveAdminEmailGroupMemberResponse.parse(undefined);
+    res.sendStatus(204);
+  },
+);
+
+router.post(
+  "/admin/email-groups/:id/send",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = SendAdminEmailGroupParams.safeParse(req.params);
+    const parsed = SendAdminEmailGroupBody.safeParse(req.body);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    if (!parsed.data.subject.trim() || !parsed.data.body.trim()) {
+      res.status(400).json({ error: "Enter a subject and message." });
+      return;
+    }
+
+    const [group] = await db
+      .select({ id: emailGroupsTable.id })
+      .from(emailGroupsTable)
+      .where(eq(emailGroupsTable.id, params.data.id))
+      .limit(1);
+    if (!group) {
+      res.status(404).json({ error: "Email group not found." });
+      return;
+    }
+
+    const rows = await db
+      .select({
+        id: emailGroupMembersTable.id,
+        participantEmail: participantsTable.email,
+        contactEmail: emailGroupContactsTable.email,
+      })
+      .from(emailGroupMembersTable)
+      .leftJoin(
+        participantsTable,
+        eq(emailGroupMembersTable.participantId, participantsTable.id),
+      )
+      .leftJoin(
+        emailGroupContactsTable,
+        eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
+      )
+      .where(eq(emailGroupMembersTable.groupId, params.data.id));
+
+    const recipients = new Map<string, { email: string; memberId: number }>();
+    for (const row of rows) {
+      const email = row.participantEmail ?? row.contactEmail;
+      if (email) {
+        recipients.set(normalizeEmail(email), {
+          email: normalizeEmail(email),
+          memberId: row.id,
+        });
+      }
+    }
+    if (recipients.size === 0) {
+      res.status(400).json({ error: "Add at least one recipient before sending." });
+      return;
+    }
+
+    const [gmailConnection] = await db
+      .select()
+      .from(gmailConnectionsTable)
+      .limit(1);
+    if (!gmailConnection) {
+      res.status(409).json({
+        error: "Connect a Gmail mailbox in email settings before sending.",
+      });
+      return;
+    }
+
+    let accessToken: string;
+    try {
+      const config = getGmailOAuthConfig();
+      const refreshToken = decryptRefreshToken(
+        gmailConnection.encryptedRefreshToken,
+        config.encryptionKey,
+      );
+      accessToken = await refreshGmailAccessToken(config, refreshToken);
+    } catch (error) {
+      res
+        .status(error instanceof GmailSetupError ? 503 : 502)
+        .json({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Gmail could not authorize the mailbox.",
+        });
+      return;
+    }
+
+    let sent = 0;
+    let failed = 0;
+    for (const recipient of recipients.values()) {
+      try {
+        await sendGmailMessage(
+          accessToken,
+          buildEmail(
+            recipient.email,
+            parsed.data.subject.trim(),
+            parsed.data.body,
+          ),
+        );
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        req.log.warn(
+          {
+            groupId: params.data.id,
+            memberId: recipient.memberId,
+            error: error instanceof Error ? error.message : "Unknown Gmail error",
+          },
+          "Could not send custom email to group recipient",
+        );
+      }
+    }
+
+    res.json(
+      SendAdminEmailGroupResponse.parse({
+        total: recipients.size,
+        sent,
+        failed,
+      }),
+    );
+  },
+);
+
+export default router;

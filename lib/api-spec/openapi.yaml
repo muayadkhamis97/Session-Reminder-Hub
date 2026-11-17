@@ -352,6 +352,193 @@ paths:
           description: This address is already an administrator or has an invitation
         "502":
           description: Clerk could not send the invitation
+  /admin/email-groups:
+    get:
+      operationId: listAdminEmailGroups
+      tags: [admin]
+      summary: List reusable participant email groups
+      responses:
+        "200":
+          description: Email groups and member counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EmailGroup" }
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+    post:
+      operationId: createAdminEmailGroup
+      tags: [admin]
+      summary: Create a participant email group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailGroupInput" }
+      responses:
+        "201":
+          description: Email group created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroup" }
+        "400":
+          description: Invalid group name
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "409":
+          description: A group with this name already exists
+  /admin/email-groups/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: getAdminEmailGroup
+      tags: [admin]
+      summary: Get a group and its recipients
+      responses:
+        "200":
+          description: Email group and recipients
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroupDetails" }
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group not found
+    patch:
+      operationId: updateAdminEmailGroup
+      tags: [admin]
+      summary: Rename an email group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailGroupUpdate" }
+      responses:
+        "200":
+          description: Email group renamed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroup" }
+        "400":
+          description: Invalid group name
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group not found
+        "409":
+          description: A group with this name already exists
+    delete:
+      operationId: deleteAdminEmailGroup
+      tags: [admin]
+      summary: Delete an email group
+      responses:
+        "204":
+          description: Email group deleted
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group not found
+  /admin/email-groups/{id}/members:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: addAdminEmailGroupMember
+      tags: [admin]
+      summary: Add a participant or email to a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailGroupMemberInput" }
+      responses:
+        "201":
+          description: Recipient added to the group
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroupMember" }
+        "400":
+          description: Select a participant or enter a valid email
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group or participant not found
+        "409":
+          description: Recipient is already in the group
+  /admin/email-groups/{id}/members/{memberId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+      - name: memberId
+        in: path
+        required: true
+        schema: { type: integer }
+    delete:
+      operationId: removeAdminEmailGroupMember
+      tags: [admin]
+      summary: Remove a recipient from a group
+      responses:
+        "204":
+          description: Recipient removed from the group
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group member not found
+  /admin/email-groups/{id}/send:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: sendAdminEmailGroup
+      tags: [admin]
+      summary: Send a custom email to a recipient group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailGroupSendInput" }
+      responses:
+        "200":
+          description: Per-recipient send totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroupSendResult" }
+        "400":
+          description: Invalid email content or empty group
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group not found
+        "409":
+          description: Connect a Gmail mailbox before sending
+        "502":
+          description: Gmail could not authorize the mailbox
 components:
   schemas:
     HealthStatus:
@@ -546,4 +733,59 @@ components:
       properties:
         email: { type: string, format: email, maxLength: 320 }
       required: [email]
+    EmailGroup:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        memberCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, memberCount, createdAt]
+    EmailGroupMember:
+      type: object
+      properties:
+        id: { type: integer }
+        source: { type: string, enum: [participant, manual] }
+        participantId: { type: ["integer", "null"] }
+        contactId: { type: ["integer", "null"] }
+        name: { type: ["string", "null"] }
+        email: { type: string, format: email }
+        language: { type: ["string", "null"], enum: [en, ar, null] }
+      required: [id, source, participantId, contactId, name, email, language]
+    EmailGroupDetails:
+      type: object
+      properties:
+        group: { $ref: "#/components/schemas/EmailGroup" }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/EmailGroupMember" }
+      required: [group, members]
+    EmailGroupInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+      required: [name]
+    EmailGroupUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+      required: [name]
+    EmailGroupMemberInput:
+      type: object
+      properties:
+        participantId: { type: ["integer", "null"], minimum: 1 }
+        email: { type: ["string", "null"], format: email, maxLength: 320 }
+    EmailGroupSendInput:
+      type: object
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 200, pattern: "^[^\\r\\n]+$" }
+        body: { type: string, minLength: 1, maxLength: 20000 }
+      required: [subject, body]
+    EmailGroupSendResult:
+      type: object
+      properties:
+        total: { type: integer }
+        sent: { type: integer }
+        failed: { type: integer }
+      required: [total, sent, failed]
 

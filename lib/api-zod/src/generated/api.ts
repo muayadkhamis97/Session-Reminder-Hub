@@ -454,3 +454,159 @@ export const InvitePortalAdminResponse = zod.object({
 })
 
 
+/**
+ * @summary List reusable participant email groups
+ */
+export const ListAdminEmailGroupsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "memberCount": zod.number().int(),
+  "createdAt": zod.coerce.date()
+})
+export const ListAdminEmailGroupsResponse = zod.array(ListAdminEmailGroupsResponseItem)
+
+
+/**
+ * @summary Create a participant email group
+ */
+export const createAdminEmailGroupBodyNameMax = 100;
+
+
+
+export const CreateAdminEmailGroupBody = zod.object({
+  "name": zod.string().min(1).max(createAdminEmailGroupBodyNameMax)
+})
+
+export const CreateAdminEmailGroupResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "memberCount": zod.number().int(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Get a group and its recipients
+ */
+export const GetAdminEmailGroupParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetAdminEmailGroupResponse = zod.object({
+  "group": zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "memberCount": zod.number().int(),
+  "createdAt": zod.coerce.date()
+}),
+  "members": zod.array(zod.object({
+  "id": zod.number().int(),
+  "source": zod.enum(['participant', 'manual']),
+  "participantId": zod.number().int().nullable(),
+  "contactId": zod.number().int().nullable(),
+  "name": zod.string().nullable(),
+  "email": zod.string().email(),
+  "language": zod.union([zod.literal('en'),zod.literal('ar'),zod.literal(null)]).nullable()
+}))
+})
+
+
+/**
+ * @summary Rename an email group
+ */
+export const UpdateAdminEmailGroupParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateAdminEmailGroupBodyNameMax = 100;
+
+
+
+export const UpdateAdminEmailGroupBody = zod.object({
+  "name": zod.string().min(1).max(updateAdminEmailGroupBodyNameMax)
+})
+
+export const UpdateAdminEmailGroupResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "memberCount": zod.number().int(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete an email group
+ */
+export const DeleteAdminEmailGroupParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteAdminEmailGroupResponse = zod.void()
+
+
+/**
+ * @summary Add a participant or email to a group
+ */
+export const AddAdminEmailGroupMemberParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+export const addAdminEmailGroupMemberBodyEmailMax = 320;
+
+
+
+export const AddAdminEmailGroupMemberBody = zod.object({
+  "participantId": zod.number().int().min(1).nullish(),
+  "email": zod.string().email().max(addAdminEmailGroupMemberBodyEmailMax).nullish()
+})
+
+export const AddAdminEmailGroupMemberResponse = zod.object({
+  "id": zod.number().int(),
+  "source": zod.enum(['participant', 'manual']),
+  "participantId": zod.number().int().nullable(),
+  "contactId": zod.number().int().nullable(),
+  "name": zod.string().nullable(),
+  "email": zod.string().email(),
+  "language": zod.union([zod.literal('en'),zod.literal('ar'),zod.literal(null)]).nullable()
+})
+
+
+/**
+ * @summary Remove a recipient from a group
+ */
+export const RemoveAdminEmailGroupMemberParams = zod.object({
+  "id": zod.coerce.number().int(),
+  "memberId": zod.coerce.number().int()
+})
+
+export const RemoveAdminEmailGroupMemberResponse = zod.void()
+
+
+/**
+ * @summary Send a custom email to a recipient group
+ */
+export const SendAdminEmailGroupParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const sendAdminEmailGroupBodySubjectMax = 200;
+
+
+export const sendAdminEmailGroupBodySubjectRegExp = new RegExp('^[^\\r\\n]+$');
+export const sendAdminEmailGroupBodyBodyMax = 20000;
+
+
+
+export const SendAdminEmailGroupBody = zod.object({
+  "subject": zod.string().min(1).max(sendAdminEmailGroupBodySubjectMax).regex(sendAdminEmailGroupBodySubjectRegExp),
+  "body": zod.string().min(1).max(sendAdminEmailGroupBodyBodyMax)
+})
+
+export const SendAdminEmailGroupResponse = zod.object({
+  "total": zod.number().int(),
+  "sent": zod.number().int(),
+  "failed": zod.number().int()
+})
+
+

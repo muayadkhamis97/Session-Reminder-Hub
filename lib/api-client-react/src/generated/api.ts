@@ -31,6 +31,14 @@ import type {
   AdminTeam,
   AnnouncementInput,
   AnnouncementResult,
+  EmailGroup,
+  EmailGroupDetails,
+  EmailGroupInput,
+  EmailGroupMember,
+  EmailGroupMemberInput,
+  EmailGroupSendInput,
+  EmailGroupSendResult,
+  EmailGroupUpdate,
   GmailConnectionStatus,
   HandleAdminGmailCallbackParams,
   HealthStatus,
@@ -1958,5 +1966,712 @@ export const useInvitePortalAdmin = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getInvitePortalAdminMutationOptions(options), queryClient);
+    }
+
+export const getListAdminEmailGroupsUrl = () => {
+
+
+
+
+  return `/api/admin/email-groups`
+}
+
+/**
+ * @summary List reusable participant email groups
+ */
+export const listAdminEmailGroups = async ( options?: Parameters<typeof customFetch>[1]): Promise<EmailGroup[]> => {
+
+  return customFetch<EmailGroup[]>(getListAdminEmailGroupsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminEmailGroupsQueryKey = () => {
+    return [
+    `/api/admin/email-groups`
+    ] as const;
+    }
+
+
+export const getListAdminEmailGroupsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminEmailGroups>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminEmailGroupsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminEmailGroups>>> = ({ signal }) => listAdminEmailGroups({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroups>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminEmailGroupsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminEmailGroups>>>
+export type ListAdminEmailGroupsQueryError = ErrorType<void>
+
+
+export function useListAdminEmailGroups<TData = Awaited<ReturnType<typeof listAdminEmailGroups>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroups>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminEmailGroups>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminEmailGroups>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminEmailGroups<TData = Awaited<ReturnType<typeof listAdminEmailGroups>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroups>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminEmailGroups>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminEmailGroups>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminEmailGroups<TData = Awaited<ReturnType<typeof listAdminEmailGroups>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List reusable participant email groups
+ */
+
+export function useListAdminEmailGroups<TData = Awaited<ReturnType<typeof listAdminEmailGroups>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroups>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminEmailGroupsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminEmailGroupUrl = () => {
+
+
+
+
+  return `/api/admin/email-groups`
+}
+
+/**
+ * @summary Create a participant email group
+ */
+export const createAdminEmailGroup = async (emailGroupInput: EmailGroupInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroup> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailGroup>(getCreateAdminEmailGroupUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailGroupInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminEmailGroupMutationKey = () => ['createAdminEmailGroup'] as const;
+
+export const getCreateAdminEmailGroupMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminEmailGroup>>, TError,CreateAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminEmailGroup>>, TError,CreateAdminEmailGroupMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminEmailGroupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminEmailGroup>>, CreateAdminEmailGroupMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminEmailGroup(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminEmailGroupMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminEmailGroup>>>
+    export type CreateAdminEmailGroupMutationBody = BodyType<EmailGroupInput>
+    export type CreateAdminEmailGroupMutationError = ErrorType<void>
+    export type CreateAdminEmailGroupMutationVariables = {data: BodyType<EmailGroupInput>}
+
+    /**
+ * @summary Create a participant email group
+ */
+export const useCreateAdminEmailGroup = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminEmailGroup>>, TError,CreateAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminEmailGroup>>,
+        TError,
+        CreateAdminEmailGroupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminEmailGroupMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminEmailGroupUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-groups/${id}`
+}
+
+/**
+ * @summary Get a group and its recipients
+ */
+export const getAdminEmailGroup = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroupDetails> => {
+
+  return customFetch<EmailGroupDetails>(getGetAdminEmailGroupUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminEmailGroupQueryKey = (id: number,) => {
+    return [
+    `/api/admin/email-groups/${id}`
+    ] as const;
+    }
+
+
+export const getGetAdminEmailGroupQueryOptions = <TData = Awaited<ReturnType<typeof getAdminEmailGroup>>, TError = ErrorType<void>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroup>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminEmailGroupQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminEmailGroup>>> = ({ signal }) => getAdminEmailGroup(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroup>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminEmailGroupQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminEmailGroup>>>
+export type GetAdminEmailGroupQueryError = ErrorType<void>
+
+
+export function useGetAdminEmailGroup<TData = Awaited<ReturnType<typeof getAdminEmailGroup>>, TError = ErrorType<void>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroup>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailGroup>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailGroup>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminEmailGroup<TData = Awaited<ReturnType<typeof getAdminEmailGroup>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroup>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailGroup>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailGroup>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminEmailGroup<TData = Awaited<ReturnType<typeof getAdminEmailGroup>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroup>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get a group and its recipients
+ */
+
+export function useGetAdminEmailGroup<TData = Awaited<ReturnType<typeof getAdminEmailGroup>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroup>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminEmailGroupQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminEmailGroupUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-groups/${id}`
+}
+
+/**
+ * @summary Rename an email group
+ */
+export const updateAdminEmailGroup = async (id: number,
+    emailGroupUpdate: EmailGroupUpdate, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroup> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailGroup>(getUpdateAdminEmailGroupUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailGroupUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminEmailGroupMutationKey = () => ['updateAdminEmailGroup'] as const;
+
+export const getUpdateAdminEmailGroupMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminEmailGroup>>, TError,UpdateAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminEmailGroup>>, TError,UpdateAdminEmailGroupMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminEmailGroupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminEmailGroup>>, UpdateAdminEmailGroupMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateAdminEmailGroup(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminEmailGroupMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminEmailGroup>>>
+    export type UpdateAdminEmailGroupMutationBody = BodyType<EmailGroupUpdate>
+    export type UpdateAdminEmailGroupMutationError = ErrorType<void>
+    export type UpdateAdminEmailGroupMutationVariables = {id: number;data: BodyType<EmailGroupUpdate>}
+
+    /**
+ * @summary Rename an email group
+ */
+export const useUpdateAdminEmailGroup = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminEmailGroup>>, TError,UpdateAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminEmailGroup>>,
+        TError,
+        UpdateAdminEmailGroupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminEmailGroupMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAdminEmailGroupUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-groups/${id}`
+}
+
+/**
+ * @summary Delete an email group
+ */
+export const deleteAdminEmailGroup = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteAdminEmailGroupUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminEmailGroupMutationKey = () => ['deleteAdminEmailGroup'] as const;
+
+export const getDeleteAdminEmailGroupMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminEmailGroup>>, TError,DeleteAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminEmailGroup>>, TError,DeleteAdminEmailGroupMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminEmailGroupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminEmailGroup>>, DeleteAdminEmailGroupMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAdminEmailGroup(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminEmailGroupMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminEmailGroup>>>
+
+    export type DeleteAdminEmailGroupMutationError = ErrorType<void>
+    export type DeleteAdminEmailGroupMutationVariables = {id: number}
+
+    /**
+ * @summary Delete an email group
+ */
+export const useDeleteAdminEmailGroup = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminEmailGroup>>, TError,DeleteAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminEmailGroup>>,
+        TError,
+        DeleteAdminEmailGroupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminEmailGroupMutationOptions(options), queryClient);
+    }
+
+export const getAddAdminEmailGroupMemberUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-groups/${id}/members`
+}
+
+/**
+ * @summary Add a participant or email to a group
+ */
+export const addAdminEmailGroupMember = async (id: number,
+    emailGroupMemberInput: EmailGroupMemberInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroupMember> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailGroupMember>(getAddAdminEmailGroupMemberUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailGroupMemberInput)
+  }
+);}
+
+
+
+
+
+export const getAddAdminEmailGroupMemberMutationKey = () => ['addAdminEmailGroupMember'] as const;
+
+export const getAddAdminEmailGroupMemberMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAdminEmailGroupMember>>, TError,AddAdminEmailGroupMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addAdminEmailGroupMember>>, TError,AddAdminEmailGroupMemberMutationVariables, TContext> => {
+
+const mutationKey = getAddAdminEmailGroupMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addAdminEmailGroupMember>>, AddAdminEmailGroupMemberMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  addAdminEmailGroupMember(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddAdminEmailGroupMemberMutationResult = NonNullable<Awaited<ReturnType<typeof addAdminEmailGroupMember>>>
+    export type AddAdminEmailGroupMemberMutationBody = BodyType<EmailGroupMemberInput>
+    export type AddAdminEmailGroupMemberMutationError = ErrorType<void>
+    export type AddAdminEmailGroupMemberMutationVariables = {id: number;data: BodyType<EmailGroupMemberInput>}
+
+    /**
+ * @summary Add a participant or email to a group
+ */
+export const useAddAdminEmailGroupMember = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAdminEmailGroupMember>>, TError,AddAdminEmailGroupMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addAdminEmailGroupMember>>,
+        TError,
+        AddAdminEmailGroupMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddAdminEmailGroupMemberMutationOptions(options), queryClient);
+    }
+
+export const getRemoveAdminEmailGroupMemberUrl = (id: number,
+    memberId: number,) => {
+
+
+
+
+  return `/api/admin/email-groups/${id}/members/${memberId}`
+}
+
+/**
+ * @summary Remove a recipient from a group
+ */
+export const removeAdminEmailGroupMember = async (id: number,
+    memberId: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRemoveAdminEmailGroupMemberUrl(id,memberId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveAdminEmailGroupMemberMutationKey = () => ['removeAdminEmailGroupMember'] as const;
+
+export const getRemoveAdminEmailGroupMemberMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAdminEmailGroupMember>>, TError,RemoveAdminEmailGroupMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeAdminEmailGroupMember>>, TError,RemoveAdminEmailGroupMemberMutationVariables, TContext> => {
+
+const mutationKey = getRemoveAdminEmailGroupMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeAdminEmailGroupMember>>, RemoveAdminEmailGroupMemberMutationVariables> = (props) => {
+          const {id,memberId} = props ?? {};
+
+          return  removeAdminEmailGroupMember(id,memberId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveAdminEmailGroupMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeAdminEmailGroupMember>>>
+
+    export type RemoveAdminEmailGroupMemberMutationError = ErrorType<void>
+    export type RemoveAdminEmailGroupMemberMutationVariables = {id: number;memberId: number}
+
+    /**
+ * @summary Remove a recipient from a group
+ */
+export const useRemoveAdminEmailGroupMember = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeAdminEmailGroupMember>>, TError,RemoveAdminEmailGroupMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeAdminEmailGroupMember>>,
+        TError,
+        RemoveAdminEmailGroupMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveAdminEmailGroupMemberMutationOptions(options), queryClient);
+    }
+
+export const getSendAdminEmailGroupUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-groups/${id}/send`
+}
+
+/**
+ * @summary Send a custom email to a recipient group
+ */
+export const sendAdminEmailGroup = async (id: number,
+    emailGroupSendInput: EmailGroupSendInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroupSendResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmailGroupSendResult>(getSendAdminEmailGroupUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(emailGroupSendInput)
+  }
+);}
+
+
+
+
+
+export const getSendAdminEmailGroupMutationKey = () => ['sendAdminEmailGroup'] as const;
+
+export const getSendAdminEmailGroupMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAdminEmailGroup>>, TError,SendAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendAdminEmailGroup>>, TError,SendAdminEmailGroupMutationVariables, TContext> => {
+
+const mutationKey = getSendAdminEmailGroupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendAdminEmailGroup>>, SendAdminEmailGroupMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendAdminEmailGroup(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendAdminEmailGroupMutationResult = NonNullable<Awaited<ReturnType<typeof sendAdminEmailGroup>>>
+    export type SendAdminEmailGroupMutationBody = BodyType<EmailGroupSendInput>
+    export type SendAdminEmailGroupMutationError = ErrorType<void>
+    export type SendAdminEmailGroupMutationVariables = {id: number;data: BodyType<EmailGroupSendInput>}
+
+    /**
+ * @summary Send a custom email to a recipient group
+ */
+export const useSendAdminEmailGroup = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendAdminEmailGroup>>, TError,SendAdminEmailGroupMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendAdminEmailGroup>>,
+        TError,
+        SendAdminEmailGroupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendAdminEmailGroupMutationOptions(options), queryClient);
     }
 

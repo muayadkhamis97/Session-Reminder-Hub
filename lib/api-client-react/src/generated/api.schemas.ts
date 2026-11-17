@@ -360,6 +360,100 @@ export interface AdminInvitationInput {
   email: string;
 }
 
+export interface EmailGroup {
+  id: number;
+  name: string;
+  memberCount: number;
+  createdAt: string;
+}
+
+export type EmailGroupMemberSource = typeof EmailGroupMemberSource[keyof typeof EmailGroupMemberSource];
+
+
+export const EmailGroupMemberSource = {
+  participant: 'participant',
+  manual: 'manual',
+} as const;
+
+/**
+ * @nullable
+ */
+export type EmailGroupMemberLanguage = typeof EmailGroupMemberLanguage[keyof typeof EmailGroupMemberLanguage] | null;
+
+
+export const EmailGroupMemberLanguage = {
+  en: 'en',
+  ar: 'ar',
+} as const;
+
+export interface EmailGroupMember {
+  id: number;
+  source: EmailGroupMemberSource;
+  /** @nullable */
+  participantId: number | null;
+  /** @nullable */
+  contactId: number | null;
+  /** @nullable */
+  name: string | null;
+  email: string;
+  /** @nullable */
+  language: EmailGroupMemberLanguage;
+}
+
+export interface EmailGroupDetails {
+  group: EmailGroup;
+  members: EmailGroupMember[];
+}
+
+export interface EmailGroupInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
+export interface EmailGroupUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
+export interface EmailGroupMemberInput {
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  participantId?: number | null;
+  /**
+     * @maxLength 320
+     * @nullable
+     */
+  email?: string | null;
+}
+
+export interface EmailGroupSendInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @pattern ^[^\r\n]+$
+     */
+  subject: string;
+  /**
+     * @minLength 1
+     * @maxLength 20000
+     */
+  body: string;
+}
+
+export interface EmailGroupSendResult {
+  total: number;
+  sent: number;
+  failed: number;
+}
+
 export type HandleAdminGmailCallbackParams = {
 code?: string;
 state?: string;
