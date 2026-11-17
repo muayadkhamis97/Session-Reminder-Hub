@@ -2675,3 +2675,91 @@ export const useSendAdminEmailGroup = <TError = ErrorType<void>,
       return useMutation(getSendAdminEmailGroupMutationOptions(options), queryClient);
     }
 
+export const getRetryPortalAdminInvitationUrl = () => {
+
+
+
+
+  return `/api/admin/team/invitations/retry`
+}
+
+/**
+ * @summary Send a fresh invitation for an expired administrator invitation
+ */
+export const retryPortalAdminInvitation = async (adminInvitationInput: AdminInvitationInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminAccessEntry> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminAccessEntry>(getRetryPortalAdminInvitationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminInvitationInput)
+  }
+);}
+
+
+
+
+
+export const getRetryPortalAdminInvitationMutationKey = () => ['retryPortalAdminInvitation'] as const;
+
+export const getRetryPortalAdminInvitationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryPortalAdminInvitation>>, TError,RetryPortalAdminInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryPortalAdminInvitation>>, TError,RetryPortalAdminInvitationMutationVariables, TContext> => {
+
+const mutationKey = getRetryPortalAdminInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryPortalAdminInvitation>>, RetryPortalAdminInvitationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  retryPortalAdminInvitation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryPortalAdminInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof retryPortalAdminInvitation>>>
+    export type RetryPortalAdminInvitationMutationBody = BodyType<AdminInvitationInput>
+    export type RetryPortalAdminInvitationMutationError = ErrorType<void>
+    export type RetryPortalAdminInvitationMutationVariables = {data: BodyType<AdminInvitationInput>}
+
+    /**
+ * @summary Send a fresh invitation for an expired administrator invitation
+ */
+export const useRetryPortalAdminInvitation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryPortalAdminInvitation>>, TError,RetryPortalAdminInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryPortalAdminInvitation>>,
+        TError,
+        RetryPortalAdminInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryPortalAdminInvitationMutationOptions(options), queryClient);
+    }
+

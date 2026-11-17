@@ -539,6 +539,36 @@ paths:
           description: Connect a Gmail mailbox before sending
         "502":
           description: Gmail could not authorize the mailbox
+  /admin/team/invitations/retry:
+    post:
+      operationId: retryPortalAdminInvitation
+      tags: [admin]
+      summary: Send a fresh invitation for an expired administrator invitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminInvitationInput"
+      responses:
+        "200":
+          description: Fresh administrator invitation sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccessEntry"
+        "400":
+          description: Invalid email address
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: No saved administrator invitation exists for this address
+        "409":
+          description: The invitation has not expired, another invitation exists, or the address is already active
+        "502":
+          description: Clerk could not send or save the fresh invitation
 components:
   schemas:
     HealthStatus:
@@ -718,9 +748,10 @@ components:
       properties:
         email: { type: string, format: email }
         status: { type: string, enum: [pending, active] }
+        invitationStatus: { type: string, enum: [valid, expired, accepted, revoked] }
         bootstrapOwner: { type: boolean }
         createdAt: { type: ["string", "null"], format: date-time }
-      required: [email, status, bootstrapOwner, createdAt]
+      required: [email, status, invitationStatus, bootstrapOwner, createdAt]
     AdminTeam:
       type: object
       properties:

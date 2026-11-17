@@ -429,6 +429,7 @@ export const GetAdminTeamAccessResponse = zod.object({
   "admins": zod.array(zod.object({
   "email": zod.string().email(),
   "status": zod.enum(['pending', 'active']),
+  "invitationStatus": zod.enum(['valid', 'expired', 'accepted', 'revoked']),
   "bootstrapOwner": zod.boolean(),
   "createdAt": zod.coerce.date().nullable()
 }))
@@ -449,6 +450,7 @@ export const InvitePortalAdminBody = zod.object({
 export const InvitePortalAdminResponse = zod.object({
   "email": zod.string().email(),
   "status": zod.enum(['pending', 'active']),
+  "invitationStatus": zod.enum(['valid', 'expired', 'accepted', 'revoked']),
   "bootstrapOwner": zod.boolean(),
   "createdAt": zod.coerce.date().nullable()
 })
@@ -607,6 +609,26 @@ export const SendAdminEmailGroupResponse = zod.object({
   "total": zod.number().int(),
   "sent": zod.number().int(),
   "failed": zod.number().int()
+})
+
+
+/**
+ * @summary Send a fresh invitation for an expired administrator invitation
+ */
+export const retryPortalAdminInvitationBodyEmailMax = 320;
+
+
+
+export const RetryPortalAdminInvitationBody = zod.object({
+  "email": zod.string().email().max(retryPortalAdminInvitationBodyEmailMax)
+})
+
+export const RetryPortalAdminInvitationResponse = zod.object({
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'active']),
+  "invitationStatus": zod.enum(['valid', 'expired', 'accepted', 'revoked']),
+  "bootstrapOwner": zod.boolean(),
+  "createdAt": zod.coerce.date().nullable()
 })
 
 

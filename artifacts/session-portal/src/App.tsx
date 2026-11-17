@@ -40,6 +40,7 @@ import {
   useUpdateSession,
   type AdminAccessEntry,
   type Session,
+  useRetryPortalAdminInvitation,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -731,6 +732,10 @@ function AdminArea({ language }: { language: Language }) {
         void queryClient.invalidateQueries({ queryKey: getGetAdminTeamAccessQueryKey() });
         setNotice(language === 'ar' ? 'تم إرسال دعوة المسؤول.' : 'Administrator invitation sent.');
       }}
+      onRetrySuccess={() => {
+        void queryClient.invalidateQueries({ queryKey: getGetAdminTeamAccessQueryKey() });
+        setNotice(language === 'ar' ? 'تم إرسال دعوة جديدة للمسؤول.' : 'A fresh administrator invitation was sent.');
+      }}
     />}
 
     {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}
@@ -746,15 +751,19 @@ function TeamAccessPanel({
   language,
   admins,
   onInviteSuccess,
+  onRetrySuccess,
 }: {
   language: Language;
   admins: AdminAccessEntry[];
   onInviteSuccess: () => void;
+  onRetrySuccess: () => void;
 }) {
   const isAr = language === 'ar';
   const invite = useInvitePortalAdmin();
+  const retryInvite = useRetryPortalAdminInvitation();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
+  const [retryError, setRetryError] = useState<{ email: string; message: string } | null>(null);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -780,6 +789,23 @@ function TeamAccessPanel({
           } else {
             setError(isAr ? 'تعذّر إرسال الدعوة. تحقق من الإعدادات وحاول مرة أخرى.' : 'The invitation could not be delivered. Check the setup and try again.');
           }
+        },
+      },
+    );
+  };
+
+  const retryInvitation = (address: string) => {
+    setRetryError(null);
+    retryInvite.mutate(
+      { data: { email: address } },
+      {
+        onSuccess: onRetrySuccess,
+        onError: (cause) => {
+          const status = (cause as { status?: number }).status;
+          const message = status === 409
+            ? (isAr ? 'لا يمكن إعادة إرسال هذه الدعوة الآن. حدّث القائمة للتحقق من حالتها.' : 'This invitation can no longer be retried. Refresh the list to check its status.')
+            : (isAr ? 'تعذّر إرسال الدعوة الجديدة. يرجى المحاولة مرة أخرى.' : 'The fresh invitation could not be delivered. Please try again.');
+          setRetryError({ email: address, message });
         },
       },
     );
@@ -835,18 +861,41 @@ function TeamAccessPanel({
         {admins.length === 0
           ? <div className="mt-5 rounded-xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">{isAr ? 'لا يوجد مسؤولون لعرضهم.' : 'No administrators to show.'}</div>
           : <ul className="mt-4 divide-y divide-border" data-testid="list-admin-team">
-            {admins.map((admin) => <li key={admin.email} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"><Mail size={15} /></span>
-                <div className="min-w-0">
-                  <p className="break-all text-sm font-medium">{admin.email}</p>
-                  {admin.bootstrapOwner && <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{isAr ? 'المسؤول الأساسي المحمي' : 'Protected bootstrap owner'}</p>}
+            {admins.map((admin) => <li key={admin.email} className="py-4 first:pt-0 last:pb-0">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"><Mail size={15} /></span>
+                  <div className="min-w-0">
+                    <p className="break-all text-sm font-medium">{admin.email}</p>
+                    {admin.bootstrapOwner && <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{isAr ? 'المسؤول الأساسي المحمي' : 'Protected bootstrap owner'}</p>}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${admin.status === 'active' ? 'bg-emerald-50 text-emerald-700' : admin.invitationStatus === 'expired' ? 'bg-destructive/10 text-destructive' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-admin-${admin.status}`}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {admin.status === 'active'
+                      ? (isAr ? 'نشط' : 'Active')
+                      : admin.invitationStatus === 'expired'
+                        ? (isAr ? 'انتهت صلاحية الدعوة' : 'Invitation expired')
+                        : admin.invitationStatus === 'accepted'
+                          ? (isAr ? 'قُبلت؛ يلزم تأكيد البريد' : 'Accepted; verify email')
+                          : admin.invitationStatus === 'revoked'
+                            ? (isAr ? 'الدعوة غير متاحة' : 'Invitation unavailable')
+                            : (isAr ? 'الدعوة صالحة بانتظار القبول' : 'Invitation pending · valid')}
+                  </span>
+                  {admin.status === 'pending' && admin.invitationStatus === 'expired' && <button
+                    type="button"
+                    onClick={() => retryInvitation(admin.email)}
+                    disabled={retryInvite.isPending}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-[10px] font-semibold hover:bg-secondary disabled:opacity-50"
+                    data-testid={`button-retry-admin-invitation-${admin.email}`}
+                  >
+                    {retryInvite.isPending ? <LoaderCircle size={13} className="animate-spin" /> : <Send size={13} />}
+                    {isAr ? 'إعادة إرسال الدعوة' : 'Send fresh invitation'}
+                  </button>}
                 </div>
               </div>
-              <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${admin.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-admin-${admin.status}`}>
-                <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                {admin.status === 'active' ? (isAr ? 'نشط' : 'Active') : (isAr ? 'بانتظار القبول' : 'Invitation pending')}
-              </span>
+              {retryError?.email === admin.email && <p className="mt-2 text-xs text-destructive" role="alert" data-testid={`status-admin-retry-error-${admin.email}`}>{retryError.message}</p>}
             </li>)}
           </ul>}
       </div>

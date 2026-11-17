@@ -343,9 +343,20 @@ export const AdminAccessEntryStatus = {
   active: 'active',
 } as const;
 
+export type AdminAccessEntryInvitationStatus = typeof AdminAccessEntryInvitationStatus[keyof typeof AdminAccessEntryInvitationStatus];
+
+
+export const AdminAccessEntryInvitationStatus = {
+  valid: 'valid',
+  expired: 'expired',
+  accepted: 'accepted',
+  revoked: 'revoked',
+} as const;
+
 export interface AdminAccessEntry {
   email: string;
   status: AdminAccessEntryStatus;
+  invitationStatus: AdminAccessEntryInvitationStatus;
   bootstrapOwner: boolean;
   /** @nullable */
   createdAt: string | null;

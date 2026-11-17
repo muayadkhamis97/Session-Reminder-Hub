@@ -5,11 +5,13 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AdminAccessEntryInvitationStatus } from './adminAccessEntryInvitationStatus';
 import type { AdminAccessEntryStatus } from './adminAccessEntryStatus';
 
 export interface AdminAccessEntry {
   email: string;
   status: AdminAccessEntryStatus;
+  invitationStatus: AdminAccessEntryInvitationStatus;
   bootstrapOwner: boolean;
   /** @nullable */
   createdAt: Date | null;

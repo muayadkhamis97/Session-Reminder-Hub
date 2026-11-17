@@ -7,6 +7,7 @@
  */
 
 export * from './adminAccessEntry';
+export * from './adminAccessEntryInvitationStatus';
 export * from './adminAccessEntryStatus';
 export * from './adminInvitationInput';
 export * from './adminOverview';

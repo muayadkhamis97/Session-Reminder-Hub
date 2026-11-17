@@ -31,6 +31,8 @@ import {
   UpdateSessionBody,
   UpdateSessionParams,
   UpdateSessionResponse,
+  RetryPortalAdminInvitationBody,
+  RetryPortalAdminInvitationResponse,
 } from "@workspace/api-zod";
 import {
   db,
@@ -95,7 +97,22 @@ function getClerkErrorCode(error: unknown): string | null {
   return errors?.[0]?.code ?? null;
 }
 
-router.get("/admin/team", requireAdmin, async (_req, res): Promise<void> => {
+type PortalInvitationStatus = "valid" | "expired" | "accepted" | "revoked";
+
+async function getPortalInvitationStatus(
+  invitationId: string,
+): Promise<PortalInvitationStatus> {
+  const invitations = await clerkClient.invitations.getInvitationList({
+    query: invitationId,
+    limit: 1,
+  });
+  const invitation = invitations.data.find((item) => item.id === invitationId);
+  if (!invitation) return "revoked";
+  if (invitation.status === "pending") return "valid";
+  return invitation.status;
+}
+
+router.get("/admin/team", requireAdmin, async (req, res): Promise<void> => {
   const records = await db
     .select()
     .from(portalAdminAccessTable)
@@ -128,12 +145,40 @@ router.get("/admin/team", requireAdmin, async (_req, res): Promise<void> => {
     }
   }
 
+  const pendingRecords = records.filter(
+    (record) =>
+      record.email !== bootstrapEmail && !activeEmails.has(record.email),
+  );
+  const invitationStatuses = new Map<string, PortalInvitationStatus>();
+  try {
+    for (let index = 0; index < pendingRecords.length; index += 10) {
+      const batch = pendingRecords.slice(index, index + 10);
+      const statuses = await Promise.all(
+        batch.map(async (record) => [
+          record.email,
+          await getPortalInvitationStatus(record.clerkInvitationId),
+        ] as const),
+      );
+      for (const [email, status] of statuses) {
+        invitationStatuses.set(email, status);
+      }
+    }
+  } catch (error) {
+    const code = getClerkErrorCode(error);
+    req.log.error({ code }, "Clerk could not check administrator invitation status");
+    res.status(502).json({
+      error: "Clerk could not check administrator invitation status.",
+    });
+    return;
+  }
+
   const admins = [
     ...(bootstrapEmail
       ? [
           {
             email: bootstrapEmail,
             status: "active" as const,
+            invitationStatus: "accepted" as const,
             bootstrapOwner: true,
             createdAt: null,
           },
@@ -144,6 +189,9 @@ router.get("/admin/team", requireAdmin, async (_req, res): Promise<void> => {
       .map((record) => ({
         email: record.email,
         status: activeEmails.has(record.email) ? "active" as const : "pending" as const,
+        invitationStatus: activeEmails.has(record.email)
+          ? "accepted" as const
+          : invitationStatuses.get(record.email) ?? "revoked" as const,
         bootstrapOwner: false,
         createdAt: record.createdAt,
       })),
@@ -151,6 +199,208 @@ router.get("/admin/team", requireAdmin, async (_req, res): Promise<void> => {
 
   res.json(GetAdminTeamAccessResponse.parse({ admins }));
 });
+
+router.post(
+  "/admin/team/invitations/retry",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const parsed = RetryPortalAdminInvitationBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Enter a valid email address." });
+      return;
+    }
+
+    const email = normalizeEmail(parsed.data.email);
+    const bootstrapEmail = process.env.PORTAL_ADMIN_EMAIL
+      ? normalizeEmail(process.env.PORTAL_ADMIN_EMAIL)
+      : null;
+    if (email === bootstrapEmail) {
+      res.status(409).json({
+        error: "This address already belongs to the protected bootstrap administrator.",
+      });
+      return;
+    }
+
+    const [existing] = await db
+      .select()
+      .from(portalAdminAccessTable)
+      .where(eq(portalAdminAccessTable.email, email))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({
+        error: "No saved administrator invitation exists for this address.",
+      });
+      return;
+    }
+
+    let isAlreadyActive = false;
+    try {
+      const users = await clerkClient.users.getUserList({
+        emailAddress: [email],
+        limit: 500,
+      });
+      isAlreadyActive = users.data.some((user) => {
+        const primaryEmail = user.primaryEmailAddress
+          ? normalizeEmail(user.primaryEmailAddress.emailAddress)
+          : null;
+        return (
+          primaryEmail === email &&
+          isVerifiedEmail(user, email)
+        );
+      });
+    } catch (error) {
+      const code = getClerkErrorCode(error);
+      req.log.error({ code }, "Clerk could not check administrator access");
+      res.status(502).json({ error: "Clerk could not check administrator access." });
+      return;
+    }
+    if (isAlreadyActive) {
+      res.status(409).json({
+        error: "This address already has active administrator access.",
+      });
+      return;
+    }
+
+    let invitationStatus: PortalInvitationStatus;
+    try {
+      invitationStatus = await getPortalInvitationStatus(
+        existing.clerkInvitationId,
+      );
+    } catch (error) {
+      const code = getClerkErrorCode(error);
+      req.log.error({ code }, "Clerk could not check administrator invitation status");
+      res.status(502).json({
+        error: "Clerk could not check administrator invitation status.",
+      });
+      return;
+    }
+    if (invitationStatus !== "expired") {
+      res.status(409).json({
+        error: "Only expired administrator invitations can be retried.",
+      });
+      return;
+    }
+
+    try {
+      const invitations = await clerkClient.invitations.getInvitationList({
+        query: email,
+        limit: 100,
+      });
+      const otherPendingInvitation = invitations.data.some(
+        (invitation) =>
+          invitation.id !== existing.clerkInvitationId &&
+          normalizeEmail(invitation.emailAddress) === email &&
+          invitation.status === "pending",
+      );
+      if (otherPendingInvitation) {
+        res.status(409).json({
+          error: "A newer pending Clerk invitation already exists for this address.",
+        });
+        return;
+      }
+    } catch (error) {
+      const code = getClerkErrorCode(error);
+      req.log.error({ code }, "Clerk could not check for duplicate invitations");
+      res.status(502).json({
+        error: "Clerk could not check for another pending invitation.",
+      });
+      return;
+    }
+
+    const { userId } = getAuth(req);
+    if (!userId) {
+      res.status(401).json({ error: "Sign in is required." });
+      return;
+    }
+
+    let invitation: Awaited<
+      ReturnType<typeof clerkClient.invitations.createInvitation>
+    >;
+    try {
+      invitation = await clerkClient.invitations.createInvitation({
+        emailAddress: email,
+        expiresInDays: 30,
+        ignoreExisting: true,
+        redirectUrl: new URL("/sign-up", getPublicOrigin(req)).toString(),
+      });
+    } catch (error) {
+      const code = getClerkErrorCode(error);
+      const status =
+        error && typeof error === "object" && "status" in error
+          ? Number((error as { status?: unknown }).status)
+          : 0;
+      if (status === 409 || status === 422 || code?.includes("exists")) {
+        res.status(409).json({
+          error: "A Clerk account or invitation already exists for this address.",
+        });
+        return;
+      }
+      req.log.error({ status, code }, "Clerk could not send a fresh portal admin invitation");
+      res.status(502).json({
+        error: "Clerk could not deliver the fresh invitation. Please try again.",
+      });
+      return;
+    }
+
+    let record: typeof portalAdminAccessTable.$inferSelect | undefined;
+    try {
+      [record] = await db
+        .update(portalAdminAccessTable)
+        .set({
+          clerkInvitationId: invitation.id,
+          invitedByUserId: userId,
+        })
+        .where(
+          and(
+            eq(portalAdminAccessTable.email, email),
+            eq(
+              portalAdminAccessTable.clerkInvitationId,
+              existing.clerkInvitationId,
+            ),
+          ),
+        )
+        .returning();
+    } catch (error) {
+      try {
+        await clerkClient.invitations.revokeInvitation(invitation.id);
+      } catch (revokeError) {
+        req.log.error(
+          { err: revokeError },
+          "Could not revoke an invitation after updating access failed",
+        );
+      }
+      req.log.error({ err: error }, "Could not update the portal admin invitation");
+      res.status(502).json({
+        error: "The fresh invitation could not be saved. Please try again.",
+      });
+      return;
+    }
+    if (!record) {
+      try {
+        await clerkClient.invitations.revokeInvitation(invitation.id);
+      } catch (revokeError) {
+        req.log.error(
+          { err: revokeError },
+          "Could not revoke a duplicate portal admin invitation",
+        );
+      }
+      res.status(409).json({
+        error: "Another administrator refreshed this invitation. Reload the team list.",
+      });
+      return;
+    }
+
+    res.json(
+      RetryPortalAdminInvitationResponse.parse({
+        email: record.email,
+        status: "pending",
+        invitationStatus: "valid",
+        bootstrapOwner: false,
+        createdAt: record.createdAt,
+      }),
+    );
+  },
+);
 
 router.post(
   "/admin/team/invitations",
@@ -260,6 +510,7 @@ router.post(
         InvitePortalAdminResponse.parse({
           email: record.email,
           status: "pending",
+          invitationStatus: "valid",
           bootstrapOwner: false,
           createdAt: record.createdAt,
         }),
