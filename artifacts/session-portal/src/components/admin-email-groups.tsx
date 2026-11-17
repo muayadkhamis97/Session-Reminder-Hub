@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, Check, ChevronRight, Mail, Plus, Search, Send, Trash2, Users, X,
+  AlertTriangle, Check, ChevronRight, History, Mail, Plus, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
+  getGetAdminEmailGroupSendQueryKey,
   getGetAdminEmailGroupQueryKey,
   getGetAdminGmailStatusQueryKey,
+  getListAdminEmailGroupSendsQueryKey,
   getListAdminEmailGroupsQueryKey,
   getListParticipantsQueryKey,
   useAddAdminEmailGroupMember,
@@ -13,7 +15,9 @@ import {
   useCreateAdminEmailGroup,
   useDeleteAdminEmailGroup,
   useGetAdminEmailGroup,
+  useGetAdminEmailGroupSend,
   useGetAdminGmailStatus,
+  useListAdminEmailGroupSends,
   useListAdminEmailGroups,
   useListParticipants,
   useRemoveAdminEmailGroupMember,
@@ -38,6 +42,9 @@ type Copy = {
   loadError: string; created: string; saved: string; deleted: string; memberAdded: string;
   memberRemoved: string; sendError: string; memberError: string; groupError: string;
   createdAt: string; recipients: string; emptySend: string;
+  history: string; historyIntro: string; noHistory: string; historyLoadError: string;
+  historyDetails: string; historyClose: string; statusSent: string; statusFailed: string;
+  statusPending: string; historyGroup: string; historyDate: string;
   bulkTitle: string; bulkHelp: string; bulkInputLabel: string; bulkPlaceholder: string;
   bulkUpload: string; bulkReview: string; bulkAdd: string; bulkClear: string;
   bulkNew: string; bulkRegistered: string; bulkExisting: string; bulkRepeated: string;
@@ -69,6 +76,10 @@ const text: Record<Language, Copy> = {
     sendError: 'The message could not be sent. Please try again.', memberError: 'Recipient change failed. Please try again.',
     groupError: 'The group could not be saved. Please try again.', createdAt: 'Created',
     recipients: 'Recipients will not see one another’s addresses.', emptySend: 'Add at least one recipient before composing.',
+    history: 'Past sends', historyIntro: 'Review group messages and individual delivery outcomes.',
+    noHistory: 'No group emails have been sent yet.', historyLoadError: 'We could not load send history.',
+    historyDetails: 'Recipient outcomes', historyClose: 'Hide recipients', statusSent: 'Sent',
+    statusFailed: 'Failed', statusPending: 'Pending', historyGroup: 'Group', historyDate: 'Sent',
     bulkTitle: 'Add many recipients', bulkHelp: 'Paste email addresses or upload a CSV. Review every row before saving.',
     bulkInputLabel: 'Paste emails or CSV rows', bulkPlaceholder: 'name@example.com, another@example.com',
     bulkUpload: 'Choose CSV file', bulkReview: 'Preview recipients', bulkAdd: 'Add selected recipients',
@@ -102,6 +113,10 @@ const text: Record<Language, Copy> = {
     sendError: 'تعذّر إرسال الرسالة. يرجى المحاولة مرة أخرى.', memberError: 'تعذّر تحديث المستلم. يرجى المحاولة مرة أخرى.',
     groupError: 'تعذّر حفظ المجموعة. يرجى المحاولة مرة أخرى.', createdAt: 'تاريخ الإنشاء',
     recipients: 'لن يرى المستلمون عناوين البريد الإلكتروني لبعضهم.', emptySend: 'أضف مستلمًا واحدًا على الأقل قبل كتابة الرسالة.',
+    history: 'سجل الإرسال', historyIntro: 'راجع رسائل المجموعات ونتائج التسليم لكل مستلم.',
+    noHistory: 'لم يتم إرسال رسائل للمجموعات بعد.', historyLoadError: 'تعذّر تحميل سجل الإرسال.',
+    historyDetails: 'نتائج المستلمين', historyClose: 'إخفاء المستلمين', statusSent: 'تم الإرسال',
+    statusFailed: 'فشل الإرسال', statusPending: 'قيد الانتظار', historyGroup: 'المجموعة', historyDate: 'تاريخ الإرسال',
     bulkTitle: 'إضافة عدة مستلمين', bulkHelp: 'الصق عناوين البريد أو ارفع ملف CSV. راجع كل صف قبل الحفظ.',
     bulkInputLabel: 'الصق العناوين أو صفوف CSV', bulkPlaceholder: 'name@example.com, another@example.com',
     bulkUpload: 'اختيار ملف CSV', bulkReview: 'معاينة المستلمين', bulkAdd: 'إضافة المستلمين المحددين',
@@ -206,6 +221,7 @@ export function AdminEmailGroups({ language }: { language: Language }) {
   const [body, setBody] = useState('');
   const [confirmSend, setConfirmSend] = useState(false);
   const [sendResult, setSendResult] = useState<{ total: number; sent: number; failed: number } | null>(null);
+  const [selectedSendId, setSelectedSendId] = useState<number | null>(null);
 
   const createGroup = useCreateAdminEmailGroup();
   const updateGroup = useUpdateAdminEmailGroup();
@@ -214,6 +230,15 @@ export function AdminEmailGroups({ language }: { language: Language }) {
   const bulkAddMembers = useBulkAddAdminEmailGroupMembers();
   const removeMember = useRemoveAdminEmailGroupMember();
   const sendGroup = useSendAdminEmailGroup();
+  const sendHistory = useListAdminEmailGroupSends({
+    query: { queryKey: getListAdminEmailGroupSendsQueryKey() },
+  });
+  const sendHistoryDetail = useGetAdminEmailGroupSend(selectedSendId ?? 0, {
+    query: {
+      enabled: selectedSendId !== null,
+      queryKey: getGetAdminEmailGroupSendQueryKey(selectedSendId ?? 0),
+    },
+  });
   const detail = useGetAdminEmailGroup(selectedId ?? 0, {
     query: { enabled: selectedId !== null, queryKey: getGetAdminEmailGroupQueryKey(selectedId ?? 0) },
   });
@@ -369,7 +394,9 @@ export function AdminEmailGroups({ language }: { language: Language }) {
     sendGroup.mutate({ id: selectedId, data: { subject: subject.trim(), body: body.trim() } }, {
       onSuccess: (result) => {
         invalidateGroupData(selectedId);
+        void client.invalidateQueries({ queryKey: getListAdminEmailGroupSendsQueryKey() });
         setSendResult(result);
+        setSelectedSendId(result.sendId);
         setConfirmSend(false);
         setSubject('');
         setBody('');
@@ -595,6 +622,65 @@ export function AdminEmailGroups({ language }: { language: Language }) {
           </div>}
       </div>
     </div>}
+
+    <section className="mt-6 overflow-hidden rounded-2xl border border-border bg-card" data-testid="panel-email-group-send-history">
+      <div className="flex items-start gap-3 border-b border-border px-5 py-4 sm:px-6">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><History size={17} /></span>
+        <div>
+          <h3 className={`text-base font-semibold ${isAr ? 'font-arabic' : ''}`}>{t.history}</h3>
+          <p className={`mt-1 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{t.historyIntro}</p>
+        </div>
+      </div>
+      {sendHistory.isLoading ? <div className="space-y-2 p-4" aria-label={t.history}>
+        <div className="h-14 animate-pulse rounded-lg bg-secondary" /><div className="h-14 animate-pulse rounded-lg bg-secondary" />
+      </div> : sendHistory.isError ? <div className="p-5 text-xs text-destructive" role="alert">
+        {t.historyLoadError}<button className="ms-2 font-semibold underline" onClick={() => void sendHistory.refetch()}>{t.retry}</button>
+      </div> : !sendHistory.data?.length ? <p className="px-5 py-8 text-center text-xs text-muted-foreground">{t.noHistory}</p>
+        : <div className="divide-y divide-border">
+          {sendHistory.data.map((item) => <div key={item.id} className="px-4 py-3 sm:px-5" data-testid={`row-email-group-send-history-${item.id}`}>
+            <button
+              type="button"
+              className="flex w-full flex-col gap-3 text-start sm:flex-row sm:items-center sm:justify-between"
+              aria-expanded={selectedSendId === item.id}
+              onClick={() => setSelectedSendId(selectedSendId === item.id ? null : item.id)}
+              data-testid={`button-email-group-send-history-${item.id}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{item.subject}</span>
+                <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <span>{t.historyGroup}: {item.groupName}</span>
+                  <span>{t.historyDate}:</span>
+                  <time dateTime={item.sentAt}>{new Intl.DateTimeFormat(isAr ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.sentAt))}</time>
+                </span>
+              </span>
+              <span className="flex flex-wrap items-center gap-2 text-[10px] font-medium">
+                <span className="rounded-full bg-secondary px-2.5 py-1">{t.total}: {item.total}</span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">{t.sent}: {item.sent}</span>
+                <span className={`rounded-full px-2.5 py-1 ${item.failed ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-muted-foreground'}`}>{t.failed}: {item.failed}</span>
+                {item.pending > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">{t.statusPending}: {item.pending}</span>}
+              </span>
+            </button>
+            {selectedSendId === item.id && <div className="mt-3 rounded-xl border border-border bg-background p-3 sm:p-4" data-testid={`details-email-group-send-history-${item.id}`}>
+              {sendHistoryDetail.isLoading ? <div className="h-12 animate-pulse rounded-lg bg-secondary" />
+                : sendHistoryDetail.isError ? <p className="text-xs text-destructive" role="alert">{t.historyLoadError}<button className="ms-2 underline" onClick={() => void sendHistoryDetail.refetch()}>{t.retry}</button></p>
+                  : sendHistoryDetail.data ? <>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <p className="text-xs font-semibold">{t.historyDetails} · {sendHistoryDetail.data.recipients.length}</p>
+                      <button type="button" className="text-[10px] font-semibold text-primary underline" onClick={() => setSelectedSendId(null)}>{t.historyClose}</button>
+                    </div>
+                    <ul className="divide-y divide-border rounded-lg border border-border">
+                      {sendHistoryDetail.data.recipients.map((recipient, index) => <li key={`${recipient.email}-${index}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs" data-testid={`row-email-group-send-recipient-${index}`}>
+                        <span className="break-all">{recipient.email}</span>
+                        <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${recipient.status === 'sent' ? 'bg-emerald-50 text-emerald-800' : recipient.status === 'failed' ? 'bg-destructive/10 text-destructive' : 'bg-amber-50 text-amber-800'}`}>
+                          {recipient.status === 'sent' ? t.statusSent : recipient.status === 'failed' ? t.statusFailed : t.statusPending}
+                        </span>
+                      </li>)}
+                    </ul>
+                  </> : null}
+            </div>}
+          </div>)}
+        </div>}
+    </section>
 
     {renameOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/30 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRenameOpen(false); }}>
       <form onSubmit={rename} className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="email-group-rename-title">

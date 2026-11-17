@@ -6,6 +6,7 @@ import {
   serial,
   text,
   timestamp,
+  index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { participantsTable } from "./session-portal";
@@ -70,5 +71,39 @@ export const emailGroupMembersTable = pgTable(
       table.groupId,
       table.contactId,
     ),
+  ],
+);
+
+export const emailGroupSendsTable = pgTable(
+  "portal_email_group_sends",
+  {
+    id: serial("id").primaryKey(),
+    groupId: integer("group_id"),
+    groupName: text("group_name").notNull(),
+    subject: text("subject").notNull(),
+    total: integer("total").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("portal_email_group_sends_sent_at_idx").on(table.sentAt),
+  ],
+);
+
+export const emailGroupSendRecipientsTable = pgTable(
+  "portal_email_group_send_recipients",
+  {
+    id: serial("id").primaryKey(),
+    sendId: integer("send_id")
+      .notNull()
+      .references(() => emailGroupSendsTable.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    status: text("status").notNull().default("pending"),
+  },
+  (table) => [
+    check(
+      "portal_email_group_send_recipient_status_check",
+      sql`${table.status} IN ('pending', 'sent', 'failed')`,
+    ),
+    index("portal_email_group_send_recipients_send_id_idx").on(table.sendId),
   ],
 );

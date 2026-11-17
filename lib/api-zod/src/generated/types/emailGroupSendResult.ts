@@ -5,9 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { EmailGroupSendRecipient } from './emailGroupSendRecipient';
 
 export interface EmailGroupSendResult {
+  sendId: number;
   total: number;
   sent: number;
   failed: number;
+  recipients: EmailGroupSendRecipient[];
 }

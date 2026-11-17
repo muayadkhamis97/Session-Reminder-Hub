@@ -10,7 +10,10 @@ import {
   DeleteAdminEmailGroupParams,
   GetAdminEmailGroupParams,
   GetAdminEmailGroupResponse,
+  GetAdminEmailGroupSendParams,
+  GetAdminEmailGroupSendResponse,
   ListAdminEmailGroupsResponse,
+  ListAdminEmailGroupSendsResponse,
   RemoveAdminEmailGroupMemberParams,
   RemoveAdminEmailGroupMemberResponse,
   SendAdminEmailGroupBody,
@@ -24,11 +27,13 @@ import {
   db,
   emailGroupContactsTable,
   emailGroupMembersTable,
+  emailGroupSendRecipientsTable,
+  emailGroupSendsTable,
   emailGroupsTable,
   gmailConnectionsTable,
   participantsTable,
 } from "@workspace/db";
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import { buildBrandedEmailMessage } from "../lib/branded-email";
 import {
@@ -636,7 +641,7 @@ router.post(
     }
 
     const [group] = await db
-      .select({ id: emailGroupsTable.id })
+      .select({ id: emailGroupsTable.id, name: emailGroupsTable.name })
       .from(emailGroupsTable)
       .where(eq(emailGroupsTable.id, params.data.id))
       .limit(1);
@@ -708,9 +713,42 @@ router.post(
       return;
     }
 
+    const sendRecord = await db.transaction(async (tx) => {
+      const [createdSend] = await tx
+        .insert(emailGroupSendsTable)
+        .values({
+          groupId: group.id,
+          groupName: group.name,
+          subject: parsed.data.subject.trim(),
+          total: recipients.size,
+        })
+        .returning({ id: emailGroupSendsTable.id });
+      const createdRecipients = await tx
+        .insert(emailGroupSendRecipientsTable)
+        .values(
+          [...recipients.values()].map((recipient) => ({
+            sendId: createdSend.id,
+            email: recipient.email,
+            status: "pending",
+          })),
+        )
+        .returning({
+          id: emailGroupSendRecipientsTable.id,
+          email: emailGroupSendRecipientsTable.email,
+        });
+      return {
+        id: createdSend.id,
+        recipientIds: new Map(
+          createdRecipients.map((recipient) => [recipient.email, recipient.id]),
+        ),
+      };
+    });
+
     let sent = 0;
     let failed = 0;
+    const recipientResults: Array<{ email: string; status: "sent" | "failed" }> = [];
     for (const recipient of recipients.values()) {
+      let status: "sent" | "failed";
       try {
         await sendGmailMessage(
           accessToken,
@@ -722,8 +760,10 @@ router.post(
           ),
         );
         sent += 1;
+        status = "sent";
       } catch (error) {
         failed += 1;
+        status = "failed";
         req.log.warn(
           {
             groupId: params.data.id,
@@ -733,13 +773,103 @@ router.post(
           "Could not send custom email to group recipient",
         );
       }
+      recipientResults.push({ email: recipient.email, status });
+      const deliveryId = sendRecord.recipientIds.get(recipient.email);
+      if (deliveryId === undefined) {
+        throw new Error("The group email delivery record could not be found.");
+      }
+      await db
+        .update(emailGroupSendRecipientsTable)
+        .set({ status })
+        .where(eq(emailGroupSendRecipientsTable.id, deliveryId));
     }
 
     res.json(
       SendAdminEmailGroupResponse.parse({
+        sendId: sendRecord.id,
         total: recipients.size,
         sent,
         failed,
+        recipients: recipientResults,
+      }),
+    );
+  },
+);
+
+router.get(
+  "/admin/email-group-sends",
+  requirePortalAdmin,
+  async (_req, res): Promise<void> => {
+    const sends = await db
+      .select({
+        id: emailGroupSendsTable.id,
+        groupId: emailGroupSendsTable.groupId,
+        groupName: emailGroupSendsTable.groupName,
+        subject: emailGroupSendsTable.subject,
+        sentAt: emailGroupSendsTable.sentAt,
+        total: emailGroupSendsTable.total,
+        sent: sql<number>`count(${emailGroupSendRecipientsTable.id}) FILTER (WHERE ${emailGroupSendRecipientsTable.status} = 'sent')::int`,
+        failed: sql<number>`count(${emailGroupSendRecipientsTable.id}) FILTER (WHERE ${emailGroupSendRecipientsTable.status} = 'failed')::int`,
+        pending: sql<number>`count(${emailGroupSendRecipientsTable.id}) FILTER (WHERE ${emailGroupSendRecipientsTable.status} = 'pending')::int`,
+      })
+      .from(emailGroupSendsTable)
+      .leftJoin(
+        emailGroupSendRecipientsTable,
+        eq(emailGroupSendRecipientsTable.sendId, emailGroupSendsTable.id),
+      )
+      .groupBy(emailGroupSendsTable.id)
+      .orderBy(desc(emailGroupSendsTable.sentAt), desc(emailGroupSendsTable.id));
+
+    res.json(ListAdminEmailGroupSendsResponse.parse(sends));
+  },
+);
+
+router.get(
+  "/admin/email-group-sends/:id",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = GetAdminEmailGroupSendParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const [send] = await db
+      .select({
+        id: emailGroupSendsTable.id,
+        groupId: emailGroupSendsTable.groupId,
+        groupName: emailGroupSendsTable.groupName,
+        subject: emailGroupSendsTable.subject,
+        sentAt: emailGroupSendsTable.sentAt,
+        total: emailGroupSendsTable.total,
+      })
+      .from(emailGroupSendsTable)
+      .where(eq(emailGroupSendsTable.id, params.data.id))
+      .limit(1);
+    if (!send) {
+      res.status(404).json({ error: "Group email send not found." });
+      return;
+    }
+
+    const recipients = await db
+      .select({
+        email: emailGroupSendRecipientsTable.email,
+        status: emailGroupSendRecipientsTable.status,
+      })
+      .from(emailGroupSendRecipientsTable)
+      .where(eq(emailGroupSendRecipientsTable.sendId, send.id))
+      .orderBy(asc(emailGroupSendRecipientsTable.id));
+    const sent = recipients.filter((recipient) => recipient.status === "sent").length;
+    const failed = recipients.filter((recipient) => recipient.status === "failed").length;
+    const pending = recipients.filter((recipient) => recipient.status === "pending").length;
+
+    res.json(
+      GetAdminEmailGroupSendResponse.parse({
+        ...send,
+        sent,
+        failed,
+        pending,
+        recipients,
       }),
     );
   },

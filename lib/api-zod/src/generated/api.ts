@@ -702,9 +702,55 @@ export const SendAdminEmailGroupBody = zod.object({
 })
 
 export const SendAdminEmailGroupResponse = zod.object({
+  "sendId": zod.number().int(),
   "total": zod.number().int(),
   "sent": zod.number().int(),
-  "failed": zod.number().int()
+  "failed": zod.number().int(),
+  "recipients": zod.array(zod.object({
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed'])
+}))
+})
+
+
+/**
+ * @summary List past group email sends
+ */
+export const ListAdminEmailGroupSendsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "groupId": zod.number().int().nullable(),
+  "groupName": zod.string(),
+  "subject": zod.string(),
+  "sentAt": zod.coerce.date(),
+  "total": zod.number().int(),
+  "sent": zod.number().int(),
+  "failed": zod.number().int(),
+  "pending": zod.number().int()
+})
+export const ListAdminEmailGroupSendsResponse = zod.array(ListAdminEmailGroupSendsResponseItem)
+
+
+/**
+ * @summary Get delivery outcomes for a group send
+ */
+export const GetAdminEmailGroupSendParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetAdminEmailGroupSendResponse = zod.object({
+  "id": zod.number().int(),
+  "groupId": zod.number().int().nullable(),
+  "groupName": zod.string(),
+  "subject": zod.string(),
+  "sentAt": zod.coerce.date(),
+  "total": zod.number().int(),
+  "sent": zod.number().int(),
+  "failed": zod.number().int(),
+  "pending": zod.number().int(),
+  "recipients": zod.array(zod.object({
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed'])
+}))
 })
 
 

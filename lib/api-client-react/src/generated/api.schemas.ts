@@ -491,10 +491,53 @@ export interface EmailGroupSendInput {
   body: string;
 }
 
+export type EmailGroupSendRecipientStatus = typeof EmailGroupSendRecipientStatus[keyof typeof EmailGroupSendRecipientStatus];
+
+
+export const EmailGroupSendRecipientStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  failed: 'failed',
+} as const;
+
+export interface EmailGroupSendRecipient {
+  email: string;
+  status: EmailGroupSendRecipientStatus;
+}
+
 export interface EmailGroupSendResult {
+  sendId: number;
   total: number;
   sent: number;
   failed: number;
+  recipients: EmailGroupSendRecipient[];
+}
+
+export interface EmailGroupSendSummary {
+  id: number;
+  /** @nullable */
+  groupId: number | null;
+  groupName: string;
+  subject: string;
+  sentAt: string;
+  total: number;
+  sent: number;
+  failed: number;
+  pending: number;
+}
+
+export interface EmailGroupSendDetails {
+  id: number;
+  /** @nullable */
+  groupId: number | null;
+  groupName: string;
+  subject: string;
+  sentAt: string;
+  total: number;
+  sent: number;
+  failed: number;
+  pending: number;
+  recipients: EmailGroupSendRecipient[];
 }
 
 export type HandleAdminGmailCallbackParams = {

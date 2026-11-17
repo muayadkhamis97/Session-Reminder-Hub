@@ -642,6 +642,45 @@ paths:
           description: Connect a Gmail mailbox before sending
         "502":
           description: Gmail could not authorize the mailbox
+  /admin/email-group-sends:
+    get:
+      operationId: listAdminEmailGroupSends
+      tags: [admin]
+      summary: List past group email sends
+      responses:
+        "200":
+          description: Group send history with delivery totals
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EmailGroupSendSummary" }
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+  /admin/email-group-sends/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    get:
+      operationId: getAdminEmailGroupSend
+      tags: [admin]
+      summary: Get delivery outcomes for a group send
+      responses:
+        "200":
+          description: Group send and per-recipient delivery outcomes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroupSendDetails" }
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Group email send not found
   /admin/team/invitations/retry:
     post:
       operationId: retryPortalAdminInvitation
@@ -945,8 +984,47 @@ components:
     EmailGroupSendResult:
       type: object
       properties:
+        sendId: { type: integer }
         total: { type: integer }
         sent: { type: integer }
         failed: { type: integer }
-      required: [total, sent, failed]
+        recipients:
+          type: array
+          items: { $ref: "#/components/schemas/EmailGroupSendRecipient" }
+      required: [sendId, total, sent, failed, recipients]
+    EmailGroupSendSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        groupId: { type: ["integer", "null"] }
+        groupName: { type: string }
+        subject: { type: string }
+        sentAt: { type: string, format: date-time }
+        total: { type: integer }
+        sent: { type: integer }
+        failed: { type: integer }
+        pending: { type: integer }
+      required: [id, groupId, groupName, subject, sentAt, total, sent, failed, pending]
+    EmailGroupSendRecipient:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, sent, failed] }
+      required: [email, status]
+    EmailGroupSendDetails:
+      type: object
+      properties:
+        id: { type: integer }
+        groupId: { type: ["integer", "null"] }
+        groupName: { type: string }
+        subject: { type: string }
+        sentAt: { type: string, format: date-time }
+        total: { type: integer }
+        sent: { type: integer }
+        failed: { type: integer }
+        pending: { type: integer }
+        recipients:
+          type: array
+          items: { $ref: "#/components/schemas/EmailGroupSendRecipient" }
+      required: [id, groupId, groupName, subject, sentAt, total, sent, failed, pending, recipients]
 

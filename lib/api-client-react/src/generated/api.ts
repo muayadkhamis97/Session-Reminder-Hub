@@ -38,8 +38,10 @@ import type {
   EmailGroupInput,
   EmailGroupMember,
   EmailGroupMemberInput,
+  EmailGroupSendDetails,
   EmailGroupSendInput,
   EmailGroupSendResult,
+  EmailGroupSendSummary,
   EmailGroupUpdate,
   GmailConnectionStatus,
   HandleAdminGmailCallbackParams,
@@ -3002,6 +3004,208 @@ export const useSendAdminEmailGroup = <TError = ErrorType<void>,
       > => {
       return useMutation(getSendAdminEmailGroupMutationOptions(options), queryClient);
     }
+
+export const getListAdminEmailGroupSendsUrl = () => {
+
+
+
+
+  return `/api/admin/email-group-sends`
+}
+
+/**
+ * @summary List past group email sends
+ */
+export const listAdminEmailGroupSends = async ( options?: Parameters<typeof customFetch>[1]): Promise<EmailGroupSendSummary[]> => {
+
+  return customFetch<EmailGroupSendSummary[]>(getListAdminEmailGroupSendsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminEmailGroupSendsQueryKey = () => {
+    return [
+    `/api/admin/email-group-sends`
+    ] as const;
+    }
+
+
+export const getListAdminEmailGroupSendsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminEmailGroupSendsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminEmailGroupSends>>> = ({ signal }) => listAdminEmailGroupSends({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminEmailGroupSendsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminEmailGroupSends>>>
+export type ListAdminEmailGroupSendsQueryError = ErrorType<void>
+
+
+export function useListAdminEmailGroupSends<TData = Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminEmailGroupSends>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminEmailGroupSends>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminEmailGroupSends<TData = Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminEmailGroupSends>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminEmailGroupSends>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminEmailGroupSends<TData = Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List past group email sends
+ */
+
+export function useListAdminEmailGroupSends<TData = Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminEmailGroupSends>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminEmailGroupSendsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminEmailGroupSendUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-group-sends/${id}`
+}
+
+/**
+ * @summary Get delivery outcomes for a group send
+ */
+export const getAdminEmailGroupSend = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroupSendDetails> => {
+
+  return customFetch<EmailGroupSendDetails>(getGetAdminEmailGroupSendUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminEmailGroupSendQueryKey = (id: number,) => {
+    return [
+    `/api/admin/email-group-sends/${id}`
+    ] as const;
+    }
+
+
+export const getGetAdminEmailGroupSendQueryOptions = <TData = Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError = ErrorType<void>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminEmailGroupSendQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminEmailGroupSend>>> = ({ signal }) => getAdminEmailGroupSend(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminEmailGroupSendQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminEmailGroupSend>>>
+export type GetAdminEmailGroupSendQueryError = ErrorType<void>
+
+
+export function useGetAdminEmailGroupSend<TData = Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError = ErrorType<void>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailGroupSend>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailGroupSend>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminEmailGroupSend<TData = Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminEmailGroupSend>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminEmailGroupSend>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminEmailGroupSend<TData = Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get delivery outcomes for a group send
+ */
+
+export function useGetAdminEmailGroupSend<TData = Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminEmailGroupSend>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminEmailGroupSendQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRetryPortalAdminInvitationUrl = () => {
 
