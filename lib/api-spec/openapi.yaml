@@ -557,6 +557,35 @@ paths:
           description: Email group or participant not found
         "409":
           description: Recipient is already in the group
+  /admin/email-groups/{id}/members/bulk:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: bulkAddAdminEmailGroupMembers
+      tags: [admin]
+      summary: Add multiple email recipients to a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailGroupBulkMemberInput" }
+      responses:
+        "200":
+          description: Recipients added and addresses already present
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroupBulkAddResult" }
+        "400":
+          description: Invalid or empty recipient list
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Email group not found
   /admin/email-groups/{id}/members/{memberId}:
     parameters:
       - name: id
@@ -888,6 +917,25 @@ components:
       properties:
         participantId: { type: ["integer", "null"], minimum: 1 }
         email: { type: ["string", "null"], format: email, maxLength: 320 }
+    EmailGroupBulkMemberInput:
+      type: object
+      properties:
+        emails:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { type: string, format: email, maxLength: 320 }
+      required: [emails]
+    EmailGroupBulkAddResult:
+      type: object
+      properties:
+        addedMembers:
+          type: array
+          items: { $ref: "#/components/schemas/EmailGroupMember" }
+        alreadyPresent:
+          type: array
+          items: { type: string, format: email }
+      required: [addedMembers, alreadyPresent]
     EmailGroupSendInput:
       type: object
       properties:

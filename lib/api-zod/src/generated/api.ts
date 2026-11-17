@@ -640,6 +640,37 @@ export const AddAdminEmailGroupMemberResponse = zod.object({
 
 
 /**
+ * @summary Add multiple email recipients to a group
+ */
+export const BulkAddAdminEmailGroupMembersParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const bulkAddAdminEmailGroupMembersBodyEmailsItemMax = 320;
+
+export const bulkAddAdminEmailGroupMembersBodyEmailsMax = 500;
+
+
+
+export const BulkAddAdminEmailGroupMembersBody = zod.object({
+  "emails": zod.array(zod.string().email().max(bulkAddAdminEmailGroupMembersBodyEmailsItemMax)).min(1).max(bulkAddAdminEmailGroupMembersBodyEmailsMax)
+})
+
+export const BulkAddAdminEmailGroupMembersResponse = zod.object({
+  "addedMembers": zod.array(zod.object({
+  "id": zod.number().int(),
+  "source": zod.enum(['participant', 'manual']),
+  "participantId": zod.number().int().nullable(),
+  "contactId": zod.number().int().nullable(),
+  "name": zod.string().nullable(),
+  "email": zod.string().email(),
+  "language": zod.union([zod.literal('en'),zod.literal('ar'),zod.literal(null)]).nullable()
+})),
+  "alreadyPresent": zod.array(zod.string().email())
+})
+
+
+/**
  * @summary Remove a recipient from a group
  */
 export const RemoveAdminEmailGroupMemberParams = zod.object({

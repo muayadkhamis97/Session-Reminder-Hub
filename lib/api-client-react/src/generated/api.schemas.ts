@@ -463,6 +463,20 @@ export interface EmailGroupMemberInput {
   email?: string | null;
 }
 
+export interface EmailGroupBulkMemberInput {
+  /**
+     * @minItems 1
+     * @maxItems 500
+     * @items.maxLength 320
+     */
+  emails: string[];
+}
+
+export interface EmailGroupBulkAddResult {
+  addedMembers: EmailGroupMember[];
+  alreadyPresent: string[];
+}
+
 export interface EmailGroupSendInput {
   /**
      * @minLength 1

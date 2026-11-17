@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle, Check, ChevronRight, Mail, Plus, Search, Send, Trash2, Users, X,
@@ -9,6 +9,7 @@ import {
   getListAdminEmailGroupsQueryKey,
   getListParticipantsQueryKey,
   useAddAdminEmailGroupMember,
+  useBulkAddAdminEmailGroupMembers,
   useCreateAdminEmailGroup,
   useDeleteAdminEmailGroup,
   useGetAdminEmailGroup,
@@ -37,6 +38,10 @@ type Copy = {
   loadError: string; created: string; saved: string; deleted: string; memberAdded: string;
   memberRemoved: string; sendError: string; memberError: string; groupError: string;
   createdAt: string; recipients: string; emptySend: string;
+  bulkTitle: string; bulkHelp: string; bulkInputLabel: string; bulkPlaceholder: string;
+  bulkUpload: string; bulkReview: string; bulkAdd: string; bulkClear: string;
+  bulkNew: string; bulkRegistered: string; bulkExisting: string; bulkRepeated: string;
+  bulkInvalid: string; bulkTooMany: string; bulkResult: (added: number, skipped: number) => string;
 };
 
 const text: Record<Language, Copy> = {
@@ -64,6 +69,14 @@ const text: Record<Language, Copy> = {
     sendError: 'The message could not be sent. Please try again.', memberError: 'Recipient change failed. Please try again.',
     groupError: 'The group could not be saved. Please try again.', createdAt: 'Created',
     recipients: 'Recipients will not see one another’s addresses.', emptySend: 'Add at least one recipient before composing.',
+    bulkTitle: 'Add many recipients', bulkHelp: 'Paste email addresses or upload a CSV. Review every row before saving.',
+    bulkInputLabel: 'Paste emails or CSV rows', bulkPlaceholder: 'name@example.com, another@example.com',
+    bulkUpload: 'Choose CSV file', bulkReview: 'Preview recipients', bulkAdd: 'Add selected recipients',
+    bulkClear: 'Clear list', bulkNew: 'Will be added as a manual contact',
+    bulkRegistered: 'Registered participant will be matched', bulkExisting: 'Already in this group',
+    bulkRepeated: 'Repeated in this import', bulkInvalid: 'Invalid email address',
+    bulkTooMany: 'A maximum of 500 unique addresses can be added at once.',
+    bulkResult: (added, skipped) => `${added} recipient${added === 1 ? '' : 's'} added; ${skipped} already in the group.`,
   },
   ar: {
     title: 'مجموعات البريد الإلكتروني', intro: 'احتفظ بقوائم موثوقة من المستلمين لتحديثات البرنامج القادمة.',
@@ -89,10 +102,84 @@ const text: Record<Language, Copy> = {
     sendError: 'تعذّر إرسال الرسالة. يرجى المحاولة مرة أخرى.', memberError: 'تعذّر تحديث المستلم. يرجى المحاولة مرة أخرى.',
     groupError: 'تعذّر حفظ المجموعة. يرجى المحاولة مرة أخرى.', createdAt: 'تاريخ الإنشاء',
     recipients: 'لن يرى المستلمون عناوين البريد الإلكتروني لبعضهم.', emptySend: 'أضف مستلمًا واحدًا على الأقل قبل كتابة الرسالة.',
+    bulkTitle: 'إضافة عدة مستلمين', bulkHelp: 'الصق عناوين البريد أو ارفع ملف CSV. راجع كل صف قبل الحفظ.',
+    bulkInputLabel: 'الصق العناوين أو صفوف CSV', bulkPlaceholder: 'name@example.com, another@example.com',
+    bulkUpload: 'اختيار ملف CSV', bulkReview: 'معاينة المستلمين', bulkAdd: 'إضافة المستلمين المحددين',
+    bulkClear: 'مسح القائمة', bulkNew: 'سيُضاف كجهة اتصال يدوية',
+    bulkRegistered: 'سيتم ربطه بمشارك مسجّل', bulkExisting: 'موجود بالفعل في هذه المجموعة',
+    bulkRepeated: 'مكرر في هذه القائمة', bulkInvalid: 'عنوان بريد غير صالح',
+    bulkTooMany: 'يمكن إضافة 500 عنوان فريد كحد أقصى في المرة الواحدة.',
+    bulkResult: (added, skipped) => `تمت إضافة ${added} مستلم. ${skipped} موجودون بالفعل في المجموعة.`,
   },
 };
 
 const normalizeEmail = (email: string) => email.trim().toLocaleLowerCase();
+type BulkStatus = 'invalid' | 'repeated' | 'existing' | 'registered' | 'new';
+type BulkPreviewRow = { row: number; email: string; status: BulkStatus };
+
+function readCsvRows(input: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  const source = input.replace(/^\uFEFF/, '');
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '"') {
+      if (quoted && source[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (char === ',' && !quoted) {
+      row.push(cell.trim());
+      cell = '';
+    } else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && source[index + 1] === '\n') index += 1;
+      row.push(cell.trim());
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += char;
+    }
+  }
+  if (cell.length || row.length) {
+    row.push(cell.trim());
+    rows.push(row);
+  }
+  return rows;
+}
+
+function getBulkCandidates(input: string): Array<{ row: number; email: string }> {
+  const rows = readCsvRows(input);
+  const firstDataRow = rows.findIndex((row) => row.some((cell) => cell.trim()));
+  if (firstDataRow < 0) return [];
+  const header = rows[firstDataRow].map((cell) => cell.trim().toLocaleLowerCase());
+  const emailColumns = header
+    .map((cell, index) => (/e-?mail|email address|بريد/.test(cell) ? index : -1))
+    .filter((index) => index >= 0);
+  const hasHeader = emailColumns.length > 0;
+  const candidates: Array<{ row: number; email: string }> = [];
+  const emailPattern = /[^\s,;<>"]+@[^\s,;<>]+\.[^\s,;<>]+/g;
+
+  rows.forEach((cells, rowIndex) => {
+    if (rowIndex < firstDataRow || (hasHeader && rowIndex === firstDataRow)) return;
+    if (!cells.some((cell) => cell.trim())) return;
+    const values = hasHeader
+      ? emailColumns.map((column) => cells[column] ?? '')
+      : cells.flatMap((cell) => {
+        const matches = cell.match(emailPattern);
+        return matches?.length ? matches : [cell.trim()];
+      });
+    values.forEach((email) => {
+      if (email.trim()) candidates.push({ row: rowIndex + 1, email: email.trim() });
+      else if (hasHeader) candidates.push({ row: rowIndex + 1, email: '' });
+    });
+  });
+  return candidates;
+}
 
 export function AdminEmailGroups({ language }: { language: Language }) {
   const t = text[language];
@@ -111,6 +198,8 @@ export function AdminEmailGroups({ language }: { language: Language }) {
   const [participantId, setParticipantId] = useState('');
   const [participantSearch, setParticipantSearch] = useState('');
   const [manualEmail, setManualEmail] = useState('');
+  const [bulkInput, setBulkInput] = useState('');
+  const [bulkPreview, setBulkPreview] = useState<BulkPreviewRow[] | null>(null);
   const [localNotice, setLocalNotice] = useState('');
   const [duplicateNotice, setDuplicateNotice] = useState(false);
   const [subject, setSubject] = useState('');
@@ -122,6 +211,7 @@ export function AdminEmailGroups({ language }: { language: Language }) {
   const updateGroup = useUpdateAdminEmailGroup();
   const deleteGroup = useDeleteAdminEmailGroup();
   const addMember = useAddAdminEmailGroupMember();
+  const bulkAddMembers = useBulkAddAdminEmailGroupMembers();
   const removeMember = useRemoveAdminEmailGroupMember();
   const sendGroup = useSendAdminEmailGroup();
   const detail = useGetAdminEmailGroup(selectedId ?? 0, {
@@ -135,6 +225,12 @@ export function AdminEmailGroups({ language }: { language: Language }) {
       && `${person.name} ${person.email}`.toLocaleLowerCase().includes(participantSearch.toLocaleLowerCase())),
     [participants, memberEmails, participantSearch],
   );
+  const registeredEmails = useMemo(
+    () => new Set(participants.map((person) => normalizeEmail(person.email))),
+    [participants],
+  );
+  const bulkEligible = bulkPreview?.filter((row) => row.status === 'new' || row.status === 'registered') ?? [];
+  const bulkTooMany = bulkEligible.length > 500;
 
   useEffect(() => {
     if (selectedId === null && groups.length > 0) setSelectedId(groups[0].id);
@@ -174,6 +270,46 @@ export function AdminEmailGroups({ language }: { language: Language }) {
       return;
     }
     addToGroup({ email });
+  };
+  const previewBulk = () => {
+    const seen = new Set<string>();
+    setBulkPreview(getBulkCandidates(bulkInput).map(({ row, email }) => {
+      const normalized = normalizeEmail(email);
+      let status: BulkStatus = 'new';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 320) {
+        status = 'invalid';
+      } else if (seen.has(normalized)) {
+        status = 'repeated';
+      } else if (memberEmails.has(normalized)) {
+        status = 'existing';
+      } else if (registeredEmails.has(normalized)) {
+        status = 'registered';
+      }
+      seen.add(normalized);
+      return { row, email, status };
+    }));
+  };
+  const uploadBulkCsv = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBulkInput(await file.text());
+    setBulkPreview(null);
+    event.target.value = '';
+  };
+  const saveBulk = () => {
+    if (selectedId === null || !bulkEligible.length || bulkTooMany) return;
+    bulkAddMembers.mutate({
+      id: selectedId,
+      data: { emails: bulkEligible.map((row) => row.email) },
+    }, {
+      onSuccess: (result) => {
+        invalidateGroupData(selectedId);
+        setLocalNotice(t.bulkResult(result.addedMembers.length, result.alreadyPresent.length));
+        setBulkInput('');
+        setBulkPreview(null);
+      },
+      onError: () => setLocalNotice(t.memberError),
+    });
   };
   const create = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -345,6 +481,67 @@ export function AdminEmailGroups({ language }: { language: Language }) {
                     <button className={buttonClass} disabled={addMember.isPending} data-testid="button-add-manual-group-email">{addMember.isPending ? '…' : <Plus size={14} />}</button>
                   </div>
                 </form>
+                <div className="rounded-xl bg-background p-4 xl:col-span-2" data-testid="panel-bulk-email-group-members">
+                  <h4 className="text-xs font-semibold">{t.bulkTitle}</h4>
+                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{t.bulkHelp}</p>
+                  <label className="mt-3 block">
+                    <span className="mb-1.5 block text-xs font-medium text-muted-foreground">{t.bulkInputLabel}</span>
+                    <textarea
+                      value={bulkInput}
+                      onChange={(event) => { setBulkInput(event.target.value); setBulkPreview(null); }}
+                      placeholder={t.bulkPlaceholder}
+                      rows={4}
+                      className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-3 text-sm leading-6 placeholder:text-muted-foreground/70"
+                      data-testid="textarea-bulk-email-group-members"
+                    />
+                  </label>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <label className={`${secondaryButton} cursor-pointer`}>
+                      <input type="file" accept=".csv,text/csv" onChange={uploadBulkCsv} className="sr-only" data-testid="input-bulk-email-group-csv" />
+                      {t.bulkUpload}
+                    </label>
+                    <button type="button" className={secondaryButton} disabled={!bulkInput.trim()} onClick={previewBulk} data-testid="button-preview-bulk-email-group-members">{t.bulkReview}</button>
+                    {bulkPreview && <button type="button" className={secondaryButton} onClick={() => { setBulkInput(''); setBulkPreview(null); }}>{t.bulkClear}</button>}
+                  </div>
+                  {bulkPreview && <div className="mt-4" data-testid="preview-bulk-email-group-members">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span>{bulkPreview.length} {t.memberCount}</span>
+                      {bulkTooMany && <span className="text-destructive" role="alert">{t.bulkTooMany}</span>}
+                    </div>
+                    <div className="max-h-64 overflow-auto rounded-lg border border-border">
+                      <table className="w-full text-start text-xs">
+                        <thead className="sticky top-0 bg-secondary/80 text-muted-foreground">
+                          <tr><th className="px-3 py-2 font-semibold">{isAr ? 'الصف' : 'Row'}</th><th className="px-3 py-2 font-semibold">{t.email}</th><th className="px-3 py-2 font-semibold">{isAr ? 'الحالة' : 'Status'}</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {bulkPreview.map((row, index) => {
+                            const statusCopy: Record<BulkStatus, string> = {
+                              new: t.bulkNew, registered: t.bulkRegistered, existing: t.bulkExisting,
+                              repeated: t.bulkRepeated, invalid: t.bulkInvalid,
+                            };
+                            const statusStyle = row.status === 'invalid' || row.status === 'repeated' || row.status === 'existing'
+                              ? 'text-amber-800' : 'text-emerald-700';
+                            return <tr key={`${row.row}-${row.email}-${index}`}>
+                              <td className="px-3 py-2 font-mono text-muted-foreground">{row.row}</td>
+                              <td className="max-w-[15rem] break-all px-3 py-2">{row.email || '—'}</td>
+                              <td className={`px-3 py-2 ${statusStyle}`}>{statusCopy[row.status]}</td>
+                            </tr>;
+                          })}
+                          {bulkPreview.length === 0 && <tr><td colSpan={3} className="px-3 py-4 text-center text-muted-foreground">{t.noMembers}</td></tr>}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button
+                      type="button"
+                      className={`${buttonClass} mt-3`}
+                      disabled={!bulkEligible.length || bulkTooMany || bulkAddMembers.isPending || participantsQuery.isLoading}
+                      onClick={saveBulk}
+                      data-testid="button-add-bulk-email-group-members"
+                    >
+                      {bulkAddMembers.isPending ? '…' : `${t.bulkAdd} (${bulkEligible.length})`}
+                    </button>
+                  </div>}
+                </div>
               </div>
 
               <div className="mt-5 overflow-hidden rounded-xl border border-border">

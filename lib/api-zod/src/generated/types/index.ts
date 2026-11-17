@@ -16,6 +16,8 @@ export * from './announcementInput';
 export * from './announcementInputKind';
 export * from './announcementResult';
 export * from './emailGroup';
+export * from './emailGroupBulkAddResult';
+export * from './emailGroupBulkMemberInput';
 export * from './emailGroupDetails';
 export * from './emailGroupInput';
 export * from './emailGroupMember';
