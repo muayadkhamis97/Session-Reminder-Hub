@@ -516,6 +516,20 @@
 html { scroll-behavior: smooth; }
 body { background: hsl(var(--background)); }
 button, input, textarea, select { font: inherit; }
+/* Registration fields sit inside the white-on-red hero. Keep typed and
+   browser-autofilled values readable independently of inherited text styles. */
+input[data-testid="input-participant-name"],
+input[data-testid="input-participant-email"] {
+  color: #000;
+  -webkit-text-fill-color: #000;
+  caret-color: #000;
+  background-color: #fff;
+}
+input[data-testid="input-participant-name"]::placeholder,
+input[data-testid="input-participant-email"]::placeholder {
+  color: #616161;
+  -webkit-text-fill-color: #616161;
+}
 button { cursor: pointer; }
 .font-arabic { font-family: 'Noto Sans Arabic', 'Manrope', sans-serif; }
 .portal-shell { min-height: 100dvh; overflow: hidden; }
