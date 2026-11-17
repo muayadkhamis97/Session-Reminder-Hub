@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Session Portal"
+description = "A bilingual Arabic and English portal for participants to register, see session updates, access recordings, and for administrators to manage sessions, reminders, and viewing activity."
+version = "1.0.0"
+id = "artifacts/session-portal"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22594
+
+[services.development]
+run = "pnpm --filter @workspace/session-portal run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/session-portal", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/session-portal/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22594"
+BASE_PATH = "/"

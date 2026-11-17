@@ -1,0 +1,316 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: sessions
+    description: Session and recording access
+  - name: participants
+    description: Participant registration and viewing activity
+  - name: admin
+    description: Administrator operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /sessions:
+    get:
+      operationId: listSessions
+      tags: [sessions]
+      summary: List sessions
+      responses:
+        "200":
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Session"
+    post:
+      operationId: createSession
+      tags: [admin]
+      summary: Create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionInput"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+  /sessions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getSession
+      tags: [sessions]
+      summary: Get a session
+      responses:
+        "200":
+          description: Session details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Session not found
+    patch:
+      operationId: updateSession
+      tags: [admin]
+      summary: Update a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionUpdate"
+      responses:
+        "200":
+          description: Session updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+    delete:
+      operationId: deleteSession
+      tags: [admin]
+      summary: Delete a session
+      responses:
+        "204":
+          description: Session deleted
+  /participants:
+    post:
+      operationId: registerParticipant
+      tags: [participants]
+      summary: Register a participant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParticipantInput"
+      responses:
+        "201":
+          description: Participant registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Participant"
+        "409":
+          description: Email already registered
+  /sessions/{id}/viewing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: recordViewingTime
+      tags: [participants]
+      summary: Record active viewing time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewingTimeInput"
+      responses:
+        "200":
+          description: Viewing time recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewingTimeResult"
+  /admin/overview:
+    get:
+      operationId: getAdminOverview
+      tags: [admin]
+      summary: Get portal overview
+      responses:
+        "200":
+          description: Portal totals and upcoming sessions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOverview"
+  /admin/participants:
+    get:
+      operationId: listParticipants
+      tags: [admin]
+      summary: List registered participants
+      responses:
+        "200":
+          description: Registered participants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Participant"
+  /admin/sessions/{id}/analytics:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getSessionAnalytics
+      tags: [admin]
+      summary: Get participant viewing activity for a session
+      responses:
+        "200":
+          description: Per-participant viewing activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ViewingSummary"
+  /admin/announcements:
+    post:
+      operationId: sendAnnouncement
+      tags: [admin]
+      summary: Send a reminder or recording announcement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnouncementInput"
+      responses:
+        "200":
+          description: Email delivery results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementResult"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    Session:
+      type: object
+      properties:
+        id: { type: integer }
+        titleEn: { type: string }
+        titleAr: { type: string }
+        descriptionEn: { type: string }
+        descriptionAr: { type: string }
+        startsAt: { type: string, format: date-time }
+        recordingUrl: { type: ["string", "null"] }
+        recordingPublishedAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, startsAt, recordingUrl, recordingPublishedAt, createdAt]
+    SessionInput:
+      type: object
+      properties:
+        titleEn: { type: string, minLength: 1 }
+        titleAr: { type: string, minLength: 1 }
+        descriptionEn: { type: string }
+        descriptionAr: { type: string }
+        startsAt: { type: string, format: date-time }
+        recordingUrl: { type: ["string", "null"], format: uri }
+      required: [titleEn, titleAr, descriptionEn, descriptionAr, startsAt]
+    SessionUpdate:
+      type: object
+      properties:
+        titleEn: { type: string, minLength: 1 }
+        titleAr: { type: string, minLength: 1 }
+        descriptionEn: { type: string }
+        descriptionAr: { type: string }
+        startsAt: { type: string, format: date-time }
+        recordingUrl: { type: ["string", "null"], format: uri }
+    Participant:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        language: { type: string, enum: [en, ar] }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, email, language, createdAt]
+    ParticipantInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 160 }
+        email: { type: string, format: email, maxLength: 320 }
+        language: { type: string, enum: [en, ar] }
+      required: [name, email, language]
+    ViewingTimeInput:
+      type: object
+      properties:
+        participantId: { type: integer }
+        seconds: { type: integer, minimum: 1, maximum: 30 }
+      required: [participantId, seconds]
+    ViewingTimeResult:
+      type: object
+      properties:
+        totalSeconds: { type: integer }
+      required: [totalSeconds]
+    ViewingSummary:
+      type: object
+      properties:
+        participantId: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        watchedSeconds: { type: integer }
+        lastWatchedAt: { type: ["string", "null"], format: date-time }
+      required: [participantId, name, email, watchedSeconds, lastWatchedAt]
+    AdminOverview:
+      type: object
+      properties:
+        participantCount: { type: integer }
+        sessionCount: { type: integer }
+        recordingCount: { type: integer }
+        upcomingCount: { type: integer }
+        upcomingSessions:
+          type: array
+          items: { $ref: "#/components/schemas/Session" }
+      required: [participantCount, sessionCount, recordingCount, upcomingCount, upcomingSessions]
+    AnnouncementInput:
+      type: object
+      properties:
+        sessionId: { type: integer }
+        kind: { type: string, enum: [reminder, recording] }
+      required: [sessionId, kind]
+    AnnouncementResult:
+      type: object
+      properties:
+        sent: { type: integer }
+        failed: { type: integer }
+      required: [sent, failed]
+

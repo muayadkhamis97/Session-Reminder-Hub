@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/session-brand-reference/"
+title = "Session Brand Reference"
+description = "A staging slides artifact for inspecting the visual theme and layout of the presentation supplied as a reference for the session portal."
+version = "1.0.0"
+id = "artifacts/session-brand-reference"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/session-brand-reference/" ]
+localPort = 25884
+
+[services.development]
+run = "pnpm --filter @workspace/session-brand-reference run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/session-brand-reference", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/session-brand-reference/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25884"
+BASE_PATH = "/session-brand-reference/"
