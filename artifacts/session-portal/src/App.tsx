@@ -12,13 +12,16 @@ import {
 } from 'lucide-react';
 import {
   getGetAdminOverviewQueryKey,
+  getGetAdminGmailStatusQueryKey,
   getGetSessionAnalyticsQueryKey,
   getGetSessionQueryKey,
   getHealthCheckQueryKey,
   getListParticipantsQueryKey,
   getListSessionsQueryKey,
   useCreateSession,
+  useDisconnectAdminGmail,
   useDeleteSession,
+  useGetAdminGmailStatus,
   useGetAdminOverview,
   useGetSession,
   useGetSessionAnalytics,
@@ -428,7 +431,7 @@ function SignOutAction({ language }: { language: Language }) {
   </button>;
 }
 
-type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics';
+type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics' | 'email';
 
 function AdminGate() {
   const { language, toggleLanguage, dir } = useLanguage();
@@ -447,6 +450,7 @@ function AdminArea({ language }: { language: Language }) {
   const [notice, setNotice] = useState('');
   const { isLoaded, user } = useUser();
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey() } });
+  const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey() } });
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
   const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey() } });
   const queryClient = useQueryClient();
@@ -458,10 +462,24 @@ function AdminArea({ language }: { language: Language }) {
   const updateSession = useUpdateSession();
   const deleteSession = useDeleteSession();
   const sendAnnouncement = useSendAnnouncement();
+  const disconnectGmail = useDisconnectAdminGmail();
   const [, setLocation] = useLocation();
   const allSessions = sessions.data || [];
   const allParticipants = participants.data || [];
   const filteredParticipants = allParticipants.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(search.toLowerCase()));
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get('gmail');
+    if (!result) return;
+    const messages: Record<string, { en: string; ar: string }> = {
+      connected: { en: 'Gmail mailbox connected.', ar: 'تم ربط بريد Gmail.' },
+      cancelled: { en: 'Google authorization was cancelled.', ar: 'تم إلغاء تفويض Google.' },
+      expired: { en: 'The Google authorization link expired. Please try again.', ar: 'انتهت صلاحية رابط تفويض Google. يرجى المحاولة مرة أخرى.' },
+      configuration: { en: 'Gmail setup is incomplete. Ask the project owner to configure Google OAuth and the encryption key.', ar: 'إعداد Gmail غير مكتمل. يرجى مطالبة مالك المشروع بإعداد Google OAuth ومفتاح التشفير.' },
+      error: { en: 'Gmail could not be connected. Please try again.', ar: 'تعذّر ربط Gmail. يرجى المحاولة مرة أخرى.' },
+    };
+    setNotice(messages[result]?.[language] || (language === 'ar' ? 'تعذّر ربط Gmail. يرجى المحاولة مرة أخرى.' : 'Gmail could not be connected. Please try again.'));
+    window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
+  }, [language]);
   const stats = [
     { label: language === 'ar' ? 'المشاركون' : 'Participants', value: overview.data?.participantCount ?? allParticipants.length, icon: Users },
     { label: language === 'ar' ? 'الجلسات' : 'Sessions', value: overview.data?.sessionCount ?? allSessions.length, icon: CalendarDays },
@@ -470,6 +488,7 @@ function AdminArea({ language }: { language: Language }) {
   ];
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetAdminGmailStatusQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
   };
@@ -501,6 +520,7 @@ function AdminArea({ language }: { language: Language }) {
     { id: 'sessions', label: language === 'ar' ? 'الجلسات' : 'Sessions', icon: CalendarDays },
     { id: 'participants', label: language === 'ar' ? 'المشاركون' : 'Participants', icon: Users },
     { id: 'analytics', label: language === 'ar' ? 'المشاهدة' : 'Viewing', icon: Activity },
+    { id: 'email', label: language === 'ar' ? 'البريد الإلكتروني' : 'Email', icon: Mail },
   ];
   if (!isLoaded) return <div className="mx-auto max-w-6xl px-5 py-16"><div className="h-12 w-1/3 animate-pulse rounded bg-secondary" /><div className="mt-8 grid gap-4 sm:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}</div></div>;
   if (!isAdmin) return <div className="mx-auto max-w-6xl px-5 py-16"><div className="mx-auto max-w-xl rounded-3xl border border-border bg-card p-8 text-center"><LockKeyhole className="mx-auto text-accent" /><h1 className="mt-4 text-2xl font-semibold">{language === 'ar' ? 'لا تملك صلاحية الوصول' : 'Administrator access required'}</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{language === 'ar' ? 'هذه اللوحة متاحة لحساب الإدارة المحدد فقط.' : 'This workspace is reserved for the configured administrator account.'}</p><button onClick={() => setLocation('/')} className="mt-5 text-sm font-semibold text-primary">{language === 'ar' ? 'العودة إلى البوابة' : 'Return to the portal'}</button><div className="mt-5"><SignOutAction language={language} /></div></div></div>;
@@ -553,6 +573,46 @@ function AdminArea({ language }: { language: Language }) {
         <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.2fr_1.5fr_.8fr_1fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground sm:grid"><span>{language === 'ar' ? 'المشارك' : 'Participant'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'وقت نشط تقريبي' : 'Approx. active time'}</span><span>{language === 'ar' ? 'آخر نشاط' : 'Last active'}</span></div>
           {analytics.data?.map((entry) => <div key={entry.participantId} className="grid gap-2 border-t border-border px-5 py-4 first:border-0 sm:grid-cols-[1.2fr_1.5fr_.8fr_1fr] sm:items-center sm:gap-4" data-testid={`row-viewing-${entry.participantId}`}><span className="text-sm font-semibold">{entry.name}</span><span className="text-xs text-muted-foreground">{entry.email}</span><span className="font-mono text-xs text-primary">{Math.floor(entry.watchedSeconds / 60)}m {entry.watchedSeconds % 60}s</span><span className="text-xs text-muted-foreground">{entry.lastWatchedAt ? formatDate(entry.lastWatchedAt, language) : '—'}</span></div>)}
         </div>}
+    </section>}
+
+    {tab === 'email' && <section className="page-in max-w-3xl pt-7">
+      <div className="rounded-2xl border border-border bg-card p-6 sm:p-8" data-testid="panel-admin-gmail">
+        <div className="flex items-start gap-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><Mail size={19} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[.17em] text-accent">{language === 'ar' ? 'إعدادات البريد' : 'EMAIL SETTINGS'}</p>
+            <h2 className={`mt-1 text-xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'بريد الجلسات' : 'Session email'}</h2>
+            <p className={`mt-2 text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'تُرسل التذكيرات وإعلانات التسجيل من صندوق البريد الذي تربطه هنا. لا يمكن للبوابة قراءة رسائلك.' : 'Session reminders and recording announcements are sent from the mailbox connected here. The portal cannot read your messages.'}</p>
+          </div>
+        </div>
+        {gmailStatus.isLoading ? <div className="mt-6"><LoadingLine label={language === 'ar' ? 'جارٍ التحقق من اتصال البريد…' : 'Checking the email connection…'} /></div>
+          : gmailStatus.isError ? <div className="mt-6"><ErrorLine language={language} onRetry={() => void gmailStatus.refetch()} /></div>
+            : <div className="mt-6 rounded-xl border border-border bg-background/60 p-4" data-testid="status-admin-gmail">
+              {gmailStatus.data?.connected ? <>
+                <p className="flex items-center gap-2 text-sm font-semibold text-primary"><Check size={16} />{language === 'ar' ? 'البريد متصل' : 'Mailbox connected'}</p>
+                <p className="mt-2 break-all text-sm text-foreground" data-testid="text-admin-gmail-address">{gmailStatus.data.mailboxEmail}</p>
+              </> : <>
+                <p className="text-sm font-semibold">{language === 'ar' ? 'لا يوجد بريد متصل' : 'No mailbox connected'}</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">{language === 'ar' ? 'اربط حساب Google لإرسال تحديثات الجلسات.' : 'Connect a Google account to send session updates.'}</p>
+              </>}
+              {gmailStatus.data?.configured === false && <p className="mt-3 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs leading-5 text-destructive" role="alert" data-testid="status-admin-gmail-setup">{language === 'ar' ? 'إعداد Gmail غير متاح بعد. على مالك المشروع إضافة بيانات اعتماد Google OAuth ومفتاح تشفير رموز الوصول عبر إعدادات الأسرار.' : 'Gmail setup is not available yet. The project owner must add Google OAuth credentials and a token-encryption key in the project secrets.'}</p>}
+              <div className="mt-4 flex flex-wrap gap-3">
+                {gmailStatus.data?.connected
+                  ? <button type="button" onClick={() => disconnectGmail.mutate(undefined, {
+                    onSuccess: () => {
+                      void queryClient.invalidateQueries({ queryKey: getGetAdminGmailStatusQueryKey() });
+                      setNotice(language === 'ar' ? 'تم فصل بريد Gmail.' : 'Gmail mailbox disconnected.');
+                    },
+                    onError: () => setNotice(language === 'ar' ? 'تعذّر فصل البريد. يرجى المحاولة مرة أخرى.' : 'The mailbox could not be disconnected. Please try again.'),
+                  })} disabled={disconnectGmail.isPending} className="rounded-xl border border-border px-4 py-2.5 text-xs font-semibold text-foreground transition hover:bg-secondary disabled:opacity-50" data-testid="button-disconnect-gmail">
+                    {disconnectGmail.isPending ? (language === 'ar' ? 'جارٍ الفصل…' : 'Disconnecting…') : (language === 'ar' ? 'فصل البريد' : 'Disconnect mailbox')}
+                  </button>
+                  : <button type="button" disabled={gmailStatus.data?.configured === false} onClick={() => window.location.assign(`${basePath}/api/admin/gmail/connect`)} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid="button-connect-gmail">
+                    <ExternalLink size={14} />{language === 'ar' ? 'ربط حساب Google' : 'Connect Google account'}
+                  </button>}
+              </div>
+            </div>}
+      </div>
     </section>}
 
     {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}

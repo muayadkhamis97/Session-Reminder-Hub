@@ -213,6 +213,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnnouncementResult"
+  /admin/gmail/status:
+    get:
+      operationId: getAdminGmailStatus
+      tags: [admin]
+      summary: Get the portal Gmail connection status
+      responses:
+        "200":
+          description: Connection status without credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GmailConnectionStatus"
+  /admin/gmail/connect:
+    get:
+      operationId: connectAdminGmail
+      tags: [admin]
+      summary: Begin Google authorization for portal email
+      responses:
+        "302":
+          description: Redirect to Google's authorization page
+        "503":
+          description: Google OAuth is not configured
+  /admin/gmail/callback:
+    get:
+      operationId: handleAdminGmailCallback
+      tags: [admin]
+      summary: Complete Google authorization for portal email
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: state
+          in: query
+          required: false
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "302":
+          description: Return to the administrator portal
+        "400":
+          description: Invalid or expired authorization state
+  /admin/gmail/disconnect:
+    delete:
+      operationId: disconnectAdminGmail
+      tags: [admin]
+      summary: Disconnect the portal Gmail mailbox
+      responses:
+        "204":
+          description: Gmail connection and pending authorization states removed
 components:
   schemas:
     HealthStatus:
@@ -313,4 +366,11 @@ components:
         sent: { type: integer }
         failed: { type: integer }
       required: [sent, failed]
+    GmailConnectionStatus:
+      type: object
+      properties:
+        configured: { type: boolean }
+        connected: { type: boolean }
+        mailboxEmail: { type: ["string", "null"], format: email }
+      required: [configured, connected, mailboxEmail]
 

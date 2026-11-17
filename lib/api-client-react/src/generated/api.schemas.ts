@@ -130,3 +130,16 @@ export interface AnnouncementResult {
   failed: number;
 }
 
+export interface GmailConnectionStatus {
+  configured: boolean;
+  connected: boolean;
+  /** @nullable */
+  mailboxEmail: string | null;
+}
+
+export type HandleAdminGmailCallbackParams = {
+code?: string;
+state?: string;
+error?: string;
+};
+

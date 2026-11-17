@@ -60,6 +60,24 @@ export const viewingTable = pgTable(
   ],
 );
 
+export const gmailConnectionsTable = pgTable("portal_gmail_connections", {
+  id: integer("id").primaryKey().default(1),
+  mailboxEmail: text("mailbox_email").notNull(),
+  encryptedRefreshToken: text("encrypted_refresh_token").notNull(),
+  connectedAt: timestamp("connected_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const gmailOAuthStatesTable = pgTable("portal_gmail_oauth_states", {
+  stateHash: text("state_hash").primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export const insertSessionSchema = createInsertSchema(sessionsTable).omit({
   id: true,
   createdAt: true,

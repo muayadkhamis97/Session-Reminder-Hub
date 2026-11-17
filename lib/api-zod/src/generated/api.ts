@@ -237,3 +237,37 @@ export const SendAnnouncementResponse = zod.object({
 })
 
 
+/**
+ * @summary Get the portal Gmail connection status
+ */
+export const GetAdminGmailStatusResponse = zod.object({
+  "configured": zod.boolean(),
+  "connected": zod.boolean(),
+  "mailboxEmail": zod.string().email().nullable()
+})
+
+
+/**
+ * @summary Begin Google authorization for portal email
+ */
+export const ConnectAdminGmailResponse = zod.void()
+
+
+/**
+ * @summary Complete Google authorization for portal email
+ */
+export const HandleAdminGmailCallbackQueryParams = zod.object({
+  "code": zod.coerce.string().optional(),
+  "state": zod.coerce.string().optional(),
+  "error": zod.coerce.string().optional()
+})
+
+export const HandleAdminGmailCallbackResponse = zod.void()
+
+
+/**
+ * @summary Disconnect the portal Gmail mailbox
+ */
+export const DisconnectAdminGmailResponse = zod.void()
+
+

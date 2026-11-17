@@ -10,6 +10,8 @@ export * from './adminOverview';
 export * from './announcementInput';
 export * from './announcementInputKind';
 export * from './announcementResult';
+export * from './gmailConnectionStatus';
+export * from './handleAdminGmailCallbackParams';
 export * from './healthStatus';
 export * from './participant';
 export * from './participantInput';

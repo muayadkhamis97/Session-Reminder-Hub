@@ -1,4 +1,3 @@
-import { ReplitConnectors } from "@replit/connectors-sdk";
 import {
   clerkClient,
   getAuth,
@@ -27,19 +26,34 @@ import {
 } from "@workspace/api-zod";
 import {
   db,
+  gmailConnectionsTable,
+  gmailOAuthStatesTable,
   participantsTable,
   sessionsTable,
   viewingTable,
 } from "@workspace/db";
-import { and, asc, count, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNotNull, lt, sql } from "drizzle-orm";
 import {
   Router,
   type IRouter,
   type RequestHandler,
 } from "express";
+import {
+  createGoogleAuthorizationUrl,
+  createOAuthState,
+  decryptRefreshToken,
+  encryptRefreshToken,
+  exchangeAuthorizationCode,
+  getAuthorizedMailbox,
+  getGmailOAuthConfig,
+  GmailSetupError,
+  hashOAuthState,
+  refreshGmailAccessToken,
+  sendGmailMessage,
+} from "../lib/gmail";
 
 const router: IRouter = Router();
-const connectors = new ReplitConnectors();
+const GMAIL_STATE_LIFETIME_MS = 10 * 60 * 1000;
 
 const requireAdmin: RequestHandler = async (req, res, next) => {
   const { userId } = getAuth(req);
@@ -117,23 +131,160 @@ function buildEmail(
 }
 
 async function sendEmail(
+  accessToken: string,
   recipient: string,
   subject: string,
   html: string,
 ): Promise<void> {
-  const response = await connectors.proxy(
-    "google-mail",
-    "/gmail/v1/users/me/messages/send",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ raw: buildEmail(recipient, subject, html) }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`Gmail returned status ${response.status}.`);
-  }
+  await sendGmailMessage(accessToken, buildEmail(recipient, subject, html));
 }
+
+function getPublicOrigin(req: Parameters<RequestHandler>[0]): string {
+  const protocol = req.protocol;
+  const host = req.get("host");
+  if (!host) throw new Error("The request host is unavailable.");
+  return `${protocol}://${host}`;
+}
+
+function getGoogleRedirectUri(req: Parameters<RequestHandler>[0]): string {
+  return new URL("/api/admin/gmail/callback", getPublicOrigin(req)).toString();
+}
+
+function getGmailPortalRedirect(req: Parameters<RequestHandler>[0], result: string): string {
+  return new URL(`/admin?gmail=${encodeURIComponent(result)}`, getPublicOrigin(req)).toString();
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error
+    ? error.message
+    : "Gmail could not complete this request. Please try again.";
+}
+
+router.get("/admin/gmail/status", requireAdmin, async (_req, res): Promise<void> => {
+  const [connection] = await db
+    .select({ mailboxEmail: gmailConnectionsTable.mailboxEmail })
+    .from(gmailConnectionsTable)
+    .limit(1);
+  let configured = true;
+  try {
+    getGmailOAuthConfig();
+  } catch {
+    configured = false;
+  }
+  res.json({
+    configured,
+    connected: Boolean(connection),
+    mailboxEmail: connection?.mailboxEmail ?? null,
+  });
+});
+
+router.get("/admin/gmail/connect", requireAdmin, async (req, res): Promise<void> => {
+  let config;
+  try {
+    config = getGmailOAuthConfig();
+  } catch (error) {
+    res.status(503).json({ error: errorMessage(error) });
+    return;
+  }
+  const { userId } = getAuth(req);
+  if (!userId) {
+    res.status(401).json({ error: "Sign in is required." });
+    return;
+  }
+  const now = new Date();
+  await db
+    .delete(gmailOAuthStatesTable)
+    .where(lt(gmailOAuthStatesTable.expiresAt, now));
+  const state = createOAuthState();
+  await db.insert(gmailOAuthStatesTable).values({
+    stateHash: hashOAuthState(state),
+    clerkUserId: userId,
+    expiresAt: new Date(now.getTime() + GMAIL_STATE_LIFETIME_MS),
+  });
+  res.redirect(
+    302,
+    createGoogleAuthorizationUrl(config, getGoogleRedirectUri(req), state),
+  );
+});
+
+router.get("/admin/gmail/callback", requireAdmin, async (req, res): Promise<void> => {
+  const { userId } = getAuth(req);
+  const state = typeof req.query.state === "string" ? req.query.state : "";
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  const oauthError = typeof req.query.error === "string" ? req.query.error : "";
+  if (!state || !userId) {
+    res.redirect(302, getGmailPortalRedirect(req, "error"));
+    return;
+  }
+  const now = new Date();
+  const [validState] = await db
+    .delete(gmailOAuthStatesTable)
+    .where(
+      and(
+        eq(gmailOAuthStatesTable.stateHash, hashOAuthState(state)),
+        eq(gmailOAuthStatesTable.clerkUserId, userId),
+        gt(gmailOAuthStatesTable.expiresAt, now),
+      ),
+    )
+    .returning({ stateHash: gmailOAuthStatesTable.stateHash });
+  if (!validState) {
+    res.redirect(302, getGmailPortalRedirect(req, "expired"));
+    return;
+  }
+  if (oauthError || !code) {
+    res.redirect(302, getGmailPortalRedirect(req, "cancelled"));
+    return;
+  }
+
+  try {
+    const config = getGmailOAuthConfig();
+    const redirectUri = getGoogleRedirectUri(req);
+    const tokens = await exchangeAuthorizationCode(config, code, redirectUri);
+    const mailboxEmail = await getAuthorizedMailbox(tokens.accessToken);
+    const encryptedRefreshToken = encryptRefreshToken(
+      tokens.refreshToken,
+      config.encryptionKey,
+    );
+    await db
+      .insert(gmailConnectionsTable)
+      .values({
+        id: 1,
+        mailboxEmail,
+        encryptedRefreshToken,
+      })
+      .onConflictDoUpdate({
+        target: gmailConnectionsTable.id,
+        set: {
+          mailboxEmail,
+          encryptedRefreshToken,
+          connectedAt: new Date(),
+        },
+      });
+    res.redirect(302, getGmailPortalRedirect(req, "connected"));
+  } catch (error) {
+    req.log.warn(
+      { error: error instanceof Error ? error.message : "Unknown Gmail error" },
+      "Gmail authorization did not complete",
+    );
+    const result = error instanceof GmailSetupError ? "configuration" : "error";
+    res.redirect(302, getGmailPortalRedirect(req, result));
+  }
+});
+
+router.delete(
+  "/admin/gmail/disconnect",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const { userId } = getAuth(req);
+    if (userId) {
+      await db
+        .delete(gmailOAuthStatesTable)
+        .where(eq(gmailOAuthStatesTable.clerkUserId, userId));
+    }
+    await db.delete(gmailConnectionsTable);
+    res.sendStatus(204);
+  },
+);
 
 router.get("/sessions", async (_req, res): Promise<void> => {
   const rows = await db
@@ -440,6 +591,30 @@ router.post(
       return;
     }
 
+    const [gmailConnection] = await db
+      .select()
+      .from(gmailConnectionsTable)
+      .limit(1);
+    if (!gmailConnection) {
+      res.status(409).json({
+        error: "Connect a Gmail mailbox in email settings before sending announcements.",
+      });
+      return;
+    }
+    let accessToken: string;
+    try {
+      const config = getGmailOAuthConfig();
+      const refreshToken = decryptRefreshToken(
+        gmailConnection.encryptedRefreshToken,
+        config.encryptionKey,
+      );
+      accessToken = await refreshGmailAccessToken(config, refreshToken);
+    } catch (error) {
+      const status = error instanceof GmailSetupError ? 503 : 502;
+      res.status(status).json({ error: errorMessage(error) });
+      return;
+    }
+
     const participants = await db.select().from(participantsTable);
     const origin = req.get("origin");
     const portalUrl = origin
@@ -467,12 +642,15 @@ router.post(
             ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>أصبح تسجيل جلسة <strong>${escapeHtml(title)}</strong> متاحاً الآن على البوابة.</p><p><a href="${escapeHtml(portalUrl)}">شاهد التسجيل</a></p>`
             : `<p>Hello ${escapeHtml(participant.name)},</p><p>The recording for <strong>${escapeHtml(title)}</strong> is now available in the portal.</p><p><a href="${escapeHtml(portalUrl)}">Watch the recording</a></p>`;
       try {
-        await sendEmail(participant.email, subject, body);
+        await sendEmail(accessToken, participant.email, subject, body);
         sent += 1;
       } catch (error) {
         failed += 1;
         req.log.warn(
-          { error, participantId: participant.id },
+          {
+            error: error instanceof Error ? error.message : "Unknown Gmail error",
+            participantId: participant.id,
+          },
           "Could not send participant announcement",
         );
       }

@@ -28,6 +28,8 @@ import type {
   AdminOverview,
   AnnouncementInput,
   AnnouncementResult,
+  GmailConnectionStatus,
+  HandleAdminGmailCallbackParams,
   HealthStatus,
   Participant,
   ParticipantInput,
@@ -1187,5 +1189,389 @@ export const useSendAnnouncement = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSendAnnouncementMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminGmailStatusUrl = () => {
+
+
+
+
+  return `/api/admin/gmail/status`
+}
+
+/**
+ * @summary Get the portal Gmail connection status
+ */
+export const getAdminGmailStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<GmailConnectionStatus> => {
+
+  return customFetch<GmailConnectionStatus>(getGetAdminGmailStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminGmailStatusQueryKey = () => {
+    return [
+    `/api/admin/gmail/status`
+    ] as const;
+    }
+
+
+export const getGetAdminGmailStatusQueryOptions = <TData = Awaited<ReturnType<typeof getAdminGmailStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminGmailStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminGmailStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminGmailStatus>>> = ({ signal }) => getAdminGmailStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminGmailStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminGmailStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminGmailStatus>>>
+export type GetAdminGmailStatusQueryError = ErrorType<unknown>
+
+
+export function useGetAdminGmailStatus<TData = Awaited<ReturnType<typeof getAdminGmailStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminGmailStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminGmailStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminGmailStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminGmailStatus<TData = Awaited<ReturnType<typeof getAdminGmailStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminGmailStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminGmailStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminGmailStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminGmailStatus<TData = Awaited<ReturnType<typeof getAdminGmailStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminGmailStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the portal Gmail connection status
+ */
+
+export function useGetAdminGmailStatus<TData = Awaited<ReturnType<typeof getAdminGmailStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminGmailStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminGmailStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getConnectAdminGmailUrl = () => {
+
+
+
+
+  return `/api/admin/gmail/connect`
+}
+
+/**
+ * @summary Begin Google authorization for portal email
+ */
+export const connectAdminGmail = async ( options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getConnectAdminGmailUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getConnectAdminGmailQueryKey = () => {
+    return [
+    `/api/admin/gmail/connect`
+    ] as const;
+    }
+
+
+export const getConnectAdminGmailQueryOptions = <TData = Awaited<ReturnType<typeof connectAdminGmail>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof connectAdminGmail>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getConnectAdminGmailQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof connectAdminGmail>>> = ({ signal }) => connectAdminGmail({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof connectAdminGmail>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ConnectAdminGmailQueryResult = NonNullable<Awaited<ReturnType<typeof connectAdminGmail>>>
+export type ConnectAdminGmailQueryError = ErrorType<void>
+
+
+export function useConnectAdminGmail<TData = Awaited<ReturnType<typeof connectAdminGmail>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof connectAdminGmail>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof connectAdminGmail>>,
+          TError,
+          Awaited<ReturnType<typeof connectAdminGmail>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useConnectAdminGmail<TData = Awaited<ReturnType<typeof connectAdminGmail>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof connectAdminGmail>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof connectAdminGmail>>,
+          TError,
+          Awaited<ReturnType<typeof connectAdminGmail>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useConnectAdminGmail<TData = Awaited<ReturnType<typeof connectAdminGmail>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof connectAdminGmail>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Begin Google authorization for portal email
+ */
+
+export function useConnectAdminGmail<TData = Awaited<ReturnType<typeof connectAdminGmail>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof connectAdminGmail>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getConnectAdminGmailQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getHandleAdminGmailCallbackUrl = (params?: HandleAdminGmailCallbackParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/gmail/callback?${stringifiedParams}` : `/api/admin/gmail/callback`
+}
+
+/**
+ * @summary Complete Google authorization for portal email
+ */
+export const handleAdminGmailCallback = async (params?: HandleAdminGmailCallbackParams, options?: Parameters<typeof customFetch>[1]): Promise<unknown> => {
+
+  return customFetch<unknown>(getHandleAdminGmailCallbackUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getHandleAdminGmailCallbackQueryKey = (params?: HandleAdminGmailCallbackParams,) => {
+    return [
+    `/api/admin/gmail/callback`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getHandleAdminGmailCallbackQueryOptions = <TData = Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError = ErrorType<void>>(params?: HandleAdminGmailCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getHandleAdminGmailCallbackQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof handleAdminGmailCallback>>> = ({ signal }) => handleAdminGmailCallback(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type HandleAdminGmailCallbackQueryResult = NonNullable<Awaited<ReturnType<typeof handleAdminGmailCallback>>>
+export type HandleAdminGmailCallbackQueryError = ErrorType<void>
+
+
+export function useHandleAdminGmailCallback<TData = Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError = ErrorType<void>>(
+ params: undefined |  HandleAdminGmailCallbackParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof handleAdminGmailCallback>>,
+          TError,
+          Awaited<ReturnType<typeof handleAdminGmailCallback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useHandleAdminGmailCallback<TData = Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError = ErrorType<void>>(
+ params?: HandleAdminGmailCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof handleAdminGmailCallback>>,
+          TError,
+          Awaited<ReturnType<typeof handleAdminGmailCallback>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useHandleAdminGmailCallback<TData = Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError = ErrorType<void>>(
+ params?: HandleAdminGmailCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Complete Google authorization for portal email
+ */
+
+export function useHandleAdminGmailCallback<TData = Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError = ErrorType<void>>(
+ params?: HandleAdminGmailCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleAdminGmailCallback>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getHandleAdminGmailCallbackQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDisconnectAdminGmailUrl = () => {
+
+
+
+
+  return `/api/admin/gmail/disconnect`
+}
+
+/**
+ * @summary Disconnect the portal Gmail mailbox
+ */
+export const disconnectAdminGmail = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDisconnectAdminGmailUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectAdminGmailMutationKey = () => ['disconnectAdminGmail'] as const;
+
+export const getDisconnectAdminGmailMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectAdminGmail>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectAdminGmail>>, TError,void, TContext> => {
+
+const mutationKey = getDisconnectAdminGmailMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectAdminGmail>>, void> = () => {
+
+
+          return  disconnectAdminGmail(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectAdminGmailMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectAdminGmail>>>
+
+    export type DisconnectAdminGmailMutationError = ErrorType<unknown>
+
+
+    /**
+ * @summary Disconnect the portal Gmail mailbox
+ */
+export const useDisconnectAdminGmail = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectAdminGmail>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectAdminGmail>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDisconnectAdminGmailMutationOptions(options), queryClient);
     }
 
