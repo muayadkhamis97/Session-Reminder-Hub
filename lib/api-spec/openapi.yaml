@@ -283,11 +283,19 @@ components:
         titleAr: { type: string }
         descriptionEn: { type: string }
         descriptionAr: { type: string }
-        startsAt: { type: string, format: date-time }
+        sessionDate: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        startTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        endTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        cityEn: { type: ["string", "null"] }
+        cityAr: { type: ["string", "null"] }
+        deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
+        venueEn: { type: ["string", "null"] }
+        venueAr: { type: ["string", "null"] }
+        startsAt: { type: ["string", "null"], format: date-time }
         recordingUrl: { type: ["string", "null"] }
         recordingPublishedAt: { type: ["string", "null"], format: date-time }
         createdAt: { type: string, format: date-time }
-      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, startsAt, recordingUrl, recordingPublishedAt, createdAt]
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, createdAt]
     SessionInput:
       type: object
       properties:
@@ -295,9 +303,16 @@ components:
         titleAr: { type: string, minLength: 1 }
         descriptionEn: { type: string }
         descriptionAr: { type: string }
-        startsAt: { type: string, format: date-time }
+        sessionDate: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        startTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        endTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        cityEn: { type: ["string", "null"] }
+        cityAr: { type: ["string", "null"] }
+        deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
+        venueEn: { type: ["string", "null"] }
+        venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
-      required: [titleEn, titleAr, descriptionEn, descriptionAr, startsAt]
+      required: [titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr]
     SessionUpdate:
       type: object
       properties:
@@ -305,7 +320,14 @@ components:
         titleAr: { type: string, minLength: 1 }
         descriptionEn: { type: string }
         descriptionAr: { type: string }
-        startsAt: { type: string, format: date-time }
+        sessionDate: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+        startTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        endTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        cityEn: { type: ["string", "null"] }
+        cityAr: { type: ["string", "null"] }
+        deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
+        venueEn: { type: ["string", "null"] }
+        venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
     Participant:
       type: object

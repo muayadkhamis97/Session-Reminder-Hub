@@ -20,13 +20,26 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary List sessions
  */
+export const listSessionsResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const listSessionsResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listSessionsResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+
 export const ListSessionsResponseItem = zod.object({
   "id": zod.number().int(),
   "titleEn": zod.string(),
   "titleAr": zod.string(),
   "descriptionEn": zod.string(),
   "descriptionAr": zod.string(),
-  "startsAt": zod.coerce.date(),
+  "sessionDate": zod.string().regex(listSessionsResponseSessionDateRegExp),
+  "startTime": zod.string().regex(listSessionsResponseStartTimeRegExp).nullable(),
+  "endTime": zod.string().regex(listSessionsResponseEndTimeRegExp).nullable(),
+  "cityEn": zod.string().nullable(),
+  "cityAr": zod.string().nullable(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
+  "venueEn": zod.string().nullable(),
+  "venueAr": zod.string().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
@@ -39,6 +52,9 @@ export const ListSessionsResponse = zod.array(ListSessionsResponseItem)
  */
 
 
+export const createSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const createSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 
 
 export const CreateSessionBody = zod.object({
@@ -46,9 +62,21 @@ export const CreateSessionBody = zod.object({
   "titleAr": zod.string().min(1),
   "descriptionEn": zod.string(),
   "descriptionAr": zod.string(),
-  "startsAt": zod.coerce.date(),
+  "sessionDate": zod.string().regex(createSessionBodySessionDateRegExp),
+  "startTime": zod.string().regex(createSessionBodyStartTimeRegExp).nullable(),
+  "endTime": zod.string().regex(createSessionBodyEndTimeRegExp).nullable(),
+  "cityEn": zod.string().nullable(),
+  "cityAr": zod.string().nullable(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
+  "venueEn": zod.string().nullable(),
+  "venueAr": zod.string().nullable(),
   "recordingUrl": zod.string().url().nullish()
 })
+
+export const createSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const createSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 
 export const CreateSessionResponse = zod.object({
   "id": zod.number().int(),
@@ -56,7 +84,15 @@ export const CreateSessionResponse = zod.object({
   "titleAr": zod.string(),
   "descriptionEn": zod.string(),
   "descriptionAr": zod.string(),
-  "startsAt": zod.coerce.date(),
+  "sessionDate": zod.string().regex(createSessionResponseSessionDateRegExp),
+  "startTime": zod.string().regex(createSessionResponseStartTimeRegExp).nullable(),
+  "endTime": zod.string().regex(createSessionResponseEndTimeRegExp).nullable(),
+  "cityEn": zod.string().nullable(),
+  "cityAr": zod.string().nullable(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
+  "venueEn": zod.string().nullable(),
+  "venueAr": zod.string().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
@@ -70,13 +106,26 @@ export const GetSessionParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const getSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const getSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+
 export const GetSessionResponse = zod.object({
   "id": zod.number().int(),
   "titleEn": zod.string(),
   "titleAr": zod.string(),
   "descriptionEn": zod.string(),
   "descriptionAr": zod.string(),
-  "startsAt": zod.coerce.date(),
+  "sessionDate": zod.string().regex(getSessionResponseSessionDateRegExp),
+  "startTime": zod.string().regex(getSessionResponseStartTimeRegExp).nullable(),
+  "endTime": zod.string().regex(getSessionResponseEndTimeRegExp).nullable(),
+  "cityEn": zod.string().nullable(),
+  "cityAr": zod.string().nullable(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
+  "venueEn": zod.string().nullable(),
+  "venueAr": zod.string().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
@@ -92,6 +141,9 @@ export const UpdateSessionParams = zod.object({
 
 
 
+export const updateSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const updateSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 
 
 export const UpdateSessionBody = zod.object({
@@ -99,9 +151,21 @@ export const UpdateSessionBody = zod.object({
   "titleAr": zod.string().min(1).optional(),
   "descriptionEn": zod.string().optional(),
   "descriptionAr": zod.string().optional(),
-  "startsAt": zod.coerce.date().optional(),
+  "sessionDate": zod.string().regex(updateSessionBodySessionDateRegExp).optional(),
+  "startTime": zod.string().regex(updateSessionBodyStartTimeRegExp).nullish(),
+  "endTime": zod.string().regex(updateSessionBodyEndTimeRegExp).nullish(),
+  "cityEn": zod.string().nullish(),
+  "cityAr": zod.string().nullish(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullish(),
+  "venueEn": zod.string().nullish(),
+  "venueAr": zod.string().nullish(),
   "recordingUrl": zod.string().url().nullish()
 })
+
+export const updateSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const updateSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 
 export const UpdateSessionResponse = zod.object({
   "id": zod.number().int(),
@@ -109,7 +173,15 @@ export const UpdateSessionResponse = zod.object({
   "titleAr": zod.string(),
   "descriptionEn": zod.string(),
   "descriptionAr": zod.string(),
-  "startsAt": zod.coerce.date(),
+  "sessionDate": zod.string().regex(updateSessionResponseSessionDateRegExp),
+  "startTime": zod.string().regex(updateSessionResponseStartTimeRegExp).nullable(),
+  "endTime": zod.string().regex(updateSessionResponseEndTimeRegExp).nullable(),
+  "cityEn": zod.string().nullable(),
+  "cityAr": zod.string().nullable(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
+  "venueEn": zod.string().nullable(),
+  "venueAr": zod.string().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
@@ -174,6 +246,11 @@ export const RecordViewingTimeResponse = zod.object({
 /**
  * @summary Get portal overview
  */
+export const getAdminOverviewResponseUpcomingSessionsItemSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+export const getAdminOverviewResponseUpcomingSessionsItemStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getAdminOverviewResponseUpcomingSessionsItemEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+
 export const GetAdminOverviewResponse = zod.object({
   "participantCount": zod.number().int(),
   "sessionCount": zod.number().int(),
@@ -185,7 +262,15 @@ export const GetAdminOverviewResponse = zod.object({
   "titleAr": zod.string(),
   "descriptionEn": zod.string(),
   "descriptionAr": zod.string(),
-  "startsAt": zod.coerce.date(),
+  "sessionDate": zod.string().regex(getAdminOverviewResponseUpcomingSessionsItemSessionDateRegExp),
+  "startTime": zod.string().regex(getAdminOverviewResponseUpcomingSessionsItemStartTimeRegExp).nullable(),
+  "endTime": zod.string().regex(getAdminOverviewResponseUpcomingSessionsItemEndTimeRegExp).nullable(),
+  "cityEn": zod.string().nullable(),
+  "cityAr": zod.string().nullable(),
+  "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
+  "venueEn": zod.string().nullable(),
+  "venueAr": zod.string().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()

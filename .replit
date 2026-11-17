@@ -1,4 +1,4 @@
-modules = ["nodejs-24", "python-base-3.13"]
+modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -24,3 +24,6 @@ timeoutMs = 20000
 [userenv.shared]
 PORTAL_ADMIN_EMAIL = "muayad.khamis@jusoor.ngo"
 VITE_PORTAL_ADMIN_EMAIL = "muayad.khamis@jusoor.ngo"
+
+[nix]
+channel = "stable-25_05"

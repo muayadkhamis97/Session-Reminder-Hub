@@ -1,0 +1,1 @@
+- [Date-only API fields](date-only-api-fields.md) — Keep calendar dates as YYYY-MM-DD strings through codegen and PostgreSQL.

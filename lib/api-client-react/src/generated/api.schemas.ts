@@ -9,19 +9,64 @@ export interface HealthStatus {
   status: string;
 }
 
+/**
+ * @nullable
+ */
+export type SessionDeliveryType = typeof SessionDeliveryType[keyof typeof SessionDeliveryType] | null;
+
+
+export const SessionDeliveryType = {
+  online: 'online',
+  'in-person': 'in-person',
+} as const;
+
 export interface Session {
   id: number;
   titleEn: string;
   titleAr: string;
   descriptionEn: string;
   descriptionAr: string;
-  startsAt: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  sessionDate: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  endTime: string | null;
+  /** @nullable */
+  cityEn: string | null;
+  /** @nullable */
+  cityAr: string | null;
+  /** @nullable */
+  deliveryType: SessionDeliveryType;
+  /** @nullable */
+  venueEn: string | null;
+  /** @nullable */
+  venueAr: string | null;
+  /** @nullable */
+  startsAt: string | null;
   /** @nullable */
   recordingUrl: string | null;
   /** @nullable */
   recordingPublishedAt: string | null;
   createdAt: string;
 }
+
+/**
+ * @nullable
+ */
+export type SessionInputDeliveryType = typeof SessionInputDeliveryType[keyof typeof SessionInputDeliveryType] | null;
+
+
+export const SessionInputDeliveryType = {
+  online: 'online',
+  'in-person': 'in-person',
+} as const;
 
 export interface SessionInput {
   /** @minLength 1 */
@@ -30,10 +75,42 @@ export interface SessionInput {
   titleAr: string;
   descriptionEn: string;
   descriptionAr: string;
-  startsAt: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  sessionDate: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  endTime: string | null;
+  /** @nullable */
+  cityEn: string | null;
+  /** @nullable */
+  cityAr: string | null;
+  /** @nullable */
+  deliveryType: SessionInputDeliveryType;
+  /** @nullable */
+  venueEn: string | null;
+  /** @nullable */
+  venueAr: string | null;
   /** @nullable */
   recordingUrl?: string | null;
 }
+
+/**
+ * @nullable
+ */
+export type SessionUpdateDeliveryType = typeof SessionUpdateDeliveryType[keyof typeof SessionUpdateDeliveryType] | null;
+
+
+export const SessionUpdateDeliveryType = {
+  online: 'online',
+  'in-person': 'in-person',
+} as const;
 
 export interface SessionUpdate {
   /** @minLength 1 */
@@ -42,7 +119,28 @@ export interface SessionUpdate {
   titleAr?: string;
   descriptionEn?: string;
   descriptionAr?: string;
-  startsAt?: string;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  sessionDate?: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  endTime?: string | null;
+  /** @nullable */
+  cityEn?: string | null;
+  /** @nullable */
+  cityAr?: string | null;
+  /** @nullable */
+  deliveryType?: SessionUpdateDeliveryType;
+  /** @nullable */
+  venueEn?: string | null;
+  /** @nullable */
+  venueAr?: string | null;
   /** @nullable */
   recordingUrl?: string | null;
 }

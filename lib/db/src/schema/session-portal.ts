@@ -1,29 +1,49 @@
 import { createInsertSchema } from "drizzle-zod";
 import {
+  date,
   integer,
   pgTable,
   serial,
   text,
   timestamp,
+  time,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 
-export const sessionsTable = pgTable("portal_sessions", {
-  id: serial("id").primaryKey(),
-  titleEn: text("title_en").notNull(),
-  titleAr: text("title_ar").notNull(),
-  descriptionEn: text("description_en").notNull().default(""),
-  descriptionAr: text("description_ar").notNull().default(""),
-  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
-  recordingUrl: text("recording_url"),
-  recordingPublishedAt: timestamp("recording_published_at", {
-    withTimezone: true,
-  }),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const sessionsTable = pgTable(
+  "portal_sessions",
+  {
+    id: serial("id").primaryKey(),
+    titleEn: text("title_en").notNull(),
+    titleAr: text("title_ar").notNull(),
+    descriptionEn: text("description_en").notNull().default(""),
+    descriptionAr: text("description_ar").notNull().default(""),
+    sessionDate: date("session_date", { mode: "string" }),
+    startTime: time("start_time"),
+    endTime: time("end_time"),
+    cityEn: text("city_en"),
+    cityAr: text("city_ar"),
+    deliveryType: text("delivery_type"),
+    venueEn: text("venue_en"),
+    venueAr: text("venue_ar"),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    recordingUrl: text("recording_url"),
+    recordingPublishedAt: timestamp("recording_published_at", {
+      withTimezone: true,
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("portal_sessions_schedule_idx").on(
+      table.sessionDate,
+      table.cityEn,
+      table.titleEn,
+    ),
+  ],
+);
 
 export const participantsTable = pgTable(
   "portal_participants",

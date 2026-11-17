@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SessionUpdateDeliveryType } from './sessionUpdateDeliveryType';
 
 export interface SessionUpdate {
   /** @minLength 1 */
@@ -13,7 +14,28 @@ export interface SessionUpdate {
   titleAr?: string;
   descriptionEn?: string;
   descriptionAr?: string;
-  startsAt?: Date;
+  /** @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ */
+  sessionDate?: string;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  startTime?: string | null;
+  /**
+     * @nullable
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  endTime?: string | null;
+  /** @nullable */
+  cityEn?: string | null;
+  /** @nullable */
+  cityAr?: string | null;
+  /** @nullable */
+  deliveryType?: SessionUpdateDeliveryType;
+  /** @nullable */
+  venueEn?: string | null;
+  /** @nullable */
+  venueAr?: string | null;
   /** @nullable */
   recordingUrl?: string | null;
 }

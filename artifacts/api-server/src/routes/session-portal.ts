@@ -29,6 +29,7 @@ import {
   gmailConnectionsTable,
   gmailOAuthStatesTable,
   participantsTable,
+  type Session as PortalSession,
   sessionsTable,
   viewingTable,
 } from "@workspace/db";
@@ -160,6 +161,121 @@ function errorMessage(error: unknown): string {
     : "Gmail could not complete this request. Please try again.";
 }
 
+const SESSION_TIME_ZONE = "Asia/Amman";
+
+function formatDateInTimeZone(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: SESSION_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function formatTimeInTimeZone(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: SESSION_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("hour")}:${part("minute")}`;
+}
+
+function normalizeTime(value: string | null | undefined): string | null {
+  return value ? value.slice(0, 5) : null;
+}
+
+function sessionDateTime(date: string, time: string | null | undefined): Date | null {
+  return time ? new Date(`${date}T${time}:00+03:00`) : null;
+}
+
+function normalizeSession<T extends PortalSession>(
+  session: T,
+): T & { sessionDate: string; startTime: string | null; endTime: string | null } {
+  const sessionDate =
+    session.sessionDate ??
+    (session.startsAt ? formatDateInTimeZone(session.startsAt) : "");
+  return {
+    ...session,
+    sessionDate,
+    startTime:
+      normalizeTime(session.startTime) ??
+      (session.startsAt ? formatTimeInTimeZone(session.startsAt) : null),
+    endTime: normalizeTime(session.endTime),
+  };
+}
+
+function formatSessionSchedule(
+  session: Pick<PortalSession, "sessionDate" | "startTime" | "endTime" | "startsAt">,
+  language: "en" | "ar",
+): string {
+  const date =
+    session.sessionDate ??
+    (session.startsAt ? formatDateInTimeZone(session.startsAt) : "");
+  if (!date) return language === "ar" ? "التاريخ سيُحدّد لاحقًا" : "Date to be confirmed";
+
+  const dateValue = new Date(`${date}T12:00:00+03:00`);
+  const formattedDate = new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", {
+    dateStyle: "full",
+    timeZone: SESSION_TIME_ZONE,
+  }).format(dateValue);
+  const startTime =
+    normalizeTime(session.startTime) ??
+    (session.startsAt ? formatTimeInTimeZone(session.startsAt) : null);
+  if (!startTime) return formattedDate;
+
+  const formatTime = (time: string) => {
+    const value = sessionDateTime(date, time);
+    return value
+      ? new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", {
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: SESSION_TIME_ZONE,
+        }).format(value)
+      : time;
+  };
+  const endTime = normalizeTime(session.endTime);
+  return `${formattedDate} · ${formatTime(startTime)}${
+    endTime ? `–${formatTime(endTime)}` : ""
+  }`;
+}
+
+function validateSessionTimes(
+  startTime: string | null | undefined,
+  endTime: string | null | undefined,
+): string | null {
+  if (!startTime && endTime) {
+    return "Add a start time before setting an end time.";
+  }
+  if (startTime && endTime && endTime <= startTime) {
+    return "End time must be later than start time.";
+  }
+  return null;
+}
+
+function isValidSessionDate(value: string): boolean {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+const scheduledDateExpression = sql<string>`
+  coalesce(
+    ${sessionsTable.sessionDate},
+    (${sessionsTable.startsAt} at time zone 'Asia/Amman')::date
+  )
+`;
+
 router.get("/admin/gmail/status", requireAdmin, async (_req, res): Promise<void> => {
   const [connection] = await db
     .select({ mailboxEmail: gmailConnectionsTable.mailboxEmail })
@@ -290,8 +406,8 @@ router.get("/sessions", async (_req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(sessionsTable)
-    .orderBy(asc(sessionsTable.startsAt));
-  res.json(ListSessionsResponse.parse(rows));
+    .orderBy(asc(scheduledDateExpression), asc(sessionsTable.startTime));
+  res.json(ListSessionsResponse.parse(rows.map(normalizeSession)));
 });
 
 router.get("/sessions/:id", async (req, res): Promise<void> => {
@@ -308,13 +424,22 @@ router.get("/sessions/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Session not found." });
     return;
   }
-  res.json(GetSessionResponse.parse(session));
+  res.json(GetSessionResponse.parse(normalizeSession(session)));
 });
 
 router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
   const parsed = CreateSessionBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  if (!isValidSessionDate(parsed.data.sessionDate)) {
+    res.status(400).json({ error: "Enter a valid session date." });
+    return;
+  }
+  const timeError = validateSessionTimes(parsed.data.startTime, parsed.data.endTime);
+  if (timeError) {
+    res.status(400).json({ error: timeError });
     return;
   }
   let recordingUrl: string | null;
@@ -334,12 +459,20 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       titleAr: parsed.data.titleAr,
       descriptionEn: parsed.data.descriptionEn,
       descriptionAr: parsed.data.descriptionAr,
-      startsAt: new Date(parsed.data.startsAt),
+      sessionDate: parsed.data.sessionDate,
+      startTime: parsed.data.startTime,
+      endTime: parsed.data.endTime,
+      cityEn: parsed.data.cityEn,
+      cityAr: parsed.data.cityAr,
+      deliveryType: parsed.data.deliveryType,
+      venueEn: parsed.data.venueEn,
+      venueAr: parsed.data.venueAr,
+      startsAt: sessionDateTime(parsed.data.sessionDate, parsed.data.startTime),
       recordingUrl,
       recordingPublishedAt: recordingUrl ? new Date() : null,
     })
     .returning();
-  res.status(201).json(CreateSessionResponse.parse(session));
+  res.status(201).json(CreateSessionResponse.parse(normalizeSession(session)));
 });
 
 router.patch(
@@ -357,11 +490,47 @@ router.patch(
       return;
     }
 
-    const update: Partial<typeof sessionsTable.$inferInsert> = {
-      ...parsed.data,
-    };
-    if (parsed.data.startsAt) {
-      update.startsAt = new Date(parsed.data.startsAt);
+    const [current] = await db
+      .select()
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, params.data.id));
+    if (!current) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+
+    const update: Partial<typeof sessionsTable.$inferInsert> = { ...parsed.data };
+    const hasScheduleChange =
+      Object.hasOwn(parsed.data, "sessionDate") ||
+      Object.hasOwn(parsed.data, "startTime") ||
+      Object.hasOwn(parsed.data, "endTime");
+    if (hasScheduleChange) {
+      const nextDate =
+        parsed.data.sessionDate ??
+        current.sessionDate ??
+        (current.startsAt ? formatDateInTimeZone(current.startsAt) : "");
+      const currentStartTime =
+        normalizeTime(current.startTime) ??
+        (current.startsAt ? formatTimeInTimeZone(current.startsAt) : null);
+      const nextStartTime = Object.hasOwn(parsed.data, "startTime")
+        ? parsed.data.startTime
+        : currentStartTime;
+      const nextEndTime = Object.hasOwn(parsed.data, "endTime")
+        ? parsed.data.endTime
+        : normalizeTime(current.endTime);
+      if (!nextDate || !isValidSessionDate(nextDate)) {
+        res.status(400).json({ error: "Enter a valid session date." });
+        return;
+      }
+      const timeError = validateSessionTimes(nextStartTime, nextEndTime);
+      if (timeError) {
+        res.status(400).json({ error: timeError });
+        return;
+      }
+      update.sessionDate = nextDate;
+      update.startTime = nextStartTime;
+      update.endTime = nextEndTime;
+      update.startsAt = sessionDateTime(nextDate, nextStartTime);
     }
     if (Object.hasOwn(parsed.data, "recordingUrl")) {
       try {
@@ -385,7 +554,7 @@ router.patch(
       res.status(404).json({ error: "Session not found." });
       return;
     }
-    res.json(UpdateSessionResponse.parse(session));
+    res.json(UpdateSessionResponse.parse(normalizeSession(session)));
   },
 );
 
@@ -490,6 +659,7 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
 
 router.get("/admin/overview", requireAdmin, async (_req, res): Promise<void> => {
   const now = new Date();
+  const today = formatDateInTimeZone(now);
   const [
     [participantCount],
     [sessionCount],
@@ -506,12 +676,12 @@ router.get("/admin/overview", requireAdmin, async (_req, res): Promise<void> => 
     db
       .select({ value: count() })
       .from(sessionsTable)
-      .where(gte(sessionsTable.startsAt, now)),
+      .where(gte(scheduledDateExpression, today)),
     db
       .select()
       .from(sessionsTable)
-      .where(gte(sessionsTable.startsAt, now))
-      .orderBy(asc(sessionsTable.startsAt))
+      .where(gte(scheduledDateExpression, today))
+      .orderBy(asc(scheduledDateExpression), asc(sessionsTable.startTime))
       .limit(5),
   ]);
   res.json(
@@ -520,7 +690,7 @@ router.get("/admin/overview", requireAdmin, async (_req, res): Promise<void> => 
       sessionCount: sessionCount.value,
       recordingCount: recordingCount.value,
       upcomingCount: upcomingCount.value,
-      upcomingSessions,
+      upcomingSessions: upcomingSessions.map(normalizeSession),
     }),
   );
 });
@@ -636,8 +806,8 @@ router.post(
       const body =
         parsed.data.kind === "reminder"
           ? isArabic
-            ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>تذكير بجلستنا القادمة: <strong>${escapeHtml(title)}</strong>.</p><p>موعد الجلسة: ${new Intl.DateTimeFormat("ar", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Amman" }).format(session.startsAt)}</p><p><a href="${escapeHtml(portalUrl)}">افتح بوابة الجلسات</a></p>`
-            : `<p>Hello ${escapeHtml(participant.name)},</p><p>This is a reminder for our upcoming session: <strong>${escapeHtml(title)}</strong>.</p><p>Session time: ${new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Amman" }).format(session.startsAt)}</p><p><a href="${escapeHtml(portalUrl)}">Open the session portal</a></p>`
+            ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>تذكير بجلستنا القادمة: <strong>${escapeHtml(title)}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p><a href="${escapeHtml(portalUrl)}">افتح بوابة الجلسات</a></p>`
+            : `<p>Hello ${escapeHtml(participant.name)},</p><p>This is a reminder for our upcoming session: <strong>${escapeHtml(title)}</strong>.</p><p>Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p><a href="${escapeHtml(portalUrl)}">Open the session portal</a></p>`
           : isArabic
             ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>أصبح تسجيل جلسة <strong>${escapeHtml(title)}</strong> متاحاً الآن على البوابة.</p><p><a href="${escapeHtml(portalUrl)}">شاهد التسجيل</a></p>`
             : `<p>Hello ${escapeHtml(participant.name)},</p><p>The recording for <strong>${escapeHtml(title)}</strong> is now available in the portal.</p><p><a href="${escapeHtml(portalUrl)}">Watch the recording</a></p>`;

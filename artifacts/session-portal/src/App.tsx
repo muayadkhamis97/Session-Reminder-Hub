@@ -34,6 +34,14 @@ import {
   useUpdateSession,
   type Session,
 } from '@workspace/api-client-react';
+import {
+  formatSessionSchedule,
+  getSessionCity,
+  getSessionDeliveryType,
+  getSessionSortTime,
+  getSessionVenue,
+  isSessionPast,
+} from '@/lib/session-schedule';
 import { Link, Route, Switch, useLocation, useParams, Router as WouterRouter } from 'wouter';
 import NotFound from '@/pages/not-found';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -120,6 +128,15 @@ const copy = {
     sessionsIntro: 'Live gatherings and recordings, all in one place.',
     upcoming: 'Coming up',
     recordings: 'Recordings',
+    previous: 'Past sessions',
+    pastSession: 'Past session',
+    city: 'City',
+    delivery: 'Format',
+    venue: 'Venue',
+    startTime: 'Start time',
+    endTime: 'End time',
+    online: 'Online',
+    inPerson: 'In person',
     noSessions: 'The next session is taking shape.',
     noSessionsBody: 'When the program calendar is ready, you’ll find it here.',
     details: 'Session details',
@@ -148,6 +165,15 @@ const copy = {
     sessionsIntro: 'لقاءات مباشرة وتسجيلات في مكان واحد.',
     upcoming: 'القادمة',
     recordings: 'التسجيلات',
+    previous: 'الجلسات السابقة',
+    pastSession: 'جلسة سابقة',
+    city: 'المدينة',
+    delivery: 'طريقة الحضور',
+    venue: 'المكان',
+    startTime: 'وقت البدء',
+    endTime: 'وقت الانتهاء',
+    online: 'عن بُعد',
+    inPerson: 'حضوري',
     noSessions: 'نعمل على إعداد الجلسة القادمة.',
     noSessionsBody: 'ستجدون جدول البرنامج هنا عند اكتماله.',
     details: 'تفاصيل الجلسة',
@@ -297,19 +323,28 @@ function SessionCard({ session, language, index = 0 }: { session: Session; langu
   const isAr = language === 'ar';
   const title = isAr ? session.titleAr : session.titleEn;
   const hasRecording = Boolean(session.recordingUrl);
+  const past = isSessionPast(session);
+  const city = getSessionCity(session, language);
+  const delivery = getSessionDeliveryType(session, language);
+  const venue = getSessionVenue(session, language);
   return <Link href={`/sessions/${session.id}`} className={`group block no-underline ${index === 0 ? 'md:col-span-2' : ''}`} data-testid={`card-session-${session.id}`}>
     <article className={`relative flex h-full min-h-[218px] flex-col justify-between overflow-hidden rounded-[1.35rem] border border-border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_55px_-35px_hsl(0_0%_0%/.22)] sm:p-7 ${index === 0 ? 'min-h-[254px] bg-[#f2f2f2]' : ''}`}>
       {index === 0 && <div className="pointer-events-none absolute -right-14 -top-12 h-64 w-64 rounded-full border border-primary/10"><div className="absolute inset-7 rounded-full border border-primary/10"><div className="absolute inset-7 rounded-full border border-primary/10" /></div></div>}
       <div className="relative flex items-start justify-between gap-4">
         <span className="inline-flex items-center gap-2 rounded-full bg-background/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.14em] text-primary">
-          {hasRecording ? <><FileVideo2 size={13} /> {isAr ? 'تسجيل متاح' : 'Recording ready'}</> : <><CalendarDays size={13} /> {isAr ? 'لقاء قادم' : 'Upcoming session'}</>}
+          {hasRecording ? <><FileVideo2 size={13} /> {isAr ? 'تسجيل متاح' : 'Recording ready'}</> : <><CalendarDays size={13} /> {past ? copy[language].pastSession : (isAr ? 'لقاء قادم' : 'Upcoming session')}</>}
         </span>
         <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-card/70 text-primary transition group-hover:translate-x-1">{isAr ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}</span>
       </div>
       <div className="relative mt-7">
-        <p className="font-mono text-[10px] uppercase tracking-[.15em] text-muted-foreground">{formatDate(session.startsAt, language)}</p>
+        <p className="font-mono text-[10px] uppercase tracking-[.15em] text-muted-foreground">{formatSessionSchedule(session, language)}</p>
         <h3 className={`mt-2 max-w-2xl text-[22px] font-semibold leading-tight tracking-[-.045em] text-foreground sm:text-[27px] ${isAr ? 'font-arabic leading-[1.5]' : ''}`}>{title}</h3>
-        <p className={`mt-2 line-clamp-2 max-w-xl text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? session.descriptionAr : session.descriptionEn}</p>
+        {(city || delivery || venue) && <div className={`mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>
+          {city && <span>{city}</span>}
+          {delivery && <span>{delivery}</span>}
+          {venue && <span>{venue}</span>}
+        </div>}
+        {(isAr ? session.descriptionAr : session.descriptionEn) && <p className={`mt-2 line-clamp-2 max-w-xl text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? session.descriptionAr : session.descriptionEn}</p>}
       </div>
     </article>
   </Link>;
@@ -320,8 +355,10 @@ function HomePage() {
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
   useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), staleTime: 60_000 } });
   const sessionList = sessions.data || [];
-  const upcoming = useMemo(() => sessionList.filter((item) => new Date(item.startsAt).getTime() >= Date.now()).sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt)), [sessionList]);
-  const recordings = useMemo(() => sessionList.filter((item) => Boolean(item.recordingUrl)).sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt)), [sessionList]);
+  const upcoming = useMemo(() => sessionList.filter((item) => !isSessionPast(item)).sort((a, b) => getSessionSortTime(a) - getSessionSortTime(b)), [sessionList]);
+  const recordings = useMemo(() => sessionList.filter((item) => Boolean(item.recordingUrl)).sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)), [sessionList]);
+  const pastWithoutRecording = useMemo(() => sessionList.filter((item) => isSessionPast(item) && !item.recordingUrl).sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)), [sessionList]);
+  const currentSessions = [...upcoming, ...recordings.filter((recording) => !upcoming.some((session) => session.id === recording.id))];
   return <main className="portal-shell grain page-in" dir={dir}>
     <TopBar language={language} onToggle={toggleLanguage} />
     <section className="relative isolate overflow-hidden bg-primary text-primary-foreground">
@@ -353,10 +390,15 @@ function HomePage() {
           <div><p className="text-[10px] font-semibold uppercase tracking-[.21em] text-accent">{language === 'ar' ? 'على طاولتنا' : 'On the table'}</p><h2 className={`mt-2 text-3xl font-semibold tracking-[-.06em] sm:text-4xl ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessions}</h2><p className={`mt-2 text-sm text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessionsIntro}</p></div>
           <span className="font-mono text-[10px] uppercase tracking-[.14em] text-muted-foreground">{String(sessionList.length).padStart(2, '0')} {language === 'ar' ? 'جلسات' : 'sessions'}</span>
         </div>
-        {sessions.isLoading ? <div className="grid gap-4 md:grid-cols-2"><div className="h-56 animate-pulse rounded-3xl bg-background/70" /><div className="h-56 animate-pulse rounded-3xl bg-background/70" /></div>
-          : sessions.isError ? <ErrorLine language={language} onRetry={() => void sessions.refetch()} />
-            : sessionList.length === 0 ? <div className="flex flex-col items-center rounded-[1.4rem] border border-dashed border-border bg-background/50 px-6 py-14 text-center"><span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><CalendarDays size={20} /></span><h3 className="font-semibold">{t.noSessions}</h3><p className="mt-2 max-w-sm text-sm text-muted-foreground">{t.noSessionsBody}</p></div>
-              : <div className="grid gap-4 md:grid-cols-2">{[...upcoming, ...recordings.filter((recording) => !upcoming.some((session) => session.id === recording.id))].map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>}
+         {sessions.isLoading ? <div className="grid gap-4 md:grid-cols-2"><div className="h-56 animate-pulse rounded-3xl bg-background/70" /><div className="h-56 animate-pulse rounded-3xl bg-background/70" /></div>
+           : sessions.isError ? <ErrorLine language={language} onRetry={() => void sessions.refetch()} />
+             : sessionList.length === 0 ? <div className="flex flex-col items-center rounded-[1.4rem] border border-dashed border-border bg-background/50 px-6 py-14 text-center"><span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><CalendarDays size={20} /></span><h3 className="font-semibold">{t.noSessions}</h3><p className="mt-2 max-w-sm text-sm text-muted-foreground">{t.noSessionsBody}</p></div>
+               : <>{currentSessions.length > 0 && <div className="grid gap-4 md:grid-cols-2">{currentSessions.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>}
+                 {pastWithoutRecording.length > 0 && <section className="mt-12" aria-labelledby="past-sessions-title">
+                   <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{language === 'ar' ? 'من أرشيف البرنامج' : 'FROM THE PROGRAM ARCHIVE'}</p><h3 id="past-sessions-title" className={`mt-2 text-2xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.previous}</h3></div>
+                   <div className="grid gap-4 md:grid-cols-2">{pastWithoutRecording.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>
+                 </section>}
+               </>}
       </div>
     </section>
     <section className="mx-auto grid max-w-[1320px] gap-8 px-5 py-16 md:grid-cols-[.6fr_1fr] md:px-10 md:py-24">
@@ -393,6 +435,9 @@ function SessionPage() {
   }, [id, participant?.id, session?.recordingUrl]);
   const title = session ? (language === 'ar' ? session.titleAr : session.titleEn) : '';
   const description = session ? (language === 'ar' ? session.descriptionAr : session.descriptionEn) : '';
+  const city = session ? getSessionCity(session, language) : '';
+  const delivery = session ? getSessionDeliveryType(session, language) : '';
+  const venue = session ? getSessionVenue(session, language) : '';
   const embedUrl = session?.recordingUrl?.replace(/\/view(?:\?.*)?$/, '/preview') || '';
   if (sessionQuery.isLoading) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-20"><div className="h-10 w-2/3 animate-pulse rounded bg-secondary" /><div className="mt-8 aspect-video animate-pulse rounded-3xl bg-secondary" /></div></PageFrame>;
   if (sessionQuery.isError || !session) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-14"><ErrorLine language={language} onRetry={() => void sessionQuery.refetch()} /></div></PageFrame>;
@@ -401,7 +446,15 @@ function SessionPage() {
       <Link href="/" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground no-underline hover:text-primary"><ArrowLeft size={15} className={language === 'ar' ? 'rotate-180' : ''} /> {t.back}</Link>
       <div className="mt-7 grid gap-8 md:grid-cols-[1fr_260px] md:items-end">
         <div><p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.2em] text-accent"><span className="h-px w-6 bg-accent" />{t.details}</p><h1 className={`mt-3 text-4xl font-semibold leading-tight tracking-[-.06em] sm:text-5xl ${language === 'ar' ? 'font-arabic leading-[1.5]' : ''}`}>{title}</h1><p className={`mt-4 max-w-2xl text-base leading-7 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{description}</p></div>
-        <div className="rounded-2xl border border-border bg-card p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-muted-foreground">{t.date}</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} className="text-primary" />{formatDate(session.startsAt, language)}</p></div>
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-muted-foreground">{t.date}</p>
+          <p className="mt-2 flex items-start gap-2 text-sm font-semibold"><CalendarDays size={15} className="mt-0.5 shrink-0 text-primary" /><span>{formatSessionSchedule(session, language)}</span></p>
+          {(city || delivery || venue) && <div className={`mt-4 space-y-2 border-t border-border pt-4 text-xs ${language === 'ar' ? 'font-arabic' : ''}`}>
+            {city && <p><span className="text-muted-foreground">{t.city}: </span><span className="font-semibold">{city}</span></p>}
+            {delivery && <p><span className="text-muted-foreground">{t.delivery}: </span><span className="font-semibold">{delivery}</span></p>}
+            {venue && <p><span className="text-muted-foreground">{t.venue}: </span><span className="font-semibold">{venue}</span></p>}
+          </div>}
+        </div>
       </div>
       <div className="mt-9 overflow-hidden rounded-[1.4rem] bg-[#111111] p-2 shadow-[0_20px_60px_-32px_hsl(0_0%_0%/.4)] sm:p-3">
         {session.recordingUrl ? <div className="aspect-video overflow-hidden rounded-[1rem] bg-[#050505]">
@@ -495,11 +548,23 @@ function AdminArea({ language }: { language: Language }) {
   const submitEditor = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const startsAt = new Date(String(form.get('startsAt'))).toISOString();
+    const sessionDate = String(form.get('sessionDate') || '').trim();
+    const startTime = String(form.get('startTime') || '').trim() || null;
+    const endTime = String(form.get('endTime') || '').trim() || null;
+    const deliveryValue = String(form.get('deliveryType') || '');
+    const deliveryType: Session['deliveryType'] = deliveryValue === 'online' || deliveryValue === 'in-person'
+      ? deliveryValue
+      : null;
     const data = {
       titleEn: String(form.get('titleEn')).trim(), titleAr: String(form.get('titleAr')).trim(),
       descriptionEn: String(form.get('descriptionEn')).trim(), descriptionAr: String(form.get('descriptionAr')).trim(),
-      startsAt, recordingUrl: String(form.get('recordingUrl') || '').trim() || null,
+      sessionDate, startTime, endTime,
+      cityEn: String(form.get('cityEn') || '').trim() || null,
+      cityAr: String(form.get('cityAr') || '').trim() || null,
+      deliveryType,
+      venueEn: String(form.get('venueEn') || '').trim() || null,
+      venueAr: String(form.get('venueAr') || '').trim() || null,
+      recordingUrl: String(form.get('recordingUrl') || '').trim() || null,
     };
     const onSuccess = () => { setEditor(null); refresh(); setNotice(language === 'ar' ? 'تم حفظ الجلسة.' : 'Session saved.'); };
     if (editor === 'new') createSession.mutate({ data }, { onSuccess });
@@ -538,7 +603,7 @@ function AdminArea({ language }: { language: Language }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(({ label, value, icon: Icon }, i) => <div key={label} className={`rounded-2xl border border-border bg-card p-5 ${i === 0 ? 'bg-[#fff1f2]' : ''}`} data-testid={`stat-admin-${i}`}><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{label}</span><Icon size={16} className="text-primary" /></div><p className="mt-5 font-mono text-3xl font-medium tracking-[-.06em]">{value}</p></div>)}</div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.17em] text-accent">{language === 'ar' ? 'على التقويم' : 'ON THE CALENDAR'}</p><h2 className="mt-1 text-lg font-semibold">{language === 'ar' ? 'الجلسات القادمة' : 'Coming up next'}</h2></div><button onClick={() => setTab('sessions')} className="text-xs font-semibold text-primary">{language === 'ar' ? 'كل الجلسات' : 'All sessions'} <ChevronRight size={13} className="inline" /></button></div>
-          {(overview.data?.upcomingSessions || []).length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات قادمة بعد.' : 'No sessions on the calendar yet.'} /> : <div className="mt-5 divide-y divide-border">{overview.data?.upcomingSessions.slice(0, 4).map((s) => <div key={s.id} className="flex items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-semibold">{language === 'ar' ? s.titleAr : s.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatDate(s.startsAt, language)}</p></div><button className="rounded-full border border-border p-2 text-primary hover:bg-secondary" onClick={() => setAnnouncement({ session: s, kind: 'reminder' })} title={language === 'ar' ? 'إرسال تذكير' : 'Send reminder'} data-testid={`button-reminder-${s.id}`}><Bell size={15} /></button></div>)}</div>}
+          {(overview.data?.upcomingSessions || []).length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات قادمة بعد.' : 'No sessions on the calendar yet.'} /> : <div className="mt-5 divide-y divide-border">{overview.data?.upcomingSessions.slice(0, 4).map((s) => <div key={s.id} className="flex items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-semibold">{language === 'ar' ? s.titleAr : s.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(s, language)}{getSessionCity(s, language) ? ` · ${getSessionCity(s, language)}` : ''}</p></div><button className="rounded-full border border-border p-2 text-primary hover:bg-secondary" onClick={() => setAnnouncement({ session: s, kind: 'reminder' })} title={language === 'ar' ? 'إرسال تذكير' : 'Send reminder'} data-testid={`button-reminder-${s.id}`}><Bell size={15} /></button></div>)}</div>}
         </section>
         <section className="rounded-2xl bg-primary p-6 text-primary-foreground"><p className="text-[10px] uppercase tracking-[.17em] text-primary-foreground/65">{language === 'ar' ? 'ملاحظة' : 'A NOTE ON VIEWING'}</p><span className="mt-5 flex h-10 w-10 items-center justify-center rounded-full bg-primary-foreground/10"><CircleHelp size={17} /></span><h2 className="mt-4 text-lg font-semibold">{language === 'ar' ? 'بيانات مفيدة، لا مراقبة.' : 'A useful signal, not surveillance.'}</h2><p className="mt-2 text-sm leading-6 text-primary-foreground/75">{language === 'ar' ? 'يعكس وقت المشاهدة النشط المدة التقريبية التي بقيت فيها صفحة التسجيل مفتوحة، ولا يؤكد تشغيل الفيديو.' : 'Active viewing time estimates how long a recording page stays open. It does not confirm that a video was played.'}</p><button onClick={() => setTab('analytics')} className="mt-5 inline-flex items-center gap-2 text-xs font-semibold">{language === 'ar' ? 'عرض النشاط' : 'See viewing activity'} <ArrowUpRight size={14} /></button></section>
       </div>
@@ -547,8 +612,8 @@ function AdminArea({ language }: { language: Language }) {
     {tab === 'sessions' && <section className="page-in pt-7">
       <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span></div>
       {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> :
-        <div className="space-y-3">{allSessions.slice().sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatDate(session.startsAt, language)}</p></div>
+        <div className="space-y-3">{allSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p></div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
@@ -626,11 +691,6 @@ function EmptyPanel({ language, text, action }: { language: Language; text: stri
 
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
-  const toLocal = (dateValue?: string) => {
-    if (!dateValue) return '';
-    const date = new Date(dateValue);
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  };
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
       <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label="Close editor"><X size={18} /></button></div>
@@ -643,7 +703,23 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Description · English</span><textarea name="descriptionEn" rows={3} defaultValue={session?.descriptionEn || ''} className="w-full rounded-xl border border-input bg-card px-3 py-2.5 text-sm" /></label>
           <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">الوصف · العربية</span><textarea name="descriptionAr" rows={3} defaultValue={session?.descriptionAr || ''} className="font-arabic w-full rounded-xl border border-input bg-card px-3 py-2.5 text-sm" /></label>
         </div>
-        <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'التاريخ والوقت' : 'Date and time'}</span><input type="datetime-local" name="startsAt" required defaultValue={toLocal(session?.startsAt)} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'التاريخ' : 'Date'}</span><input type="date" name="sessionDate" required defaultValue={session?.sessionDate || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'وقت البدء (اختياري)' : 'Start time (optional)'}</span><input type="time" name="startTime" step="60" defaultValue={session?.startTime?.slice(0, 5) || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'وقت الانتهاء (اختياري)' : 'End time (optional)'}</span><input type="time" name="endTime" step="60" defaultValue={session?.endTime?.slice(0, 5) || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">City · English</span><input name="cityEn" defaultValue={session?.cityEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+          <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المدينة · العربية</span><input name="cityAr" defaultValue={session?.cityAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'طريقة الحضور' : 'Delivery type'}</span><select name="deliveryType" defaultValue={session?.deliveryType || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm"><option value="">{isAr ? 'غير محدد' : 'Not specified'}</option><option value="online">{isAr ? 'عن بُعد' : 'Online'}</option><option value="in-person">{isAr ? 'حضوري' : 'In person'}</option></select></label>
+          <span className="hidden sm:block" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">Venue · English</span><input name="venueEn" defaultValue={session?.venueEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+          <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المكان · العربية</span><input name="venueAr" defaultValue={session?.venueAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
+        </div>
         <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط تسجيل Google Drive (اختياري)' : 'Google Drive recording URL (optional)'}</span><input type="url" name="recordingUrl" defaultValue={session?.recordingUrl || ''} placeholder="https://drive.google.com/file/d/…" className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'تأكد من إتاحة الرابط للمشاركين.' : 'Make sure participants have permission to view the file.'}</span></label>
         <div className="flex justify-end gap-3 border-t border-border pt-5"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button disabled={pending} className="portal-button rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-save-session">{pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ الجلسة' : 'Save session')}</button></div>
       </form>
@@ -658,7 +734,7 @@ function AnnouncementConfirm({ session, kind, language, pending, participantCoun
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
       <p className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? `سيصل هذا البريد إلى ${participantCount} مشاركًا مسجّلًا في البرنامج.` : `This email will be sent to all ${participantCount} registered program participant${participantCount === 1 ? '' : 's'}.`}</p>
-      <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatDate(session.startsAt, language)}</p></div>
+      <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
       <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={onConfirm} disabled={pending} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-confirm-announcement">{pending ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
     </section>
