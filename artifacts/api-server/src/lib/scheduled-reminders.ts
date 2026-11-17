@@ -24,9 +24,7 @@ export function getReminderScheduleKey(
   startsAt: Date | null,
   leadMinutes: number,
 ): string | null {
-  return startsAt
-    ? `${startsAt.toISOString()}|${leadMinutes}`
-    : null;
+  return startsAt ? `${startsAt.toISOString()}|${leadMinutes}` : null;
 }
 
 export function getReminderScheduledFor(
@@ -76,6 +74,45 @@ export async function queueParticipantReminderDeliveries(
       })),
     )
     .onConflictDoNothing();
+}
+
+export async function queueUpcomingParticipantReminderDeliveries(
+  participantId: number,
+  now = new Date(),
+): Promise<void> {
+  const schedules = await db
+    .select({
+      sessionId: sessionsTable.id,
+      startsAt: sessionsTable.startsAt,
+      leadMinutes: sessionsTable.reminderLeadMinutes,
+      scheduleKey: sessionsTable.reminderScheduleKey,
+    })
+    .from(sessionsTable)
+    .where(
+      and(
+        eq(sessionsTable.reminderEnabled, true),
+        isNotNull(sessionsTable.startsAt),
+        isNotNull(sessionsTable.reminderScheduleKey),
+        gt(sessionsTable.startsAt, now),
+      ),
+    );
+  await queueParticipantReminderDeliveries(
+    participantId,
+    schedules.flatMap((schedule) =>
+      schedule.startsAt && schedule.scheduleKey
+        ? [
+            {
+              sessionId: schedule.sessionId,
+              scheduleKey: schedule.scheduleKey,
+              scheduledFor: getReminderScheduledFor(
+                schedule.startsAt,
+                schedule.leadMinutes,
+              ),
+            },
+          ]
+        : [],
+    ),
+  );
 }
 
 export async function retryFailedSessionReminderDeliveries(
@@ -223,11 +260,9 @@ function buildReminderMessage(
 }
 
 async function getAccessToken(): Promise<string> {
-  const [connection] = await db
-    .select()
-    .from(gmailConnectionsTable)
-    .limit(1);
-  if (!connection) throw new Error("Connect a Gmail mailbox before scheduling reminders.");
+  const [connection] = await db.select().from(gmailConnectionsTable).limit(1);
+  if (!connection)
+    throw new Error("Connect a Gmail mailbox before scheduling reminders.");
   const config = getGmailOAuthConfig();
   const refreshToken = decryptRefreshToken(
     connection.encryptedRefreshToken,
@@ -236,7 +271,7 @@ async function getAccessToken(): Promise<string> {
   return refreshGmailAccessToken(config, refreshToken);
 }
 
-async function deliverDueReminders(): Promise<void> {
+export async function deliverDueReminders(): Promise<void> {
   const now = new Date();
   const sessions = await db
     .select()
@@ -254,9 +289,7 @@ async function deliverDueReminders(): Promise<void> {
       session.startsAt,
       session.reminderLeadMinutes,
     );
-    return scheduledFor <= now
-      ? [{ session, scheduledFor }]
-      : [];
+    return scheduledFor <= now ? [{ session, scheduledFor }] : [];
   });
   if (!dueSchedules.length) return;
 
@@ -282,7 +315,10 @@ async function deliverDueReminders(): Promise<void> {
           ),
         );
     }
-    logger.warn({ error: message }, "Scheduled reminders could not access Gmail");
+    logger.warn(
+      { error: message },
+      "Scheduled reminders could not access Gmail",
+    );
     return;
   }
 
@@ -344,13 +380,19 @@ async function deliverDueReminders(): Promise<void> {
           .where(eq(reminderDeliveriesTable.id, delivery.id));
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Gmail could not send this reminder.";
+          error instanceof Error
+            ? error.message
+            : "Gmail could not send this reminder.";
         await db
           .update(reminderDeliveriesTable)
           .set({ status: "failed", errorMessage: message })
           .where(eq(reminderDeliveriesTable.id, delivery.id));
         logger.warn(
-          { sessionId: session.id, participantId: delivery.participantId, error: message },
+          {
+            sessionId: session.id,
+            participantId: delivery.participantId,
+            error: message,
+          },
           "Could not send scheduled participant reminder",
         );
       }
@@ -365,7 +407,10 @@ async function pollScheduledReminders(): Promise<void> {
     await deliverDueReminders();
   } catch (error) {
     logger.error(
-      { error: error instanceof Error ? error.message : "Unknown scheduler error" },
+      {
+        error:
+          error instanceof Error ? error.message : "Unknown scheduler error",
+      },
       "Scheduled reminder processing failed",
     );
   } finally {
@@ -391,11 +436,17 @@ export function startScheduledReminderWorker(): void {
     )
     .catch((error: unknown) => {
       logger.error(
-        { error: error instanceof Error ? error.message : "Unknown database error" },
+        {
+          error:
+            error instanceof Error ? error.message : "Unknown database error",
+        },
         "Could not recover interrupted scheduled reminders",
       );
     });
   void pollScheduledReminders();
-  const timer = setInterval(() => void pollScheduledReminders(), POLL_INTERVAL_MS);
+  const timer = setInterval(
+    () => void pollScheduledReminders(),
+    POLL_INTERVAL_MS,
+  );
   timer.unref();
 }

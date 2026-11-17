@@ -68,7 +68,7 @@ import {
 import {
   getReminderScheduleKey,
   getReminderScheduledFor,
-  queueParticipantReminderDeliveries,
+  queueUpcomingParticipantReminderDeliveries,
   queueSessionReminderDeliveries,
   retryFailedSessionReminderDeliveries,
 } from "../lib/scheduled-reminders";
@@ -1158,39 +1158,7 @@ router.post("/participants", async (req, res): Promise<void> => {
   }
 
   if (isNewParticipant) {
-    const activeSchedules = await db
-      .select({
-        sessionId: sessionsTable.id,
-        startsAt: sessionsTable.startsAt,
-        leadMinutes: sessionsTable.reminderLeadMinutes,
-        scheduleKey: sessionsTable.reminderScheduleKey,
-      })
-      .from(sessionsTable)
-      .where(
-        and(
-          eq(sessionsTable.reminderEnabled, true),
-          isNotNull(sessionsTable.startsAt),
-          isNotNull(sessionsTable.reminderScheduleKey),
-          gt(sessionsTable.startsAt, now),
-        ),
-      );
-    await queueParticipantReminderDeliveries(
-      participant.id,
-      activeSchedules.flatMap((schedule) =>
-        schedule.startsAt && schedule.scheduleKey
-          ? [
-              {
-                sessionId: schedule.sessionId,
-                scheduleKey: schedule.scheduleKey,
-                scheduledFor: getReminderScheduledFor(
-                  schedule.startsAt,
-                  schedule.leadMinutes,
-                ),
-              },
-            ]
-          : [],
-      ),
-    );
+    await queueUpcomingParticipantReminderDeliveries(participant.id, now);
   }
 
   const verificationToken = randomBytes(32).toString("base64url");
