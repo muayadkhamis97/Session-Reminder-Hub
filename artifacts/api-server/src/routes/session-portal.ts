@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import {
   clerkClient,
   getAuth,
@@ -17,6 +18,8 @@ import {
   InvitePortalAdminBody,
   InvitePortalAdminResponse,
   ListParticipantsResponse,
+  VerifyParticipantAccessBody,
+  VerifyParticipantAccessResponse,
   ListSessionsResponse,
   RecordViewingTimeBody,
   RecordViewingTimeParams,
@@ -40,7 +43,7 @@ import {
   sessionsTable,
   viewingTable,
 } from "@workspace/db";
-import { and, asc, count, desc, eq, gt, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
   Router,
   type IRouter,
@@ -68,6 +71,10 @@ import {
 
 const router: IRouter = Router();
 const GMAIL_STATE_LIFETIME_MS = 10 * 60 * 1000;
+const PARTICIPANT_VERIFICATION_LIFETIME_MS = 30 * 60 * 1000;
+const PARTICIPANT_VERIFICATION_RESEND_MS = 60 * 1000;
+const PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT =
+  "If this address can receive a verification link, it will be sent shortly.";
 
 const requireAdmin: RequestHandler = async (req, res, next) => {
   const { userId } = getAuth(req);
@@ -355,6 +362,25 @@ async function sendEmail(
   html: string,
 ): Promise<void> {
   await sendGmailMessage(accessToken, buildEmail(recipient, subject, html));
+}
+
+function hashParticipantToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function getParticipantEmailAccessToken(): Promise<string> {
+  const [gmailConnection] = await db.select().from(gmailConnectionsTable).limit(1);
+  if (!gmailConnection) {
+    throw new GmailSetupError(
+      "Connect a Gmail mailbox in email settings before registering participants.",
+    );
+  }
+  const config = getGmailOAuthConfig();
+  const refreshToken = decryptRefreshToken(
+    gmailConnection.encryptedRefreshToken,
+    config.encryptionKey,
+  );
+  return refreshGmailAccessToken(config, refreshToken);
 }
 
 function getPublicOrigin(req: Parameters<RequestHandler>[0]): string {
@@ -849,15 +875,72 @@ router.post("/participants", async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+
+  let emailAccessToken: string;
   try {
-    const [participant] = await db
-      .insert(participantsTable)
-      .values({
-        name: parsed.data.name.trim(),
-        email: parsed.data.email.trim().toLowerCase(),
-        language: parsed.data.language,
-      })
-      .returning();
+    emailAccessToken = await getParticipantEmailAccessToken();
+  } catch (error) {
+    res.status(error instanceof GmailSetupError ? 503 : 502).json({
+      error: errorMessage(error),
+    });
+    return;
+  }
+
+  const email = normalizeEmail(parsed.data.email);
+  let [participant] = await db
+    .select()
+    .from(participantsTable)
+    .where(eq(participantsTable.email, email))
+    .limit(1);
+  let isNewParticipant = false;
+  if (!participant) {
+    try {
+      [participant] = await db
+        .insert(participantsTable)
+        .values({
+          name: parsed.data.name.trim(),
+          email,
+          language: parsed.data.language,
+        })
+        .returning();
+      isNewParticipant = true;
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "23505"
+      ) {
+        [participant] = await db
+          .select()
+          .from(participantsTable)
+          .where(eq(participantsTable.email, email))
+          .limit(1);
+      } else {
+        throw error;
+      }
+    }
+  }
+  if (!participant) {
+    res.status(500).json({ error: "Participant registration could not be saved." });
+    return;
+  }
+
+  const now = new Date();
+  if (
+    participant.verificationRequestedAt &&
+    now.getTime() - participant.verificationRequestedAt.getTime() <
+      PARTICIPANT_VERIFICATION_RESEND_MS
+  ) {
+    res.status(200).json(
+      RegisterParticipantResponse.parse({
+        message: PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT,
+      }),
+    );
+    return;
+  }
+
+  if (isNewParticipant) {
     const activeSchedules = await db
       .select({
         sessionId: sessionsTable.id,
@@ -871,7 +954,7 @@ router.post("/participants", async (req, res): Promise<void> => {
           eq(sessionsTable.reminderEnabled, true),
           isNotNull(sessionsTable.startsAt),
           isNotNull(sessionsTable.reminderScheduleKey),
-          gt(sessionsTable.startsAt, new Date()),
+          gt(sessionsTable.startsAt, now),
         ),
       );
     await queueParticipantReminderDeliveries(
@@ -891,19 +974,118 @@ router.post("/participants", async (req, res): Promise<void> => {
           : [],
       ),
     );
-    res.status(201).json(RegisterParticipantResponse.parse(participant));
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === "23505"
-    ) {
-      res.status(409).json({ error: "This email is already registered." });
-      return;
-    }
-    throw error;
   }
+
+  const verificationToken = randomBytes(32).toString("base64url");
+  const verificationHash = hashParticipantToken(verificationToken);
+  const [claimed] = await db
+    .update(participantsTable)
+    .set({
+      verificationTokenHash: verificationHash,
+      verificationExpiresAt: new Date(
+        now.getTime() + PARTICIPANT_VERIFICATION_LIFETIME_MS,
+      ),
+      verificationRequestedAt: now,
+    })
+    .where(
+      and(
+        eq(participantsTable.id, participant.id),
+        or(
+          isNull(participantsTable.verificationRequestedAt),
+          lt(
+            participantsTable.verificationRequestedAt,
+            new Date(now.getTime() - PARTICIPANT_VERIFICATION_RESEND_MS),
+          ),
+        ),
+      ),
+    )
+    .returning({ id: participantsTable.id });
+  if (!claimed) {
+    res.status(200).json(
+      RegisterParticipantResponse.parse({
+        message: PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT,
+      }),
+    );
+    return;
+  }
+
+  const isArabic = parsed.data.language === "ar";
+  const verificationUrl = new URL(
+    `/?verify=${encodeURIComponent(verificationToken)}`,
+    getPublicOrigin(req),
+  ).toString();
+  const subject = isArabic
+    ? "أكد بريدك الإلكتروني للانضمام إلى جسور"
+    : "Verify your email to join Jusoor";
+  const name = escapeHtml(participant.name);
+  const safeUrl = escapeHtml(verificationUrl);
+  const html = isArabic
+    ? `<p>مرحباً ${name}،</p><p>اضغط على الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي الرابط خلال 30 دقيقة، ويمكن استخدامه مرة واحدة.</p>`
+    : `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your Jusoor program registration:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>`;
+  try {
+    await sendEmail(emailAccessToken, participant.email, subject, html);
+  } catch (error) {
+    await db
+      .update(participantsTable)
+      .set({
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
+        verificationRequestedAt: null,
+      })
+      .where(
+        and(
+          eq(participantsTable.id, participant.id),
+          eq(participantsTable.verificationTokenHash, verificationHash),
+        ),
+      );
+    res.status(502).json({ error: errorMessage(error) });
+    return;
+  }
+
+  res.status(200).json(
+    RegisterParticipantResponse.parse({
+      message: PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT,
+    }),
+  );
+});
+
+router.post("/participants/verify-access", async (req, res): Promise<void> => {
+  const parsed = VerifyParticipantAccessBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const now = new Date();
+  const accessToken = randomBytes(32).toString("base64url");
+  const [participant] = await db
+    .update(participantsTable)
+    .set({
+      verifiedAt: now,
+      accessTokenHash: hashParticipantToken(accessToken),
+      verificationTokenHash: null,
+      verificationExpiresAt: null,
+      verificationRequestedAt: null,
+    })
+    .where(
+      and(
+        eq(
+          participantsTable.verificationTokenHash,
+          hashParticipantToken(parsed.data.token),
+        ),
+        gt(participantsTable.verificationExpiresAt, now),
+      ),
+    )
+    .returning();
+  if (!participant) {
+    res.status(400).json({ error: "This verification link is invalid or has expired." });
+    return;
+  }
+  res.json(
+    VerifyParticipantAccessResponse.parse({
+      accessToken,
+      participant,
+    }),
+  );
 });
 
 router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
@@ -921,9 +1103,17 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
   const [participant] = await db
     .select({ id: participantsTable.id })
     .from(participantsTable)
-    .where(eq(participantsTable.id, parsed.data.participantId));
+    .where(
+      and(
+        eq(
+          participantsTable.accessTokenHash,
+          hashParticipantToken(parsed.data.accessToken),
+        ),
+        isNotNull(participantsTable.verifiedAt),
+      ),
+    );
   if (!participant) {
-    res.status(404).json({ error: "Participant registration not found." });
+    res.status(401).json({ error: "Verify your email to record viewing activity." });
     return;
   }
   const [session] = await db

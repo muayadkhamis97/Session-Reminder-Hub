@@ -34,6 +34,7 @@ import {
   useListSessions,
   useRecordViewingTime,
   useRegisterParticipant,
+  useVerifyParticipantAccess,
   useSendAnnouncement,
   useInvitePortalAdmin,
   useUpdateSession,
@@ -128,7 +129,11 @@ const copy = {
     join: 'Register',
     joining: 'Saving your place…',
     registered: 'You’re on the list',
-    registeredBody: 'Your registration is saved. Session updates will arrive in your inbox.',
+    registeredBody: 'Your email is verified. Session updates will arrive in your inbox.',
+    verifyNeeded: 'Check your inbox',
+    verifyBody: 'Open the link we emailed you to verify your address and start recording viewing activity.',
+    verifySuccess: 'Your email is verified. You can now view session recordings.',
+    verifyFailure: 'This verification link is invalid or expired. Register again to request a new link.',
     sessions: 'Sessions',
     sessionsIntro: 'Live gatherings and recordings, all in one place.',
     upcoming: 'Coming up',
@@ -165,7 +170,11 @@ const copy = {
     join: 'تسجيل',
     joining: 'جارٍ حفظ التسجيل…',
     registered: 'تم تسجيلك',
-    registeredBody: 'تم حفظ تسجيلك. ستصلك تحديثات الجلسات عبر بريدك الإلكتروني.',
+    registeredBody: 'تم تأكيد بريدك الإلكتروني. ستصلك تحديثات الجلسات عبر بريدك الإلكتروني.',
+    verifyNeeded: 'تحقق من بريدك الإلكتروني',
+    verifyBody: 'افتح الرابط الذي أرسلناه إليك لتأكيد بريدك وبدء تسجيل نشاط المشاهدة.',
+    verifySuccess: 'تم تأكيد بريدك الإلكتروني. يمكنك الآن مشاهدة تسجيلات الجلسات.',
+    verifyFailure: 'رابط التأكيد غير صالح أو انتهت صلاحيته. سجّل مجددًا لطلب رابط جديد.',
     sessions: 'الجلسات',
     sessionsIntro: 'لقاءات مباشرة وتسجيلات في مكان واحد.',
     upcoming: 'القادمة',
@@ -221,7 +230,12 @@ function formatDate(value: string, language: Language, includeTime = true) {
 function getStoredParticipant() {
   try {
     const parsed = JSON.parse(localStorage.getItem('session-portal-participant') || 'null');
-    return parsed && typeof parsed.id === 'number' ? parsed as { id: number; name: string; email: string } : null;
+    return parsed &&
+      typeof parsed.name === 'string' &&
+      typeof parsed.email === 'string' &&
+      typeof parsed.accessToken === 'string'
+      ? parsed as { name: string; email: string; accessToken: string }
+      : null;
   } catch { return null; }
 }
 
@@ -279,7 +293,13 @@ function RegistrationCard({ language }: { language: Language }) {
   const t = copy[language];
   const register = useRegisterParticipant();
   const [registered, setRegistered] = useState(() => getStoredParticipant());
+  const [pendingVerification, setPendingVerification] = useState<{ name: string; email: string } | null>(null);
   const [formError, setFormError] = useState('');
+  useEffect(() => {
+    const refreshParticipant = () => setRegistered(getStoredParticipant());
+    window.addEventListener('session-portal-participant-change', refreshParticipant);
+    return () => window.removeEventListener('session-portal-participant-change', refreshParticipant);
+  }, []);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError('');
@@ -291,13 +311,19 @@ function RegistrationCard({ language }: { language: Language }) {
       return;
     }
     register.mutate({ data: { name, email, language } }, {
-      onSuccess: (participant) => {
-        localStorage.setItem('session-portal-participant', JSON.stringify({ id: participant.id, name: participant.name, email: participant.email }));
-        setRegistered({ id: participant.id, name: participant.name, email: participant.email });
-      },
+      onSuccess: () => setPendingVerification({ name, email }),
       onError: () => setFormError(t.error),
     });
   };
+  if (pendingVerification) return <div className="relative overflow-hidden rounded-[1.5rem] bg-primary p-7 text-primary-foreground sm:p-8" data-testid="status-registration-verification">
+    <div className="flex items-start gap-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15"><Mail size={18} /></span>
+      <div><p className="font-semibold">{t.verifyNeeded}</p><p className="mt-2 text-sm leading-6 text-primary-foreground/75">{t.verifyBody}</p>
+        <p className="mt-2 break-all text-xs text-primary-foreground/80">{pendingVerification.email}</p>
+        <button className="mt-4 text-xs underline underline-offset-4 opacity-80 hover:opacity-100" onClick={() => setPendingVerification(null)}>{language === 'ar' ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}</button>
+      </div>
+    </div>
+  </div>;
   if (registered) return <div className="relative overflow-hidden rounded-[1.5rem] bg-primary p-7 text-primary-foreground sm:p-8" data-testid="status-registration-success">
     <div className="absolute -right-12 -top-14 h-44 w-44 rounded-full border border-primary-foreground/15" />
     <div className="flex items-start gap-4">
@@ -320,7 +346,7 @@ function RegistrationCard({ language }: { language: Language }) {
         {register.isPending ? t.joining : t.join} <ArrowRight size={16} className={language === 'ar' ? 'rotate-180' : ''} />
       </button>
     </form>
-    <p className="mt-4 text-center text-[11px] leading-5 text-muted-foreground">{language === 'ar' ? 'لا تحتاج إلى إنشاء حساب. سنستخدم بريدك لإرسال تحديثات البرنامج.' : 'No account needed. We’ll use your email for program updates.'}</p>
+    <p className="mt-4 text-center text-[11px] leading-5 text-muted-foreground">{language === 'ar' ? 'لا تحتاج إلى إنشاء حساب. سنرسل رابطًا لتأكيد بريدك قبل تسجيل نشاط المشاهدة.' : 'No account needed. We’ll email a link to verify your address before viewing activity is recorded.'}</p>
   </div>;
 }
 
@@ -434,10 +460,10 @@ function SessionPage() {
       const now = Date.now();
       const seconds = Math.min(30, Math.max(0, Math.floor((now - last) / 1000)));
       last = now;
-      if (seconds > 0 && document.visibilityState === 'visible') mutateRef.current({ id, data: { participantId: participant.id, seconds } });
+      if (seconds > 0 && document.visibilityState === 'visible') mutateRef.current({ id, data: { accessToken: participant.accessToken, seconds } });
     }, 20_000);
     return () => window.clearInterval(timer);
-  }, [id, participant?.id, session?.recordingUrl]);
+  }, [id, participant?.accessToken, session?.recordingUrl]);
   const title = session ? (language === 'ar' ? session.titleAr : session.titleEn) : '';
   const description = session ? (language === 'ar' ? session.descriptionAr : session.descriptionEn) : '';
   const city = session ? getSessionCity(session, language) : '';
@@ -1006,7 +1032,7 @@ function ClerkRouter() {
 
 function Router() {
   const [location] = useLocation();
-  return <ErrorBoundary resetKey={location}><Switch>
+  return <ErrorBoundary resetKey={location}><ParticipantVerificationHandler /><Switch>
     <Route path="/" component={HomePage} />
     <Route path="/sessions/:id" component={SessionPage} />
     <Route path="/admin" component={AdminGate} />
@@ -1014,6 +1040,39 @@ function Router() {
     <Route path="/sign-up/*?" component={() => <AuthPage mode="sign-up" />} />
     <Route component={NotFound} />
   </Switch></ErrorBoundary>;
+}
+
+function ParticipantVerificationHandler() {
+  const verify = useVerifyParticipantAccess();
+  const [status, setStatus] = useState<'verifying' | 'success' | 'error' | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get('verify');
+    if (!token) return;
+    url.searchParams.delete('verify');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    setStatus('verifying');
+    verify.mutate({ data: { token } }, {
+      onSuccess: (result) => {
+        localStorage.setItem(
+          'session-portal-participant',
+          JSON.stringify({ ...result.participant, accessToken: result.accessToken }),
+        );
+        window.dispatchEvent(new Event('session-portal-participant-change'));
+        setStatus('success');
+      },
+      onError: () => setStatus('error'),
+    });
+  }, []);
+
+  if (!status) return null;
+  const language: Language = localStorage.getItem('portal-language') === 'ar' ? 'ar' : 'en';
+  const message = status === 'verifying'
+    ? (language === 'ar' ? 'جارٍ تأكيد بريدك الإلكتروني…' : 'Verifying your email…')
+    : status === 'success'
+      ? copy[language].verifySuccess
+      : copy[language].verifyFailure;
+  return <div className="fixed left-1/2 top-4 z-[100] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-xl border border-border bg-card px-4 py-3 text-center text-sm shadow-lg" role="status">{message}</div>;
 }
 
 function PortalApp() {

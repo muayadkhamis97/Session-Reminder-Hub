@@ -35,7 +35,10 @@ import type {
   HandleAdminGmailCallbackParams,
   HealthStatus,
   Participant,
+  ParticipantAccess,
   ParticipantInput,
+  ParticipantRegistrationResult,
+  ParticipantVerificationInput,
   Session,
   SessionInput,
   SessionReminderStatus,
@@ -638,7 +641,7 @@ export const getRegisterParticipantUrl = () => {
 /**
  * @summary Register a participant
  */
-export const registerParticipant = async (participantInput: ParticipantInput, options?: Parameters<typeof customFetch>[1]): Promise<Participant> => {
+export const registerParticipant = async (participantInput: ParticipantInput, options?: Parameters<typeof customFetch>[1]): Promise<ParticipantRegistrationResult> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -654,7 +657,7 @@ export const registerParticipant = async (participantInput: ParticipantInput, op
     }
     return headers;
   };
-return customFetch<Participant>(getRegisterParticipantUrl(),
+return customFetch<ParticipantRegistrationResult>(getRegisterParticipantUrl(),
   {
     ...options,
     method: 'POST',
@@ -715,6 +718,94 @@ export const useRegisterParticipant = <TError = ErrorType<void>,
       return useMutation(getRegisterParticipantMutationOptions(options), queryClient);
     }
 
+export const getVerifyParticipantAccessUrl = () => {
+
+
+
+
+  return `/api/participants/verify-access`
+}
+
+/**
+ * @summary Verify participant email access
+ */
+export const verifyParticipantAccess = async (participantVerificationInput: ParticipantVerificationInput, options?: Parameters<typeof customFetch>[1]): Promise<ParticipantAccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ParticipantAccess>(getVerifyParticipantAccessUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(participantVerificationInput)
+  }
+);}
+
+
+
+
+
+export const getVerifyParticipantAccessMutationKey = () => ['verifyParticipantAccess'] as const;
+
+export const getVerifyParticipantAccessMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyParticipantAccess>>, TError,VerifyParticipantAccessMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyParticipantAccess>>, TError,VerifyParticipantAccessMutationVariables, TContext> => {
+
+const mutationKey = getVerifyParticipantAccessMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyParticipantAccess>>, VerifyParticipantAccessMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyParticipantAccess(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyParticipantAccessMutationResult = NonNullable<Awaited<ReturnType<typeof verifyParticipantAccess>>>
+    export type VerifyParticipantAccessMutationBody = BodyType<ParticipantVerificationInput>
+    export type VerifyParticipantAccessMutationError = ErrorType<void>
+    export type VerifyParticipantAccessMutationVariables = {data: BodyType<ParticipantVerificationInput>}
+
+    /**
+ * @summary Verify participant email access
+ */
+export const useVerifyParticipantAccess = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyParticipantAccess>>, TError,VerifyParticipantAccessMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verifyParticipantAccess>>,
+        TError,
+        VerifyParticipantAccessMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifyParticipantAccessMutationOptions(options), queryClient);
+    }
+
 export const getRecordViewingTimeUrl = (id: number,) => {
 
 
@@ -758,7 +849,7 @@ return customFetch<ViewingTimeResult>(getRecordViewingTimeUrl(id),
 
 export const getRecordViewingTimeMutationKey = () => ['recordViewingTime'] as const;
 
-export const getRecordViewingTimeMutationOptions = <TError = ErrorType<unknown>,
+export const getRecordViewingTimeMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordViewingTime>>, TError,RecordViewingTimeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof recordViewingTime>>, TError,RecordViewingTimeMutationVariables, TContext> => {
 
@@ -787,13 +878,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type RecordViewingTimeMutationResult = NonNullable<Awaited<ReturnType<typeof recordViewingTime>>>
     export type RecordViewingTimeMutationBody = BodyType<ViewingTimeInput>
-    export type RecordViewingTimeMutationError = ErrorType<unknown>
+    export type RecordViewingTimeMutationError = ErrorType<void>
     export type RecordViewingTimeMutationVariables = {id: number;data: BodyType<ViewingTimeInput>}
 
     /**
  * @summary Record active viewing time
  */
-export const useRecordViewingTime = <TError = ErrorType<unknown>,
+export const useRecordViewingTime = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordViewingTime>>, TError,RecordViewingTimeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof recordViewingTime>>,

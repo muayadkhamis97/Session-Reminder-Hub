@@ -226,11 +226,36 @@ export const RegisterParticipantBody = zod.object({
 })
 
 export const RegisterParticipantResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Verify participant email access
+ */
+export const verifyParticipantAccessBodyTokenMin = 40;
+export const verifyParticipantAccessBodyTokenMax = 64;
+
+
+
+export const VerifyParticipantAccessBody = zod.object({
+  "token": zod.string().min(verifyParticipantAccessBodyTokenMin).max(verifyParticipantAccessBodyTokenMax)
+})
+
+export const verifyParticipantAccessResponseAccessTokenMin = 40;
+export const verifyParticipantAccessResponseAccessTokenMax = 64;
+
+
+
+export const VerifyParticipantAccessResponse = zod.object({
+  "accessToken": zod.string().min(verifyParticipantAccessResponseAccessTokenMin).max(verifyParticipantAccessResponseAccessTokenMax),
+  "participant": zod.object({
   "id": zod.number().int(),
   "name": zod.string(),
   "email": zod.string().email(),
   "language": zod.enum(['en', 'ar']),
   "createdAt": zod.coerce.date()
+})
 })
 
 
@@ -241,12 +266,15 @@ export const RecordViewingTimeParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const recordViewingTimeBodyAccessTokenMin = 40;
+export const recordViewingTimeBodyAccessTokenMax = 64;
+
 export const recordViewingTimeBodySecondsMax = 30;
 
 
 
 export const RecordViewingTimeBody = zod.object({
-  "participantId": zod.number().int(),
+  "accessToken": zod.string().min(recordViewingTimeBodyAccessTokenMin).max(recordViewingTimeBodyAccessTokenMax),
   "seconds": zod.number().int().min(1).max(recordViewingTimeBodySecondsMax)
 })
 

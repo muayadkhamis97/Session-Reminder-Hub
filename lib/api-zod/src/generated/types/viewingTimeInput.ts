@@ -7,7 +7,11 @@
  */
 
 export interface ViewingTimeInput {
-  participantId: number;
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  accessToken: string;
   /**
      * @minimum 1
      * @maximum 30

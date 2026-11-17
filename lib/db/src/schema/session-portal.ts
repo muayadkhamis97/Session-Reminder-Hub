@@ -56,11 +56,26 @@ export const participantsTable = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     language: text("language").notNull().default("en"),
+    verificationTokenHash: text("verification_token_hash"),
+    verificationExpiresAt: timestamp("verification_expires_at", {
+      withTimezone: true,
+    }),
+    verificationRequestedAt: timestamp("verification_requested_at", {
+      withTimezone: true,
+    }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    accessTokenHash: text("access_token_hash"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [uniqueIndex("portal_participants_email_idx").on(table.email)],
+  (table) => [
+    uniqueIndex("portal_participants_email_idx").on(table.email),
+    uniqueIndex("portal_participants_verification_token_idx").on(
+      table.verificationTokenHash,
+    ),
+    uniqueIndex("portal_participants_access_token_idx").on(table.accessTokenHash),
+  ],
 );
 
 export const reminderDeliveriesTable = pgTable(

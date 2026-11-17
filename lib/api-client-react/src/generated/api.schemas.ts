@@ -216,13 +216,38 @@ export interface ParticipantInput {
   language: ParticipantInputLanguage;
 }
 
+export interface ParticipantRegistrationResult {
+  message: string;
+}
+
 export interface ViewingTimeInput {
-  participantId: number;
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  accessToken: string;
   /**
      * @minimum 1
      * @maximum 30
      */
   seconds: number;
+}
+
+export interface ParticipantVerificationInput {
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  token: string;
+}
+
+export interface ParticipantAccess {
+  /**
+     * @minLength 40
+     * @maxLength 64
+     */
+  accessToken: string;
+  participant: Participant;
 }
 
 export interface ViewingTimeResult {

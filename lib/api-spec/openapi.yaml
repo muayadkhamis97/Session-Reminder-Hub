@@ -117,14 +117,34 @@ paths:
             schema:
               $ref: "#/components/schemas/ParticipantInput"
       responses:
-        "201":
-          description: Participant registered
+        "200":
+          description: Verification email requested
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Participant"
-        "409":
-          description: Email already registered
+                $ref: "#/components/schemas/ParticipantRegistrationResult"
+        "503":
+          description: Participant email delivery is not configured
+  /participants/verify-access:
+    post:
+      operationId: verifyParticipantAccess
+      tags: [participants]
+      summary: Verify participant email access
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParticipantVerificationInput"
+      responses:
+        "200":
+          description: Email verified and participant access issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantAccess"
+        "400":
+          description: Verification link is invalid or expired
   /sessions/{id}/viewing:
     parameters:
       - name: id
@@ -149,6 +169,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ViewingTimeResult"
+        "401":
+          description: Participant access token is missing or invalid
   /admin/overview:
     get:
       operationId: getAdminOverview
@@ -415,12 +437,29 @@ components:
         email: { type: string, format: email, maxLength: 320 }
         language: { type: string, enum: [en, ar] }
       required: [name, email, language]
+    ParticipantRegistrationResult:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
     ViewingTimeInput:
       type: object
       properties:
-        participantId: { type: integer }
+        accessToken: { type: string, minLength: 40, maxLength: 64 }
         seconds: { type: integer, minimum: 1, maximum: 30 }
-      required: [participantId, seconds]
+      required: [accessToken, seconds]
+    ParticipantVerificationInput:
+      type: object
+      properties:
+        token: { type: string, minLength: 40, maxLength: 64 }
+      required: [token]
+    ParticipantAccess:
+      type: object
+      properties:
+        accessToken: { type: string, minLength: 40, maxLength: 64 }
+        participant:
+          $ref: "#/components/schemas/Participant"
+      required: [accessToken, participant]
     ViewingTimeResult:
       type: object
       properties:
