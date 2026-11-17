@@ -14,6 +14,7 @@ export * from './adminOverview';
 export * from './adminTeam';
 export * from './announcementInput';
 export * from './announcementInputKind';
+export * from './announcementRecipientCount';
 export * from './announcementResult';
 export * from './emailGroup';
 export * from './emailGroupBulkAddResult';

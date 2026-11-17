@@ -516,6 +516,18 @@ export const GetSessionAnalyticsResponse = zod.array(GetSessionAnalyticsResponse
 
 
 /**
+ * @summary Count participants eligible for a session announcement
+ */
+export const GetAdminSessionAnnouncementRecipientCountParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetAdminSessionAnnouncementRecipientCountResponse = zod.object({
+  "eligibleCount": zod.number().int()
+})
+
+
+/**
  * @summary Get scheduled reminder delivery status for a session
  */
 export const GetAdminSessionReminderStatusParams = zod.object({

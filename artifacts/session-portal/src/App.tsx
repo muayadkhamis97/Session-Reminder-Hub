@@ -13,6 +13,7 @@ import {
 import {
   getGetAdminOverviewQueryKey,
   getGetAdminGmailStatusQueryKey,
+  getGetAdminSessionAnnouncementRecipientCountQueryKey,
   getGetAdminSessionReminderStatusQueryKey,
   getGetAdminTeamAccessQueryKey,
   getGetSessionAnalyticsQueryKey,
@@ -25,6 +26,7 @@ import {
   useDeleteSession,
   useGetAdminGmailStatus,
   useGetAdminOverview,
+  useGetAdminSessionAnnouncementRecipientCount,
   useGetAdminSessionReminderStatus,
   useGetAdminTeamAccess,
   useGetSession,
@@ -681,6 +683,13 @@ function AdminArea({ language }: { language: Language }) {
   const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey(), enabled: adminEnabled } });
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
   const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey(), enabled: adminEnabled, refetchInterval: 30_000 } });
+  const announcementSessionId = announcement?.session.id ?? 0;
+  const announcementRecipients = useGetAdminSessionAnnouncementRecipientCount(announcementSessionId, {
+    query: {
+      queryKey: getGetAdminSessionAnnouncementRecipientCountQueryKey(announcementSessionId),
+      enabled: adminEnabled && Boolean(announcement),
+    },
+  });
   const queryClient = useQueryClient();
   const analyticsId = selectedAnalytics ?? overview.data?.upcomingSessions[0]?.id ?? sessions.data?.[0]?.id ?? 0;
   const analytics = useGetSessionAnalytics(analyticsId, { query: { enabled: adminEnabled && tab === 'analytics' && analyticsId > 0, queryKey: getGetSessionAnalyticsQueryKey(analyticsId) } });
@@ -976,7 +985,17 @@ function AdminArea({ language }: { language: Language }) {
     />}
 
     {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}
-    {announcement && <AnnouncementConfirm session={announcement.session} kind={announcement.kind} language={language} pending={sendAnnouncement.isPending} onCancel={() => setAnnouncement(null)} onConfirm={confirmAnnouncement} participantCount={overview.data?.participantCount ?? allParticipants.length} />}
+    {announcement && <AnnouncementConfirm
+      session={announcement.session}
+      kind={announcement.kind}
+      language={language}
+      pending={sendAnnouncement.isPending}
+      onCancel={() => setAnnouncement(null)}
+      onConfirm={confirmAnnouncement}
+      eligibleCount={announcementRecipients.data?.eligibleCount ?? null}
+      countLoading={announcementRecipients.isLoading || announcementRecipients.isFetching}
+      countUnavailable={announcementRecipients.isError}
+    />}
     {participantInvite && <ParticipantAccessInviteConfirm person={participantInvite.person} resend={participantInvite.resend} language={language} pending={approveParticipant.isPending} onCancel={() => setParticipantInvite(null)} onConfirm={(cc) => { approveAndSendParticipantLink(participantInvite.person.id, participantInvite.resend, cc); setParticipantInvite(null); }} />}
   </main>;
 }
@@ -1306,7 +1325,17 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
   </div>;
 }
 
-function AnnouncementConfirm({ session, kind, language, pending, participantCount, onCancel, onConfirm }: { session: Session; kind: 'reminder' | 'recording'; language: Language; pending: boolean; participantCount: number; onCancel: () => void; onConfirm: (cc: string) => void }) {
+function AnnouncementConfirm({ session, kind, language, pending, eligibleCount, countLoading, countUnavailable, onCancel, onConfirm }: {
+  session: Session;
+  kind: 'reminder' | 'recording';
+  language: Language;
+  pending: boolean;
+  eligibleCount: number | null;
+  countLoading: boolean;
+  countUnavailable: boolean;
+  onCancel: () => void;
+  onConfirm: (cc: string) => void;
+}) {
   const [cc, setCc] = useState('');
   const [ccError, setCcError] = useState('');
   const isAr = language === 'ar';
@@ -1317,16 +1346,29 @@ function AnnouncementConfirm({ session, kind, language, pending, participantCoun
     }
     onConfirm(cc);
   };
+  const recipientMessage = countLoading
+    ? (isAr ? 'جارٍ التحقق من عدد المشاركين المؤهلين لهذه الجلسة…' : 'Checking the number of eligible participants for this session…')
+    : eligibleCount === 0 && !countUnavailable
+      ? (isAr
+        ? 'لا يوجد مشاركون مؤهلون للوصول إلى هذه الجلسة، لذلك لن يُرسل أي بريد. تحقق من الموافقات وعناوين البريد والمحافظات المعيّنة.'
+        : 'No eligible participants can access this session, so no emails will be sent. Check approvals, verified email addresses, and governorate assignments.')
+    : eligibleCount !== null && !countUnavailable
+      ? (isAr
+        ? `سيُرسل هذا البريد إلى ${eligibleCount} من المشاركين المؤهلين للوصول إلى هذه الجلسة.`
+        : `This email will be sent to ${eligibleCount} eligible participant${eligibleCount === 1 ? '' : 's'} with access to this session.`)
+      : (isAr
+        ? 'تعذّر تحميل العدد الدقيق. سيصل البريد فقط إلى المشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم وتطابقت محافظاتهم مع هذه الجلسة.'
+        : 'The exact count could not be loaded. The email will only go to approved, verified participants whose governorate matches this session.');
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
-      <p className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? `سيصل هذا البريد إلى ${participantCount} مشاركًا مسجّلًا في البرنامج.` : `This email will be sent to all ${participantCount} registered program participant${participantCount === 1 ? '' : 's'}.`}</p>
+      <p role={countLoading || countUnavailable ? 'status' : undefined} className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{recipientMessage}</p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
       <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
       {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
-      <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-confirm-announcement">{pending ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
+      <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending || countLoading || (eligibleCount === 0 && !countUnavailable)} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-wait disabled:opacity-60" data-testid="button-confirm-announcement">{pending || countLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : countLoading ? (isAr ? 'جارٍ التحقق…' : 'Checking recipients…') : eligibleCount === 0 && !countUnavailable ? (isAr ? 'لا يوجد مستلمون' : 'No recipients') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
     </section>
   </div>;
 }

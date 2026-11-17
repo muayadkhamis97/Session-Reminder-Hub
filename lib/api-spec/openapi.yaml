@@ -368,6 +368,26 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ViewingSummary"
+  /admin/sessions/{id}/announcement-recipient-count:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getAdminSessionAnnouncementRecipientCount
+      tags: [admin]
+      summary: Count participants eligible for a session announcement
+      responses:
+        "200":
+          description: Eligible participant count for the session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnnouncementRecipientCount"
+        "404":
+          description: Session not found
   /admin/sessions/{id}/reminders:
     parameters:
       - name: id
@@ -1014,6 +1034,11 @@ components:
         sent: { type: integer }
         failed: { type: integer }
       required: [sent, failed]
+    AnnouncementRecipientCount:
+      type: object
+      properties:
+        eligibleCount: { type: integer }
+      required: [eligibleCount]
     ReminderDeliveryStatus:
       type: object
       properties:

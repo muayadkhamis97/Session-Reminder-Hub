@@ -384,6 +384,10 @@ export interface AnnouncementResult {
   failed: number;
 }
 
+export interface AnnouncementRecipientCount {
+  eligibleCount: number;
+}
+
 export type ReminderDeliveryStatusStatus = typeof ReminderDeliveryStatusStatus[keyof typeof ReminderDeliveryStatusStatus];
 
 

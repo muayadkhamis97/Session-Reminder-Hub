@@ -19,6 +19,8 @@ import {
   DeleteSessionParams,
   GetAdminTeamAccessResponse,
   GetAdminOverviewResponse,
+  GetAdminSessionAnnouncementRecipientCountParams,
+  GetAdminSessionAnnouncementRecipientCountResponse,
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
   RetryAdminSessionRemindersParams,
@@ -85,7 +87,7 @@ import {
   retryFailedSessionReminderDeliveries,
 } from "../lib/scheduled-reminders";
 import { sendBrandedEmail } from "../lib/branded-email";
-import { canAccessTraining } from "../lib/governorate-access";
+import { canAccessTraining, governorateMatchSql } from "../lib/governorate-access";
 import { normalizeZoomUrl } from "../lib/zoom-links";
 import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
 import { resolveParticipantGovernorateAssignments } from "../lib/participant-governorate-import";
@@ -1954,6 +1956,43 @@ router.get(
       )
       .orderBy(desc(sql`coalesce(${viewingTable.watchedSeconds}, 0)`));
     res.json(GetSessionAnalyticsResponse.parse(analytics));
+  },
+);
+
+router.get(
+  "/admin/sessions/:id/announcement-recipient-count",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = GetAdminSessionAnnouncementRecipientCountParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [session] = await db
+      .select({ id: sessionsTable.id })
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, params.data.id));
+    if (!session) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+    const [result] = await db
+      .select({ eligibleCount: count() })
+      .from(participantsTable)
+      .innerJoin(sessionsTable, eq(sessionsTable.id, params.data.id))
+      .where(
+        and(
+          eq(sessionsTable.id, params.data.id),
+          eq(participantsTable.approvalStatus, "approved"),
+          isNotNull(participantsTable.verifiedAt),
+          governorateMatchSql(),
+        ),
+      );
+    res.json(
+      GetAdminSessionAnnouncementRecipientCountResponse.parse({
+        eligibleCount: result?.eligibleCount ?? 0,
+      }),
+    );
   },
 );
 
