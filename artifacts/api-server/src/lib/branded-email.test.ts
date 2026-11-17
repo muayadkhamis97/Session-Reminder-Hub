@@ -24,11 +24,15 @@ describe("branded portal email", () => {
         "participant@example.com",
         "Session reminder",
         "<p>Your session starts soon.</p>",
+        "admin@example.com",
       ),
       "base64url",
     ).toString("utf8");
 
     expect(raw).toContain("To: participant@example.com");
+    expect(raw).toContain(
+      `From: =?UTF-8?B?${Buffer.from("Skills to work Sessions Hub | مهارات للعمل").toString("base64")}?= <admin@example.com>`,
+    );
     expect(raw).toContain("Content-Type: multipart/alternative;");
     expect(raw).toContain("Content-Type: text/plain; charset=UTF-8");
     expect(raw).toContain("Content-Type: text/html; charset=UTF-8");

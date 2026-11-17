@@ -147,9 +147,9 @@ export async function retryFailedSessionReminderDeliveries(
     );
   if (!failedDeliveries.length) return;
 
-  let accessToken: string;
+  let gmailCredentials: GmailCredentials;
   try {
-    accessToken = await getAccessToken();
+    gmailCredentials = await getGmailCredentials();
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Gmail access is unavailable.";
@@ -185,13 +185,13 @@ export async function retryFailedSessionReminderDeliveries(
 
     try {
       await sendGmailMessage(
-        accessToken,
+        gmailCredentials.accessToken,
         buildReminderMessage(delivery, {
           id: sessionId,
           titleEn: session.titleEn,
           titleAr: session.titleAr,
           startsAt,
-        }),
+        }, gmailCredentials.senderEmail),
       );
       await db
         .update(reminderDeliveriesTable)
@@ -235,9 +235,12 @@ function formatSessionDateTime(startsAt: Date, language: "en" | "ar"): string {
   }).format(startsAt);
 }
 
+type GmailCredentials = { accessToken: string; senderEmail: string };
+
 function buildReminderMessage(
   participant: { name: string; email: string; language: string },
   session: { id: number; titleEn: string; titleAr: string; startsAt: Date },
+  senderEmail: string,
 ): string {
   const isArabic = participant.language === "ar";
   const title = isArabic ? session.titleAr : session.titleEn;
@@ -251,11 +254,12 @@ function buildReminderMessage(
     participant.email,
     subject,
     body,
+    senderEmail,
     isArabic ? "ar" : "en",
   );
 }
 
-async function getAccessToken(): Promise<string> {
+async function getGmailCredentials(): Promise<GmailCredentials> {
   const [connection] = await db.select().from(gmailConnectionsTable).limit(1);
   if (!connection)
     throw new Error("Connect a Gmail mailbox before scheduling reminders.");
@@ -264,7 +268,10 @@ async function getAccessToken(): Promise<string> {
     connection.encryptedRefreshToken,
     config.encryptionKey,
   );
-  return refreshGmailAccessToken(config, refreshToken);
+  return {
+    accessToken: await refreshGmailAccessToken(config, refreshToken),
+    senderEmail: connection.mailboxEmail,
+  };
 }
 
 export async function deliverDueReminders(): Promise<void> {
@@ -289,9 +296,9 @@ export async function deliverDueReminders(): Promise<void> {
   });
   if (!dueSchedules.length) return;
 
-  let accessToken: string;
+  let gmailCredentials: GmailCredentials;
   try {
-    accessToken = await getAccessToken();
+    gmailCredentials = await getGmailCredentials();
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Gmail access is unavailable.";
@@ -362,13 +369,13 @@ export async function deliverDueReminders(): Promise<void> {
 
       try {
         await sendGmailMessage(
-          accessToken,
+          gmailCredentials.accessToken,
           buildReminderMessage(delivery, {
             id: session.id,
             titleEn: session.titleEn,
             titleAr: session.titleAr,
             startsAt: session.startsAt,
-          }),
+          }, gmailCredentials.senderEmail),
         );
         await db
           .update(reminderDeliveriesTable)

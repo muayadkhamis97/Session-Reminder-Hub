@@ -6,6 +6,9 @@ export type PortalEmailLanguage = "en" | "ar" | "both";
 const BRAND_RED = "#C0212E";
 const INK = "#262626";
 const MUTED = "#686868";
+const PORTAL_BRAND_NAME_EN = "Skills to work Sessions Hub";
+const PORTAL_BRAND_NAME_AR = "مهارات للعمل";
+const PORTAL_SENDER_NAME = `${PORTAL_BRAND_NAME_EN} | ${PORTAL_BRAND_NAME_AR}`;
 
 function styleUnstyledLinks(html: string): string {
   return html.replace(/<a\b([^>]*)>/gi, (openingTag, attributes: string) => {
@@ -47,15 +50,15 @@ export function buildBrandedEmailHtml(
 <html lang="${language === "ar" ? "ar" : "en"}" dir="${direction}">
   <head><meta charset="utf-8"></head>
   <body style="margin:0;padding:0;background:#F3F2EF;color:${INK};font-family:Arial,Helvetica,sans-serif;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">Skills to work Sessions Hub · مهارات للعمل</div>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${PORTAL_BRAND_NAME_EN} · ${PORTAL_BRAND_NAME_AR}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F3F2EF;border-collapse:collapse;">
       <tr>
         <td align="center" style="padding:28px 14px;">
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#FFFFFF;border:1px solid #E7E4E1;border-radius:14px;overflow:hidden;">
             <tr>
               <td style="background:${BRAND_RED};padding:24px 30px 22px;">
-                <div style="color:#FFFFFF;font-size:20px;font-weight:700;line-height:1.35;">Skills to work <span style="font-weight:400;">Sessions Hub</span></div>
-                <div dir="rtl" style="margin-top:5px;color:#FFFFFF;font-size:15px;line-height:1.6;">مهارات للعمل</div>
+                <div style="color:#FFFFFF;font-size:20px;font-weight:700;line-height:1.35;">${PORTAL_BRAND_NAME_EN}</div>
+                <div dir="rtl" style="margin-top:5px;color:#FFFFFF;font-size:15px;line-height:1.6;">${PORTAL_BRAND_NAME_AR}</div>
               </td>
             </tr>
             <tr>
@@ -81,17 +84,25 @@ export function buildBrandedEmailMessage(
   recipient: string,
   subject: string,
   contentHtml: string,
+  senderEmail: string,
   language: PortalEmailLanguage = "en",
 ): string {
   const boundary = `portal_${randomBytes(12).toString("hex")}`;
   const safeRecipient = recipient.replace(/[\r\n]/g, "");
+  const safeSenderEmail = senderEmail.replace(/[\r\n<>]/g, "").trim();
+  if (!safeSenderEmail) {
+    throw new Error("A connected Gmail sender address is required.");
+  }
   const encodedSubject = Buffer.from(subject.replace(/[\r\n]/g, " "), "utf8").toString(
+    "base64",
+  );
+  const encodedSenderName = Buffer.from(PORTAL_SENDER_NAME, "utf8").toString(
     "base64",
   );
   const brandedHtml = buildBrandedEmailHtml(contentHtml, language);
   const plainText = [
-    "Skills to work Sessions Hub",
-    "مهارات للعمل",
+    PORTAL_BRAND_NAME_EN,
+    PORTAL_BRAND_NAME_AR,
     "",
     textFromHtml(contentHtml),
     "",
@@ -100,6 +111,7 @@ export function buildBrandedEmailMessage(
   ].join("\n");
   const rawMessage = [
     `To: ${safeRecipient}`,
+    `From: =?UTF-8?B?${encodedSenderName}?= <${safeSenderEmail}>`,
     `Subject: =?UTF-8?B?${encodedSubject}?=`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
@@ -125,10 +137,17 @@ export async function sendBrandedEmail(
   recipient: string,
   subject: string,
   contentHtml: string,
+  senderEmail: string,
   language: PortalEmailLanguage = "en",
 ): Promise<void> {
   await sendGmailMessage(
     accessToken,
-    buildBrandedEmailMessage(recipient, subject, contentHtml, language),
+    buildBrandedEmailMessage(
+      recipient,
+      subject,
+      contentHtml,
+      senderEmail,
+      language,
+    ),
   );
 }

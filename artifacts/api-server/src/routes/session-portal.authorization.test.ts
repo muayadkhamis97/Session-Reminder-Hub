@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => {
   const state = {
     users: new Map<string, unknown>(),
     accessRecords: [] as Array<Record<string, unknown>>,
+    gmailConnections: [
+      {
+        encryptedRefreshToken: "encrypted-refresh-token",
+        mailboxEmail: "admin@example.com",
+      },
+    ] as Array<Record<string, unknown>>,
     teamRecords: [] as Array<Record<string, unknown>>,
     insertedParticipantValues: null as Record<string, unknown> | null,
   };
@@ -18,6 +24,7 @@ const mocks = vi.hoisted(() => {
           mocks.state.insertedParticipantValues = values;
           return query;
         }),
+        onConflictDoNothing: vi.fn(() => query),
         returning: vi.fn(async () => [
           {
             id: 321,
@@ -33,18 +40,33 @@ const mocks = vi.hoisted(() => {
     }),
     listTeamRecords: vi.fn(async () => state.teamRecords),
     select: vi.fn(() => {
+      let hasWhereClause = false;
       const query = {
         from: vi.fn(() => query),
-        where: vi.fn(() => query),
-        limit: vi.fn(async () => state.accessRecords),
+        where: vi.fn(() => {
+          hasWhereClause = true;
+          return query;
+        }),
+        limit: vi.fn(async () =>
+          hasWhereClause ? state.accessRecords : state.gmailConnections,
+        ),
         orderBy: vi.fn(() => mocks.listTeamRecords()),
       };
       return query;
     }),
+    sendGmailMessage: vi.fn(
+      async (_accessToken: string, _rawMessage: string) => undefined,
+    ),
+    getGmailOAuthConfig: vi.fn(() => ({ encryptionKey: "test-key" })),
+    decryptRefreshToken: vi.fn(() => "refresh-token"),
+    refreshGmailAccessToken: vi.fn(async () => "access-token"),
     getUser: vi.fn(async (userId: string) => state.users.get(userId)),
     getUserList: vi.fn(async () => ({ data: [] })),
     getInvitationList: vi.fn(async () => ({ data: [] })),
-    createInvitation: vi.fn(async () => ({ id: "new-invitation" })),
+    createInvitation: vi.fn(async () => ({
+      id: "new-invitation",
+      url: "https://clerk.example/invitation/accept/test-token",
+    })),
   };
 });
 
@@ -70,6 +92,17 @@ vi.mock("@clerk/express", () => ({
 vi.mock("@workspace/db", async () => {
   const schema = await import("@workspace/db/schema");
   return { ...schema, db: { select: mocks.select, insert: mocks.insert } };
+});
+
+vi.mock("../lib/gmail", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/gmail")>();
+  return {
+    ...actual,
+    decryptRefreshToken: mocks.decryptRefreshToken,
+    getGmailOAuthConfig: mocks.getGmailOAuthConfig,
+    refreshGmailAccessToken: mocks.refreshGmailAccessToken,
+    sendGmailMessage: mocks.sendGmailMessage,
+  };
 });
 
 import sessionPortalRouter from "./session-portal";
@@ -140,6 +173,12 @@ describe("portal administrator access", () => {
     process.env.PORTAL_ADMIN_EMAIL = bootstrapEmail;
     mocks.state.users.clear();
     mocks.state.accessRecords = [];
+    mocks.state.gmailConnections = [
+      {
+        encryptedRefreshToken: "encrypted-refresh-token",
+        mailboxEmail: "admin@example.com",
+      },
+    ];
     mocks.state.teamRecords = [];
     mocks.state.insertedParticipantValues = null;
     mocks.insert.mockClear();
@@ -148,9 +187,18 @@ describe("portal administrator access", () => {
     mocks.getUser.mockClear();
     mocks.getUserList.mockReset().mockResolvedValue({ data: [] });
     mocks.getInvitationList.mockReset().mockResolvedValue({ data: [] });
+    mocks.sendGmailMessage.mockReset().mockResolvedValue(undefined);
+    mocks.getGmailOAuthConfig.mockReset().mockReturnValue({
+      encryptionKey: "test-key",
+    });
+    mocks.decryptRefreshToken.mockReset().mockReturnValue("refresh-token");
+    mocks.refreshGmailAccessToken.mockReset().mockResolvedValue("access-token");
     mocks.createInvitation
       .mockReset()
-      .mockResolvedValue({ id: "new-invitation" });
+      .mockResolvedValue({
+        id: "new-invitation",
+        url: "https://clerk.example/invitation/accept/test-token",
+      });
   });
 
   afterEach(() => {
@@ -260,6 +308,69 @@ describe("portal administrator access", () => {
         expect.objectContaining({ email: invitedEmail, bootstrapOwner: false }),
       ]),
     );
+  });
+
+  it("sends a branded Gmail invitation instead of Clerk's default email", async () => {
+    mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
+
+    const response = await request(
+      "POST",
+      "/admin/team/invitations",
+      "bootstrap-user",
+      { email: invitedEmail },
+    );
+
+    expect(response.status).toBe(201);
+    expect(mocks.createInvitation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        emailAddress: invitedEmail,
+        notify: false,
+        expiresInDays: 30,
+      }),
+    );
+    expect(mocks.sendGmailMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.sendGmailMessage).toHaveBeenCalledWith(
+      "access-token",
+      expect.any(String),
+    );
+
+    const rawMessage = Buffer.from(
+      mocks.sendGmailMessage.mock.calls[0][1],
+      "base64url",
+    ).toString("utf8");
+    expect(rawMessage).toContain("Content-Type: multipart/alternative");
+    expect(rawMessage).toContain(
+      `From: =?UTF-8?B?${Buffer.from("Skills to work Sessions Hub | مهارات للعمل").toString("base64")}?= <admin@example.com>`,
+    );
+    const encodedHtml = rawMessage.match(
+      /Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--portal_[^\r\n]+--/,
+    )?.[1];
+    expect(encodedHtml).toBeTruthy();
+    const html = Buffer.from(
+      encodedHtml!.replace(/\s/g, ""),
+      "base64",
+    ).toString("utf8");
+    expect(html).toContain("Skills to work");
+    expect(html).toContain("مهارات للعمل");
+    expect(html).toContain("#C0212E");
+    expect(html).toContain("Accept invitation · قبول الدعوة");
+    expect(html).toContain("https://clerk.example/invitation/accept/test-token");
+  });
+
+  it("does not create a Clerk invitation before Gmail is connected", async () => {
+    mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
+    mocks.state.gmailConnections = [];
+
+    const response = await request(
+      "POST",
+      "/admin/team/invitations",
+      "bootstrap-user",
+      { email: invitedEmail },
+    );
+
+    expect(response.status).toBe(503);
+    expect(mocks.createInvitation).not.toHaveBeenCalled();
+    expect(mocks.sendGmailMessage).not.toHaveBeenCalled();
   });
 
   it("blocks non-admin requests from listing the team or sending invitations", async () => {

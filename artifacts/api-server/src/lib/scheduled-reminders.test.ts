@@ -228,7 +228,11 @@ beforeEach(() => {
   mocks.state.participants = [{ ...participant }];
   mocks.state.deliveries = [];
   mocks.state.gmailConnections = [
-    { id: 1, encryptedRefreshToken: "encrypted-refresh-token" },
+    {
+      id: 1,
+      mailboxEmail: "admin@example.com",
+      encryptedRefreshToken: "encrypted-refresh-token",
+    },
   ];
   mocks.state.deliveryReadBarrier = false;
   mocks.state.deliveryReadCount = 0;

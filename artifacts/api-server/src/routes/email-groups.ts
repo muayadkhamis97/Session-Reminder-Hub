@@ -72,10 +72,15 @@ function escapeHtml(value: string): string {
   });
 }
 
-function buildEmail(recipient: string, subject: string, body: string): string {
+function buildEmail(
+  recipient: string,
+  subject: string,
+  body: string,
+  senderEmail: string,
+): string {
   const html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(body)}</div>`;
   const language = /[\u0600-\u06ff]/i.test(`${subject}\n${body}`) ? "ar" : "en";
-  return buildBrandedEmailMessage(recipient, subject, html, language);
+  return buildBrandedEmailMessage(recipient, subject, html, senderEmail, language);
 }
 
 async function getGroupSummary(id: number) {
@@ -713,6 +718,7 @@ router.post(
             recipient.email,
             parsed.data.subject.trim(),
             parsed.data.body,
+            gmailConnection.mailboxEmail,
           ),
         );
         sent += 1;

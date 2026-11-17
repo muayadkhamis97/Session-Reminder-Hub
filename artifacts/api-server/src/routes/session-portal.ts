@@ -321,9 +321,9 @@ router.post(
       return;
     }
 
-    let emailAccessToken: string;
+    let emailCredentials: PortalEmailCredentials;
     try {
-      emailAccessToken = await getPortalEmailAccessToken();
+      emailCredentials = await getPortalEmailCredentials();
     } catch (error) {
       res.status(error instanceof GmailSetupError ? 503 : 502).json({
         error: errorMessage(error),
@@ -411,7 +411,7 @@ router.post(
 
     try {
       await sendAdminInvitationEmail(
-        emailAccessToken,
+        emailCredentials,
         record.email,
         invitation.url,
       );
@@ -505,9 +505,9 @@ router.post(
       return;
     }
 
-    let emailAccessToken: string;
+    let emailCredentials: PortalEmailCredentials;
     try {
-      emailAccessToken = await getPortalEmailAccessToken();
+      emailCredentials = await getPortalEmailCredentials();
     } catch (error) {
       res.status(error instanceof GmailSetupError ? 503 : 502).json({
         error: errorMessage(error),
@@ -581,7 +581,7 @@ router.post(
 
     try {
       await sendAdminInvitationEmail(
-        emailAccessToken,
+        emailCredentials,
         record.email,
         invitation.url,
       );
@@ -672,16 +672,29 @@ async function sendEmail(
   recipient: string,
   subject: string,
   html: string,
+  senderEmail: string,
   language: "en" | "ar" | "both" = "en",
 ): Promise<void> {
-  await sendBrandedEmail(accessToken, recipient, subject, html, language);
+  await sendBrandedEmail(
+    accessToken,
+    recipient,
+    subject,
+    html,
+    senderEmail,
+    language,
+  );
 }
 
 function hashParticipantToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function getPortalEmailAccessToken(): Promise<string> {
+type PortalEmailCredentials = {
+  accessToken: string;
+  senderEmail: string;
+};
+
+async function getPortalEmailCredentials(): Promise<PortalEmailCredentials> {
   const [gmailConnection] = await db.select().from(gmailConnectionsTable).limit(1);
   if (!gmailConnection) {
     throw new GmailSetupError(
@@ -693,11 +706,14 @@ async function getPortalEmailAccessToken(): Promise<string> {
     gmailConnection.encryptedRefreshToken,
     config.encryptionKey,
   );
-  return refreshGmailAccessToken(config, refreshToken);
+  return {
+    accessToken: await refreshGmailAccessToken(config, refreshToken),
+    senderEmail: gmailConnection.mailboxEmail,
+  };
 }
 
 async function sendAdminInvitationEmail(
-  accessToken: string,
+  credentials: PortalEmailCredentials,
   email: string,
   invitationUrl: string | undefined,
 ): Promise<void> {
@@ -715,10 +731,11 @@ async function sendAdminInvitationEmail(
     <p dir="ltr" style="overflow-wrap:anywhere;font-size:12px;"><a href="${safeUrl}" style="color:#C0212E;">${safeUrl}</a></p>
     <p dir="rtl" style="text-align:right;color:#686868;font-size:13px;">تنتهي صلاحية الدعوة خلال 30 يوماً. إذا لم يعمل الزر، انسخ الرابط وافتحه في المتصفح.</p>`;
   await sendEmail(
-    accessToken,
+    credentials.accessToken,
     email,
     "Invitation to Skills to work Sessions Hub | دعوة إلى مهارات للعمل",
     html,
+    credentials.senderEmail,
     "both",
   );
 }
@@ -1342,7 +1359,7 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
 
   if (participant) {
     try {
-      const emailAccessToken = await getPortalEmailAccessToken();
+      const emailCredentials = await getPortalEmailCredentials();
       const isArabic = participant.language === "ar";
       const verificationUrl = new URL(
         `/?verify=${encodeURIComponent(verificationToken)}`,
@@ -1357,10 +1374,11 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
         ? `<p>مرحباً ${name}،</p><p>اضغط على الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي الرابط خلال 30 دقيقة، ويمكن استخدامه مرة واحدة.</p>`
         : `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your Jusoor program registration:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>`;
       await sendEmail(
-        emailAccessToken,
+        emailCredentials.accessToken,
         participant.email,
         subject,
         html,
+        emailCredentials.senderEmail,
         isArabic ? "ar" : "en",
       );
     } catch {
@@ -1590,9 +1608,9 @@ router.post(
       return;
     }
 
-    let emailAccessToken: string;
+    let emailCredentials: PortalEmailCredentials;
     try {
-      emailAccessToken = await getPortalEmailAccessToken();
+      emailCredentials = await getPortalEmailCredentials();
     } catch (error) {
       res.status(error instanceof GmailSetupError ? 503 : 502).json({
         error: errorMessage(error),
@@ -1650,10 +1668,11 @@ router.post(
 
     try {
       await sendEmail(
-        emailAccessToken,
+        emailCredentials.accessToken,
         participant.email,
         subject,
         html,
+        emailCredentials.senderEmail,
         isArabic ? "ar" : "en",
       );
     } catch (error) {
@@ -1903,6 +1922,7 @@ router.post(
           participant.email,
           subject,
           body,
+          gmailConnection.mailboxEmail,
           isArabic ? "ar" : "en",
         );
         sent += 1;

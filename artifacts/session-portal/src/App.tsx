@@ -447,8 +447,8 @@ function RegistrationCard({ language }: { language: Language }) {
       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-primary"><ArrowDownLeft size={19} /></span>
     </div>
     <form onSubmit={submit} className="space-y-4">
-      <label className="block"><span className="mb-1.5 block text-xs font-medium text-muted-foreground">{t.name}</span><input name="name" autoComplete="name" maxLength={160} required className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm" data-testid="input-participant-name" /></label>
-      <label className="block"><span className="mb-1.5 block text-xs font-medium text-muted-foreground">{t.email}</span><input name="email" type="email" autoComplete="email" maxLength={320} required className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm" data-testid="input-participant-email" /></label>
+      <label className="block"><span className="mb-1.5 block text-xs font-medium text-muted-foreground">{t.name}</span><input name="name" autoComplete="name" maxLength={160} required className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm text-[#111111] placeholder:text-muted-foreground" data-testid="input-participant-name" /></label>
+      <label className="block"><span className="mb-1.5 block text-xs font-medium text-muted-foreground">{t.email}</span><input name="email" type="email" autoComplete="email" maxLength={320} required className="h-12 w-full rounded-xl border border-input bg-background px-4 text-sm text-[#111111] placeholder:text-muted-foreground" data-testid="input-participant-email" /></label>
       {formError && <p className="text-xs text-destructive" role="alert">{formError}</p>}
       <button className="portal-button flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground" disabled={register.isPending} data-testid="button-register">
         {register.isPending ? t.joining : t.join} <ArrowRight size={16} className={language === 'ar' ? 'rotate-180' : ''} />
