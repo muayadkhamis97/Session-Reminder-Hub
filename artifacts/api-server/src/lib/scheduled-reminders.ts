@@ -13,6 +13,7 @@ import {
   refreshGmailAccessToken,
   sendGmailMessage,
 } from "./gmail";
+import { buildBrandedEmailMessage } from "./branded-email";
 
 const POLL_INTERVAL_MS = 30_000;
 const STALE_SEND_MS = 10 * 60 * 1000;
@@ -246,17 +247,12 @@ function buildReminderMessage(
   const body = isArabic
     ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>تذكير بجلستنا القادمة: <strong>${escapeHtml(title)}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionDateTime(session.startsAt, "ar"))}</p>`
     : `<p>Hello ${escapeHtml(participant.name)},</p><p>This is a reminder for our upcoming session: <strong>${escapeHtml(title)}</strong>.</p><p>Session time: ${escapeHtml(formatSessionDateTime(session.startsAt, "en"))}</p>`;
-  const encodedSubject = Buffer.from(subject, "utf8").toString("base64");
-  const rawMessage = [
-    `To: ${participant.email}`,
-    `Subject: =?UTF-8?B?${encodedSubject}?=`,
-    "MIME-Version: 1.0",
-    "Content-Type: text/html; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    Buffer.from(body, "utf8").toString("base64"),
-  ].join("\r\n");
-  return Buffer.from(rawMessage, "utf8").toString("base64url");
+  return buildBrandedEmailMessage(
+    participant.email,
+    subject,
+    body,
+    isArabic ? "ar" : "en",
+  );
 }
 
 async function getAccessToken(): Promise<string> {

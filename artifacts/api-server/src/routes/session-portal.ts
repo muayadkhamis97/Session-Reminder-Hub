@@ -67,7 +67,6 @@ import {
   GmailSetupError,
   hashOAuthState,
   refreshGmailAccessToken,
-  sendGmailMessage,
 } from "../lib/gmail";
 import {
   getReminderScheduleKey,
@@ -76,6 +75,7 @@ import {
   queueSessionReminderDeliveries,
   retryFailedSessionReminderDeliveries,
 } from "../lib/scheduled-reminders";
+import { sendBrandedEmail } from "../lib/branded-email";
 import { requirePortalAdmin as requireAdmin } from "../middlewares/requirePortalAdmin";
 
 const router: IRouter = Router();
@@ -321,6 +321,16 @@ router.post(
       return;
     }
 
+    let emailAccessToken: string;
+    try {
+      emailAccessToken = await getPortalEmailAccessToken();
+    } catch (error) {
+      res.status(error instanceof GmailSetupError ? 503 : 502).json({
+        error: errorMessage(error),
+      });
+      return;
+    }
+
     let invitation: Awaited<
       ReturnType<typeof clerkClient.invitations.createInvitation>
     >;
@@ -329,6 +339,7 @@ router.post(
         emailAddress: email,
         expiresInDays: 30,
         ignoreExisting: true,
+        notify: false,
         redirectUrl: new URL("/sign-up", getPublicOrigin(req)).toString(),
       });
     } catch (error) {
@@ -343,9 +354,9 @@ router.post(
         });
         return;
       }
-      req.log.error({ status, code }, "Clerk could not send a fresh portal admin invitation");
+      req.log.error({ status, code }, "Clerk could not create a fresh portal admin invitation");
       res.status(502).json({
-        error: "Clerk could not deliver the fresh invitation. Please try again.",
+        error: "Clerk could not create the fresh invitation. Please try again.",
       });
       return;
     }
@@ -394,6 +405,50 @@ router.post(
       }
       res.status(409).json({
         error: "Another administrator refreshed this invitation. Reload the team list.",
+      });
+      return;
+    }
+
+    try {
+      await sendAdminInvitationEmail(
+        emailAccessToken,
+        record.email,
+        invitation.url,
+      );
+    } catch (error) {
+      try {
+        await db
+          .update(portalAdminAccessTable)
+          .set({
+            clerkInvitationId: existing.clerkInvitationId,
+            invitedByUserId: existing.invitedByUserId,
+          })
+          .where(
+            and(
+              eq(portalAdminAccessTable.email, email),
+              eq(portalAdminAccessTable.clerkInvitationId, invitation.id),
+            ),
+          );
+      } catch (rollbackError) {
+        req.log.error(
+          { err: rollbackError, invitationId: invitation.id },
+          "Could not restore the previous administrator invitation after email delivery failed",
+        );
+      }
+      try {
+        await clerkClient.invitations.revokeInvitation(invitation.id);
+      } catch (revokeError) {
+        req.log.error(
+          { err: revokeError, invitationId: invitation.id },
+          "Could not revoke an unsent administrator invitation",
+        );
+      }
+      req.log.error(
+        { error: errorMessage(error), invitationId: invitation.id },
+        "Branded portal administrator invitation could not be emailed",
+      );
+      res.status(502).json({
+        error: "The branded invitation could not be sent. Check Gmail and try again.",
       });
       return;
     }
@@ -450,12 +505,24 @@ router.post(
       return;
     }
 
+    let emailAccessToken: string;
+    try {
+      emailAccessToken = await getPortalEmailAccessToken();
+    } catch (error) {
+      res.status(error instanceof GmailSetupError ? 503 : 502).json({
+        error: errorMessage(error),
+      });
+      return;
+    }
+
     let invitation: Awaited<
       ReturnType<typeof clerkClient.invitations.createInvitation>
     >;
     try {
       invitation = await clerkClient.invitations.createInvitation({
         emailAddress: email,
+        expiresInDays: 30,
+        notify: false,
         redirectUrl: new URL("/sign-up", getPublicOrigin(req)).toString(),
       });
     } catch (error) {
@@ -470,9 +537,9 @@ router.post(
         });
         return;
       }
-      req.log.error({ status, code }, "Clerk could not send the portal admin invitation");
+      req.log.error({ status, code }, "Clerk could not create the portal admin invitation");
       res.status(502).json({
-        error: "Clerk could not deliver the invitation. Please try again.",
+        error: "Clerk could not create the invitation. Please try again.",
       });
       return;
     }
@@ -508,6 +575,46 @@ router.post(
       }
       res.status(409).json({
         error: "This address already has portal administrator access or an invitation.",
+      });
+      return;
+    }
+
+    try {
+      await sendAdminInvitationEmail(
+        emailAccessToken,
+        record.email,
+        invitation.url,
+      );
+    } catch (error) {
+      try {
+        await db
+          .delete(portalAdminAccessTable)
+          .where(
+            and(
+              eq(portalAdminAccessTable.email, email),
+              eq(portalAdminAccessTable.clerkInvitationId, invitation.id),
+            ),
+          );
+      } catch (rollbackError) {
+        req.log.error(
+          { err: rollbackError, invitationId: invitation.id },
+          "Could not remove an unsent portal admin invitation record",
+        );
+      }
+      try {
+        await clerkClient.invitations.revokeInvitation(invitation.id);
+      } catch (revokeError) {
+        req.log.error(
+          { err: revokeError, invitationId: invitation.id },
+          "Could not revoke an unsent portal admin invitation",
+        );
+      }
+      req.log.error(
+        { error: errorMessage(error), invitationId: invitation.id },
+        "Branded portal administrator invitation could not be emailed",
+      );
+      res.status(502).json({
+        error: "The branded invitation could not be sent. Check Gmail and try again.",
       });
       return;
     }
@@ -560,42 +667,25 @@ function escapeHtml(value: string): string {
   });
 }
 
-function buildEmail(
-  recipient: string,
-  subject: string,
-  html: string,
-): string {
-  const encodedSubject = Buffer.from(subject, "utf8").toString("base64");
-  const message = [
-    `To: ${recipient}`,
-    `Subject: =?UTF-8?B?${encodedSubject}?=`,
-    "MIME-Version: 1.0",
-    "Content-Type: text/html; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    Buffer.from(html, "utf8").toString("base64"),
-  ].join("\r\n");
-  return Buffer.from(message, "utf8").toString("base64url");
-}
-
 async function sendEmail(
   accessToken: string,
   recipient: string,
   subject: string,
   html: string,
+  language: "en" | "ar" | "both" = "en",
 ): Promise<void> {
-  await sendGmailMessage(accessToken, buildEmail(recipient, subject, html));
+  await sendBrandedEmail(accessToken, recipient, subject, html, language);
 }
 
 function hashParticipantToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-async function getParticipantEmailAccessToken(): Promise<string> {
+async function getPortalEmailAccessToken(): Promise<string> {
   const [gmailConnection] = await db.select().from(gmailConnectionsTable).limit(1);
   if (!gmailConnection) {
     throw new GmailSetupError(
-      "Connect a Gmail mailbox in email settings before sending participant access links.",
+      "Connect a Gmail mailbox in email settings before sending portal emails.",
     );
   }
   const config = getGmailOAuthConfig();
@@ -604,6 +694,33 @@ async function getParticipantEmailAccessToken(): Promise<string> {
     config.encryptionKey,
   );
   return refreshGmailAccessToken(config, refreshToken);
+}
+
+async function sendAdminInvitationEmail(
+  accessToken: string,
+  email: string,
+  invitationUrl: string | undefined,
+): Promise<void> {
+  if (!invitationUrl) {
+    throw new Error("Clerk did not return an administrator invitation link.");
+  }
+  const safeUrl = escapeHtml(invitationUrl);
+  const html = `<h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;color:#262626;">You’re invited</h1>
+    <p>You have been invited to manage the Skills to work Sessions Hub as a program administrator.</p>
+    <p dir="rtl" style="text-align:right;">تمت دعوتك لإدارة بوابة مهارات للعمل بصفتك مسؤولاً عن البرنامج.</p>
+    <p style="margin:26px 0;">
+      <a href="${safeUrl}" style="display:inline-block;border-radius:7px;background:#C0212E;padding:13px 20px;color:#FFFFFF;font-weight:700;text-decoration:none;">Accept invitation · قبول الدعوة</a>
+    </p>
+    <p style="color:#686868;font-size:13px;">This invitation expires in 30 days. If the button does not work, copy this link into your browser:</p>
+    <p dir="ltr" style="overflow-wrap:anywhere;font-size:12px;"><a href="${safeUrl}" style="color:#C0212E;">${safeUrl}</a></p>
+    <p dir="rtl" style="text-align:right;color:#686868;font-size:13px;">تنتهي صلاحية الدعوة خلال 30 يوماً. إذا لم يعمل الزر، انسخ الرابط وافتحه في المتصفح.</p>`;
+  await sendEmail(
+    accessToken,
+    email,
+    "Invitation to Skills to work Sessions Hub | دعوة إلى مهارات للعمل",
+    html,
+    "both",
+  );
 }
 
 function getPublicOrigin(req: Parameters<RequestHandler>[0]): string {
@@ -1225,7 +1342,7 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
 
   if (participant) {
     try {
-      const emailAccessToken = await getParticipantEmailAccessToken();
+      const emailAccessToken = await getPortalEmailAccessToken();
       const isArabic = participant.language === "ar";
       const verificationUrl = new URL(
         `/?verify=${encodeURIComponent(verificationToken)}`,
@@ -1239,7 +1356,13 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
       const html = isArabic
         ? `<p>مرحباً ${name}،</p><p>اضغط على الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي الرابط خلال 30 دقيقة، ويمكن استخدامه مرة واحدة.</p>`
         : `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your Jusoor program registration:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>`;
-      await sendEmail(emailAccessToken, participant.email, subject, html);
+      await sendEmail(
+        emailAccessToken,
+        participant.email,
+        subject,
+        html,
+        isArabic ? "ar" : "en",
+      );
     } catch {
       req.log.error(
         { participantId: participant.id },
@@ -1469,7 +1592,7 @@ router.post(
 
     let emailAccessToken: string;
     try {
-      emailAccessToken = await getParticipantEmailAccessToken();
+      emailAccessToken = await getPortalEmailAccessToken();
     } catch (error) {
       res.status(error instanceof GmailSetupError ? 503 : 502).json({
         error: errorMessage(error),
@@ -1526,7 +1649,13 @@ router.post(
       : `<p>Hello ${name},</p><p>Your request to join the session portal has been approved.</p><p>Open the link below to verify your email and access sessions and recordings:</p><p><a href="${safeUrl}">Open the session portal</a></p><p>This one-time link expires in 30 minutes.</p>`;
 
     try {
-      await sendEmail(emailAccessToken, participant.email, subject, html);
+      await sendEmail(
+        emailAccessToken,
+        participant.email,
+        subject,
+        html,
+        isArabic ? "ar" : "en",
+      );
     } catch (error) {
       await db
         .update(participantsTable)
@@ -1769,7 +1898,13 @@ router.post(
             ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>أصبح تسجيل جلسة <strong>${escapeHtml(title)}</strong> متاحاً الآن على البوابة.</p><p><a href="${escapeHtml(portalUrl)}">شاهد التسجيل</a></p>`
             : `<p>Hello ${escapeHtml(participant.name)},</p><p>The recording for <strong>${escapeHtml(title)}</strong> is now available in the portal.</p><p><a href="${escapeHtml(portalUrl)}">Watch the recording</a></p>`;
       try {
-        await sendEmail(accessToken, participant.email, subject, body);
+        await sendEmail(
+          accessToken,
+          participant.email,
+          subject,
+          body,
+          isArabic ? "ar" : "en",
+        );
         sent += 1;
       } catch (error) {
         failed += 1;

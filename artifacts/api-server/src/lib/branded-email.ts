@@ -1,0 +1,134 @@
+import { randomBytes } from "node:crypto";
+import { sendGmailMessage } from "./gmail";
+
+export type PortalEmailLanguage = "en" | "ar" | "both";
+
+const BRAND_RED = "#C0212E";
+const INK = "#262626";
+const MUTED = "#686868";
+
+function styleUnstyledLinks(html: string): string {
+  return html.replace(/<a\b([^>]*)>/gi, (openingTag, attributes: string) => {
+    if (/\bstyle\s*=/i.test(attributes)) return openingTag;
+    return `<a${attributes} style="color:${BRAND_RED};font-weight:700;text-decoration:underline;">`;
+  });
+}
+
+function textFromHtml(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p\s*>/gi, "\n\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function encodeBase64Lines(value: string): string {
+  return Buffer.from(value, "utf8")
+    .toString("base64")
+    .replace(/.{1,76}/g, "$&\r\n")
+    .trimEnd();
+}
+
+export function buildBrandedEmailHtml(
+  contentHtml: string,
+  language: PortalEmailLanguage = "en",
+): string {
+  const direction = language === "ar" ? "rtl" : "ltr";
+  const safeContent = styleUnstyledLinks(contentHtml);
+
+  return `<!doctype html>
+<html lang="${language === "ar" ? "ar" : "en"}" dir="${direction}">
+  <head><meta charset="utf-8"></head>
+  <body style="margin:0;padding:0;background:#F3F2EF;color:${INK};font-family:Arial,Helvetica,sans-serif;">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">Skills to work Sessions Hub · مهارات للعمل</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F3F2EF;border-collapse:collapse;">
+      <tr>
+        <td align="center" style="padding:28px 14px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#FFFFFF;border:1px solid #E7E4E1;border-radius:14px;overflow:hidden;">
+            <tr>
+              <td style="background:${BRAND_RED};padding:24px 30px 22px;">
+                <div style="color:#FFFFFF;font-size:20px;font-weight:700;line-height:1.35;">Skills to work <span style="font-weight:400;">Sessions Hub</span></div>
+                <div dir="rtl" style="margin-top:5px;color:#FFFFFF;font-size:15px;line-height:1.6;">مهارات للعمل</div>
+              </td>
+            </tr>
+            <tr>
+              <td dir="${direction}" style="padding:30px;color:${INK};font-size:15px;line-height:1.75;">
+                ${safeContent}
+              </td>
+            </tr>
+            <tr>
+              <td style="border-top:1px solid #E7E4E1;padding:18px 30px;color:${MUTED};font-size:12px;line-height:1.6;">
+                <div>Jusoor Career Development Program</div>
+                <div dir="rtl" style="margin-top:3px;">برنامج جسور للتطوير المهني</div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
+export function buildBrandedEmailMessage(
+  recipient: string,
+  subject: string,
+  contentHtml: string,
+  language: PortalEmailLanguage = "en",
+): string {
+  const boundary = `portal_${randomBytes(12).toString("hex")}`;
+  const safeRecipient = recipient.replace(/[\r\n]/g, "");
+  const encodedSubject = Buffer.from(subject.replace(/[\r\n]/g, " "), "utf8").toString(
+    "base64",
+  );
+  const brandedHtml = buildBrandedEmailHtml(contentHtml, language);
+  const plainText = [
+    "Skills to work Sessions Hub",
+    "مهارات للعمل",
+    "",
+    textFromHtml(contentHtml),
+    "",
+    "Jusoor Career Development Program",
+    "برنامج جسور للتطوير المهني",
+  ].join("\n");
+  const rawMessage = [
+    `To: ${safeRecipient}`,
+    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Lines(plainText),
+    `--${boundary}`,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodeBase64Lines(brandedHtml),
+    `--${boundary}--`,
+  ].join("\r\n");
+
+  return Buffer.from(rawMessage, "utf8").toString("base64url");
+}
+
+export async function sendBrandedEmail(
+  accessToken: string,
+  recipient: string,
+  subject: string,
+  contentHtml: string,
+  language: PortalEmailLanguage = "en",
+): Promise<void> {
+  await sendGmailMessage(
+    accessToken,
+    buildBrandedEmailMessage(recipient, subject, contentHtml, language),
+  );
+}

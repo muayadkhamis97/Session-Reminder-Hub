@@ -27,6 +27,7 @@ import {
 } from "@workspace/db";
 import { and, asc, count, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
+import { buildBrandedEmailMessage } from "../lib/branded-email";
 import {
   decryptRefreshToken,
   getGmailOAuthConfig,
@@ -69,18 +70,9 @@ function escapeHtml(value: string): string {
 }
 
 function buildEmail(recipient: string, subject: string, body: string): string {
-  const encodedSubject = Buffer.from(subject, "utf8").toString("base64");
   const html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(body)}</div>`;
-  const message = [
-    `To: ${recipient}`,
-    `Subject: =?UTF-8?B?${encodedSubject}?=`,
-    "MIME-Version: 1.0",
-    "Content-Type: text/html; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-    "",
-    Buffer.from(html, "utf8").toString("base64"),
-  ].join("\r\n");
-  return Buffer.from(message, "utf8").toString("base64url");
+  const language = /[\u0600-\u06ff]/i.test(`${subject}\n${body}`) ? "ar" : "en";
+  return buildBrandedEmailMessage(recipient, subject, html, language);
 }
 
 async function getGroupSummary(id: number) {
