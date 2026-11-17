@@ -47,6 +47,7 @@ import type {
   ParticipantInput,
   ParticipantRegistrationResult,
   ParticipantVerificationInput,
+  ParticipantVerificationResendInput,
   Session,
   SessionInput,
   SessionReminderStatus,
@@ -724,6 +725,94 @@ export const useRegisterParticipant = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getRegisterParticipantMutationOptions(options), queryClient);
+    }
+
+export const getResendParticipantVerificationUrl = () => {
+
+
+
+
+  return `/api/participants/resend-verification`
+}
+
+/**
+ * @summary Request another participant verification email
+ */
+export const resendParticipantVerification = async (participantVerificationResendInput: ParticipantVerificationResendInput, options?: Parameters<typeof customFetch>[1]): Promise<ParticipantRegistrationResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ParticipantRegistrationResult>(getResendParticipantVerificationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(participantVerificationResendInput)
+  }
+);}
+
+
+
+
+
+export const getResendParticipantVerificationMutationKey = () => ['resendParticipantVerification'] as const;
+
+export const getResendParticipantVerificationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendParticipantVerification>>, TError,ResendParticipantVerificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendParticipantVerification>>, TError,ResendParticipantVerificationMutationVariables, TContext> => {
+
+const mutationKey = getResendParticipantVerificationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendParticipantVerification>>, ResendParticipantVerificationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  resendParticipantVerification(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendParticipantVerificationMutationResult = NonNullable<Awaited<ReturnType<typeof resendParticipantVerification>>>
+    export type ResendParticipantVerificationMutationBody = BodyType<ParticipantVerificationResendInput>
+    export type ResendParticipantVerificationMutationError = ErrorType<void>
+    export type ResendParticipantVerificationMutationVariables = {data: BodyType<ParticipantVerificationResendInput>}
+
+    /**
+ * @summary Request another participant verification email
+ */
+export const useResendParticipantVerification = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendParticipantVerification>>, TError,ResendParticipantVerificationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendParticipantVerification>>,
+        TError,
+        ResendParticipantVerificationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendParticipantVerificationMutationOptions(options), queryClient);
     }
 
 export const getVerifyParticipantAccessUrl = () => {

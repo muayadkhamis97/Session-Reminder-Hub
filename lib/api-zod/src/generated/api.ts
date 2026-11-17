@@ -231,6 +231,22 @@ export const RegisterParticipantResponse = zod.object({
 
 
 /**
+ * @summary Request another participant verification email
+ */
+export const resendParticipantVerificationBodyEmailMax = 320;
+
+
+
+export const ResendParticipantVerificationBody = zod.object({
+  "email": zod.string().email().max(resendParticipantVerificationBodyEmailMax)
+})
+
+export const ResendParticipantVerificationResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
  * @summary Verify participant email access
  */
 export const verifyParticipantAccessBodyTokenMin = 40;

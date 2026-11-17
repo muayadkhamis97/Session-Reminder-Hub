@@ -36,6 +36,7 @@ export * from './participantInputLanguage';
 export * from './participantLanguage';
 export * from './participantRegistrationResult';
 export * from './participantVerificationInput';
+export * from './participantVerificationResendInput';
 export * from './reminderDeliveryStatus';
 export * from './reminderDeliveryStatusStatus';
 export * from './session';

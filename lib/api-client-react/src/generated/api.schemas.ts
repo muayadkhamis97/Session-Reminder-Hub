@@ -229,6 +229,11 @@ export interface ParticipantInput {
   language: ParticipantInputLanguage;
 }
 
+export interface ParticipantVerificationResendInput {
+  /** @maxLength 320 */
+  email: string;
+}
+
 export interface ParticipantRegistrationResult {
   message: string;
 }

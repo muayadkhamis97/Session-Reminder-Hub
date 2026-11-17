@@ -44,6 +44,7 @@ import {
   type SessionInput,
   useRetryPortalAdminInvitation,
   useRetryAdminSessionReminders,
+  useResendParticipantVerification,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -70,6 +71,7 @@ const clerkPubKey = publishableKeyFromHost(
 );
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const PARTICIPANT_VERIFICATION_RESEND_SECONDS = 60;
 const clerkAppearance = {
   theme: shadcn,
   cssLayerName: 'clerk',
@@ -142,6 +144,12 @@ const copy = {
     approvalRequiredBody: 'Request access above. The program team will review it, then email your access link if approved.',
     verifyNeeded: 'Check your inbox',
     verifyBody: 'Open the link we emailed you to verify your address and start recording viewing activity.',
+    resendApprovalHelp: 'If your request has been approved, you can request another access link here.',
+    resend: 'Request another link',
+    resending: 'Sending…',
+    resendWait: 'You can request another verification link in {seconds} seconds.',
+    resendSent: 'If this address can receive a link, it will arrive shortly. You can request another in {seconds} seconds.',
+    resendError: 'We could not request another link. Please try again.',
     verifySuccess: 'Your email is verified. You can now view session recordings.',
     verifyFailure: 'This verification link is invalid or expired. Register again to request a new link.',
     sessions: 'Sessions',
@@ -187,6 +195,12 @@ const copy = {
     approvalRequiredBody: 'أرسل طلب الدخول أعلاه. سيراجعه فريق البرنامج، ثم يرسل رابط الدخول عبر البريد الإلكتروني عند الموافقة.',
     verifyNeeded: 'تحقق من بريدك الإلكتروني',
     verifyBody: 'افتح الرابط الذي أرسلناه إليك لتأكيد بريدك وبدء تسجيل نشاط المشاهدة.',
+    resendApprovalHelp: 'إذا تمت الموافقة على طلبك، يمكنك طلب رابط دخول آخر من هنا.',
+    resend: 'طلب رابط آخر',
+    resending: 'جارٍ الإرسال…',
+    resendWait: 'يمكنك طلب رابط تأكيد آخر بعد {seconds} ثانية.',
+    resendSent: 'إذا كان هذا البريد مؤهلًا لاستلام رابط، فسيصل قريبًا. يمكنك طلب رابط آخر بعد {seconds} ثانية.',
+    resendError: 'تعذر طلب رابط آخر. يرجى المحاولة مجددًا.',
     verifySuccess: 'تم تأكيد بريدك الإلكتروني. يمكنك الآن مشاهدة تسجيلات الجلسات.',
     verifyFailure: 'رابط التأكيد غير صالح أو انتهت صلاحيته. سجّل مجددًا لطلب رابط جديد.',
     sessions: 'الجلسات',
@@ -337,14 +351,22 @@ function ErrorLine({ onRetry, language }: { onRetry: () => void; language: Langu
 function RegistrationCard({ language }: { language: Language }) {
   const t = copy[language];
   const register = useRegisterParticipant();
+  const resendVerification = useResendParticipantVerification();
   const [registered, setRegistered] = useState(() => getStoredParticipant());
   const [pendingVerification, setPendingVerification] = useState<{ name: string; email: string } | null>(null);
   const [formError, setFormError] = useState('');
+  const [resendFeedback, setResendFeedback] = useState<'sent' | 'error' | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
   useEffect(() => {
     const refreshParticipant = () => setRegistered(getStoredParticipant());
     window.addEventListener('session-portal-participant-change', refreshParticipant);
     return () => window.removeEventListener('session-portal-participant-change', refreshParticipant);
   }, []);
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError('');
@@ -356,8 +378,23 @@ function RegistrationCard({ language }: { language: Language }) {
       return;
     }
     register.mutate({ data: { name, email, language } }, {
-      onSuccess: () => setPendingVerification({ name, email }),
+      onSuccess: () => {
+        setPendingVerification({ name, email });
+        setResendFeedback(null);
+        setResendCooldown(0);
+      },
       onError: () => setFormError(t.error),
+    });
+  };
+  const requestAnotherLink = () => {
+    if (!pendingVerification || resendCooldown > 0 || resendVerification.isPending) return;
+    setResendFeedback(null);
+    resendVerification.mutate({ data: { email: pendingVerification.email } }, {
+      onSuccess: () => {
+        setResendFeedback('sent');
+        setResendCooldown(PARTICIPANT_VERIFICATION_RESEND_SECONDS);
+      },
+      onError: () => setResendFeedback('error'),
     });
   };
   if (pendingVerification) return <div className="relative overflow-hidden rounded-[1.5rem] bg-primary p-7 text-primary-foreground sm:p-8" data-testid="status-registration-pending-approval">
@@ -365,7 +402,33 @@ function RegistrationCard({ language }: { language: Language }) {
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15"><Clock3 size={18} /></span>
       <div><p className="font-semibold">{t.pendingApproval}</p><p className="mt-2 text-sm leading-6 text-primary-foreground/75">{t.pendingApprovalBody}</p>
         <p className="mt-2 break-all text-xs text-primary-foreground/80">{pendingVerification.email}</p>
-        <button className="mt-4 text-xs underline underline-offset-4 opacity-80 hover:opacity-100" onClick={() => setPendingVerification(null)}>{language === 'ar' ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}</button>
+        <p className="mt-3 text-xs leading-5 text-primary-foreground/85" role="status" aria-live="polite">
+          {resendFeedback === 'error'
+            ? t.resendError
+            : resendFeedback === 'sent'
+              ? t.resendSent.replace('{seconds}', String(resendCooldown))
+              : resendCooldown > 0
+                ? t.resendWait.replace('{seconds}', String(resendCooldown))
+                : t.resendApprovalHelp}
+        </p>
+        <button
+          type="button"
+          className="mt-3 rounded-lg border border-primary-foreground/40 px-3 py-2 text-xs font-semibold transition hover:bg-primary-foreground/10 disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={resendVerification.isPending || resendCooldown > 0}
+          onClick={requestAnotherLink}
+          data-testid="button-resend-participant-verification"
+        >
+          {resendVerification.isPending
+            ? t.resending
+            : resendCooldown > 0
+              ? (language === 'ar' ? `انتظر ${resendCooldown} ث` : `Wait ${resendCooldown}s`)
+              : t.resend}
+        </button>
+        <button className="ms-3 mt-4 text-xs underline underline-offset-4 opacity-80 hover:opacity-100" onClick={() => {
+          setPendingVerification(null);
+          setResendFeedback(null);
+          setResendCooldown(0);
+        }}>{language === 'ar' ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}</button>
       </div>
     </div>
   </div>;

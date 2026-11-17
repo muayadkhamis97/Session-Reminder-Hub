@@ -36,6 +36,8 @@ import {
   UpdateSessionResponse,
   RetryPortalAdminInvitationBody,
   RetryPortalAdminInvitationResponse,
+  ResendParticipantVerificationBody,
+  ResendParticipantVerificationResponse,
 } from "@workspace/api-zod";
 import {
   db,
@@ -82,6 +84,8 @@ const PARTICIPANT_VERIFICATION_LIFETIME_MS = 30 * 60 * 1000;
 const PARTICIPANT_VERIFICATION_RESEND_MS = 60 * 1000;
 const PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT =
   "Your request has been received. If approved, an access link will be emailed to this address.";
+const PARTICIPANT_VERIFICATION_RESEND_ACKNOWLEDGEMENT =
+  "If this address can receive another access link, it will be sent shortly.";
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -1174,6 +1178,91 @@ router.post("/participants", async (req, res): Promise<void> => {
   res.status(200).json(
     RegisterParticipantResponse.parse({
       message: PARTICIPANT_REGISTRATION_ACKNOWLEDGEMENT,
+    }),
+  );
+});
+
+router.post("/participants/resend-verification", async (req, res): Promise<void> => {
+  const parsed = ResendParticipantVerificationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const email = normalizeEmail(parsed.data.email);
+  const now = new Date();
+  const verificationToken = randomBytes(32).toString("base64url");
+  const verificationHash = hashParticipantToken(verificationToken);
+  const [participant] = await db
+    .update(participantsTable)
+    .set({
+      verificationTokenHash: verificationHash,
+      verificationExpiresAt: new Date(
+        now.getTime() + PARTICIPANT_VERIFICATION_LIFETIME_MS,
+      ),
+      verificationRequestedAt: now,
+    })
+    .where(
+      and(
+        eq(participantsTable.email, email),
+        eq(participantsTable.approvalStatus, "approved"),
+        isNull(participantsTable.verifiedAt),
+        or(
+          isNull(participantsTable.verificationRequestedAt),
+          lt(
+            participantsTable.verificationRequestedAt,
+            new Date(now.getTime() - PARTICIPANT_VERIFICATION_RESEND_MS),
+          ),
+        ),
+      ),
+    )
+    .returning({
+      id: participantsTable.id,
+      name: participantsTable.name,
+      email: participantsTable.email,
+      language: participantsTable.language,
+    });
+
+  if (participant) {
+    try {
+      const emailAccessToken = await getParticipantEmailAccessToken();
+      const isArabic = participant.language === "ar";
+      const verificationUrl = new URL(
+        `/?verify=${encodeURIComponent(verificationToken)}`,
+        getPublicOrigin(req),
+      ).toString();
+      const subject = isArabic
+        ? "أكد بريدك الإلكتروني للانضمام إلى جسور"
+        : "Verify your email to join Jusoor";
+      const name = escapeHtml(participant.name);
+      const safeUrl = escapeHtml(verificationUrl);
+      const html = isArabic
+        ? `<p>مرحباً ${name}،</p><p>اضغط على الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي الرابط خلال 30 دقيقة، ويمكن استخدامه مرة واحدة.</p>`
+        : `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your Jusoor program registration:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>`;
+      await sendEmail(emailAccessToken, participant.email, subject, html);
+    } catch {
+      req.log.error(
+        { participantId: participant.id },
+        "Participant verification email could not be resent",
+      );
+      await db
+        .update(participantsTable)
+        .set({
+          verificationTokenHash: null,
+          verificationExpiresAt: null,
+        })
+        .where(
+          and(
+            eq(participantsTable.id, participant.id),
+            eq(participantsTable.verificationTokenHash, verificationHash),
+          ),
+        );
+    }
+  }
+
+  res.status(200).json(
+    ResendParticipantVerificationResponse.parse({
+      message: PARTICIPANT_VERIFICATION_RESEND_ACKNOWLEDGEMENT,
     }),
   );
 });

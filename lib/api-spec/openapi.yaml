@@ -133,6 +133,26 @@ paths:
                 $ref: "#/components/schemas/ParticipantRegistrationResult"
         "503":
           description: Participant email delivery is not configured
+  /participants/resend-verification:
+    post:
+      operationId: resendParticipantVerification
+      tags: [participants]
+      summary: Request another participant verification email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ParticipantVerificationResendInput"
+      responses:
+        "200":
+          description: Account-neutral verification request acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantRegistrationResult"
+        "400":
+          description: Invalid email address
   /participants/verify-access:
     post:
       operationId: verifyParticipantAccess
@@ -711,6 +731,11 @@ components:
         email: { type: string, format: email, maxLength: 320 }
         language: { type: string, enum: [en, ar] }
       required: [name, email, language]
+    ParticipantVerificationResendInput:
+      type: object
+      properties:
+        email: { type: string, format: email, maxLength: 320 }
+      required: [email]
     ParticipantRegistrationResult:
       type: object
       properties:
