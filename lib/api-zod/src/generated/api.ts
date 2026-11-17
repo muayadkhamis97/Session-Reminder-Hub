@@ -42,6 +42,8 @@ export const ListSessionsResponseItem = zod.object({
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
+  "reminderEnabled": zod.boolean(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "createdAt": zod.coerce.date()
 })
 export const ListSessionsResponse = zod.array(ListSessionsResponseItem)
@@ -70,7 +72,9 @@ export const CreateSessionBody = zod.object({
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
-  "recordingUrl": zod.string().url().nullish()
+  "recordingUrl": zod.string().url().nullish(),
+  "reminderEnabled": zod.boolean().optional(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional()
 })
 
 export const createSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
@@ -95,6 +99,8 @@ export const CreateSessionResponse = zod.object({
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
+  "reminderEnabled": zod.boolean(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "createdAt": zod.coerce.date()
 })
 
@@ -128,6 +134,8 @@ export const GetSessionResponse = zod.object({
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
+  "reminderEnabled": zod.boolean(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "createdAt": zod.coerce.date()
 })
 
@@ -159,7 +167,9 @@ export const UpdateSessionBody = zod.object({
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullish(),
   "venueEn": zod.string().nullish(),
   "venueAr": zod.string().nullish(),
-  "recordingUrl": zod.string().url().nullish()
+  "recordingUrl": zod.string().url().nullish(),
+  "reminderEnabled": zod.boolean().optional(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional()
 })
 
 export const updateSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
@@ -184,6 +194,8 @@ export const UpdateSessionResponse = zod.object({
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
+  "reminderEnabled": zod.boolean(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "createdAt": zod.coerce.date()
 })
 
@@ -273,6 +285,8 @@ export const GetAdminOverviewResponse = zod.object({
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
+  "reminderEnabled": zod.boolean(),
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "createdAt": zod.coerce.date()
 }))
 })
@@ -306,6 +320,30 @@ export const GetSessionAnalyticsResponseItem = zod.object({
   "lastWatchedAt": zod.coerce.date().nullable()
 })
 export const GetSessionAnalyticsResponse = zod.array(GetSessionAnalyticsResponseItem)
+
+
+/**
+ * @summary Get scheduled reminder delivery status for a session
+ */
+export const GetAdminSessionReminderStatusParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetAdminSessionReminderStatusResponse = zod.object({
+  "enabled": zod.boolean(),
+  "leadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "scheduledFor": zod.coerce.date().nullable(),
+  "pendingCount": zod.number().int(),
+  "sentCount": zod.number().int(),
+  "failedCount": zod.number().int(),
+  "deliveries": zod.array(zod.object({
+  "participantId": zod.number().int(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed']),
+  "sentAt": zod.coerce.date().nullable()
+}))
+})
 
 
 /**

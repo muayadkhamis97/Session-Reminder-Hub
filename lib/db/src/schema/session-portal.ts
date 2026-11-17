@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   time,
+  boolean,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
@@ -28,6 +29,9 @@ export const sessionsTable = pgTable(
     venueEn: text("venue_en"),
     venueAr: text("venue_ar"),
     startsAt: timestamp("starts_at", { withTimezone: true }),
+    reminderEnabled: boolean("reminder_enabled").notNull().default(false),
+    reminderLeadMinutes: integer("reminder_lead_minutes").notNull().default(1440),
+    reminderScheduleKey: text("reminder_schedule_key"),
     recordingUrl: text("recording_url"),
     recordingPublishedAt: timestamp("recording_published_at", {
       withTimezone: true,
@@ -57,6 +61,35 @@ export const participantsTable = pgTable(
       .defaultNow(),
   },
   (table) => [uniqueIndex("portal_participants_email_idx").on(table.email)],
+);
+
+export const reminderDeliveriesTable = pgTable(
+  "portal_reminder_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    sessionId: integer("session_id")
+      .notNull()
+      .references(() => sessionsTable.id, { onDelete: "cascade" }),
+    participantId: integer("participant_id")
+      .notNull()
+      .references(() => participantsTable.id, { onDelete: "cascade" }),
+    scheduleKey: text("schedule_key").notNull(),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+    status: text("status").notNull().default("pending"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    errorMessage: text("error_message"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("portal_reminder_delivery_schedule_idx").on(
+      table.sessionId,
+      table.participantId,
+      table.scheduleKey,
+    ),
+  ],
 );
 
 export const viewingTable = pgTable(

@@ -38,6 +38,7 @@ import type {
   ParticipantInput,
   Session,
   SessionInput,
+  SessionReminderStatus,
   SessionUpdate,
   ViewingSummary,
   ViewingTimeInput,
@@ -1094,6 +1095,107 @@ export function useGetSessionAnalytics<TData = Awaited<ReturnType<typeof getSess
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetSessionAnalyticsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminSessionReminderStatusUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/sessions/${id}/reminders`
+}
+
+/**
+ * @summary Get scheduled reminder delivery status for a session
+ */
+export const getAdminSessionReminderStatus = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SessionReminderStatus> => {
+
+  return customFetch<SessionReminderStatus>(getGetAdminSessionReminderStatusUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSessionReminderStatusQueryKey = (id: number,) => {
+    return [
+    `/api/admin/sessions/${id}/reminders`
+    ] as const;
+    }
+
+
+export const getGetAdminSessionReminderStatusQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError = ErrorType<void>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSessionReminderStatusQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>> = ({ signal }) => getAdminSessionReminderStatus(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminSessionReminderStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>>
+export type GetAdminSessionReminderStatusQueryError = ErrorType<void>
+
+
+export function useGetAdminSessionReminderStatus<TData = Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError = ErrorType<void>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSessionReminderStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSessionReminderStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminSessionReminderStatus<TData = Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSessionReminderStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSessionReminderStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminSessionReminderStatus<TData = Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get scheduled reminder delivery status for a session
+ */
+
+export function useGetAdminSessionReminderStatus<TData = Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionReminderStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminSessionReminderStatusQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

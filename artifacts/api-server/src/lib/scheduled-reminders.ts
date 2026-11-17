@@ -1,0 +1,303 @@
+import {
+  db,
+  gmailConnectionsTable,
+  participantsTable,
+  reminderDeliveriesTable,
+  sessionsTable,
+} from "@workspace/db";
+import { and, eq, gt, isNotNull, lte, lt } from "drizzle-orm";
+import { logger } from "./logger";
+import {
+  decryptRefreshToken,
+  getGmailOAuthConfig,
+  refreshGmailAccessToken,
+  sendGmailMessage,
+} from "./gmail";
+
+const POLL_INTERVAL_MS = 30_000;
+const STALE_SEND_MS = 10 * 60 * 1000;
+const SESSION_TIME_ZONE = "Asia/Amman";
+let workerStarted = false;
+let pollRunning = false;
+
+export function getReminderScheduleKey(
+  startsAt: Date | null,
+  leadMinutes: number,
+): string | null {
+  return startsAt
+    ? `${startsAt.toISOString()}|${leadMinutes}`
+    : null;
+}
+
+export function getReminderScheduledFor(
+  startsAt: Date,
+  leadMinutes: number,
+): Date {
+  return new Date(startsAt.getTime() - leadMinutes * 60_000);
+}
+
+export async function queueSessionReminderDeliveries(
+  sessionId: number,
+  scheduleKey: string,
+  scheduledFor: Date,
+): Promise<void> {
+  const participants = await db
+    .select({ id: participantsTable.id })
+    .from(participantsTable);
+  if (!participants.length) return;
+  await db
+    .insert(reminderDeliveriesTable)
+    .values(
+      participants.map((participant) => ({
+        sessionId,
+        participantId: participant.id,
+        scheduleKey,
+        scheduledFor,
+      })),
+    )
+    .onConflictDoNothing();
+}
+
+export async function queueParticipantReminderDeliveries(
+  participantId: number,
+  schedules: Array<{
+    sessionId: number;
+    scheduleKey: string;
+    scheduledFor: Date;
+  }>,
+): Promise<void> {
+  if (!schedules.length) return;
+  await db
+    .insert(reminderDeliveriesTable)
+    .values(
+      schedules.map((schedule) => ({
+        ...schedule,
+        participantId,
+      })),
+    )
+    .onConflictDoNothing();
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[char];
+  });
+}
+
+function formatSessionDateTime(startsAt: Date, language: "en" | "ar"): string {
+  return new Intl.DateTimeFormat(language === "ar" ? "ar" : "en", {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone: SESSION_TIME_ZONE,
+  }).format(startsAt);
+}
+
+function buildReminderMessage(
+  participant: { name: string; email: string; language: string },
+  session: { id: number; titleEn: string; titleAr: string; startsAt: Date },
+): string {
+  const isArabic = participant.language === "ar";
+  const title = isArabic ? session.titleAr : session.titleEn;
+  const subject = isArabic
+    ? `تذكير بالجلسة القادمة: ${title}`
+    : `Reminder: ${title}`;
+  const body = isArabic
+    ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>تذكير بجلستنا القادمة: <strong>${escapeHtml(title)}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionDateTime(session.startsAt, "ar"))}</p>`
+    : `<p>Hello ${escapeHtml(participant.name)},</p><p>This is a reminder for our upcoming session: <strong>${escapeHtml(title)}</strong>.</p><p>Session time: ${escapeHtml(formatSessionDateTime(session.startsAt, "en"))}</p>`;
+  const encodedSubject = Buffer.from(subject, "utf8").toString("base64");
+  const rawMessage = [
+    `To: ${participant.email}`,
+    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    Buffer.from(body, "utf8").toString("base64"),
+  ].join("\r\n");
+  return Buffer.from(rawMessage, "utf8").toString("base64url");
+}
+
+async function getAccessToken(): Promise<string> {
+  const [connection] = await db
+    .select()
+    .from(gmailConnectionsTable)
+    .limit(1);
+  if (!connection) throw new Error("Connect a Gmail mailbox before scheduling reminders.");
+  const config = getGmailOAuthConfig();
+  const refreshToken = decryptRefreshToken(
+    connection.encryptedRefreshToken,
+    config.encryptionKey,
+  );
+  return refreshGmailAccessToken(config, refreshToken);
+}
+
+async function deliverDueReminders(): Promise<void> {
+  const now = new Date();
+  const sessions = await db
+    .select()
+    .from(sessionsTable)
+    .where(
+      and(
+        eq(sessionsTable.reminderEnabled, true),
+        isNotNull(sessionsTable.startsAt),
+        gt(sessionsTable.startsAt, now),
+      ),
+    );
+  const dueSchedules = sessions.flatMap((session) => {
+    if (!session.startsAt || !session.reminderScheduleKey) return [];
+    const scheduledFor = getReminderScheduledFor(
+      session.startsAt,
+      session.reminderLeadMinutes,
+    );
+    return scheduledFor <= now
+      ? [{ session, scheduledFor }]
+      : [];
+  });
+  if (!dueSchedules.length) return;
+
+  let accessToken: string;
+  try {
+    accessToken = await getAccessToken();
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Gmail access is unavailable.";
+    for (const { session } of dueSchedules) {
+      await db
+        .update(reminderDeliveriesTable)
+        .set({ status: "failed", errorMessage: message })
+        .where(
+          and(
+            eq(reminderDeliveriesTable.sessionId, session.id),
+            eq(
+              reminderDeliveriesTable.scheduleKey,
+              session.reminderScheduleKey!,
+            ),
+            eq(reminderDeliveriesTable.status, "pending"),
+            lte(reminderDeliveriesTable.scheduledFor, now),
+          ),
+        );
+    }
+    logger.warn({ error: message }, "Scheduled reminders could not access Gmail");
+    return;
+  }
+
+  for (const { session } of dueSchedules) {
+    if (!session.startsAt || !session.reminderScheduleKey) continue;
+    await queueSessionReminderDeliveries(
+      session.id,
+      session.reminderScheduleKey,
+      getReminderScheduledFor(session.startsAt, session.reminderLeadMinutes),
+    );
+    const dueDeliveries = await db
+      .select({
+        id: reminderDeliveriesTable.id,
+        participantId: participantsTable.id,
+        name: participantsTable.name,
+        email: participantsTable.email,
+        language: participantsTable.language,
+      })
+      .from(reminderDeliveriesTable)
+      .innerJoin(
+        participantsTable,
+        eq(reminderDeliveriesTable.participantId, participantsTable.id),
+      )
+      .where(
+        and(
+          eq(reminderDeliveriesTable.sessionId, session.id),
+          eq(reminderDeliveriesTable.scheduleKey, session.reminderScheduleKey),
+          eq(reminderDeliveriesTable.status, "pending"),
+          lte(reminderDeliveriesTable.scheduledFor, now),
+        ),
+      );
+
+    for (const delivery of dueDeliveries) {
+      const [claimed] = await db
+        .update(reminderDeliveriesTable)
+        .set({ status: "sending", errorMessage: null })
+        .where(
+          and(
+            eq(reminderDeliveriesTable.id, delivery.id),
+            eq(reminderDeliveriesTable.status, "pending"),
+          ),
+        )
+        .returning({ id: reminderDeliveriesTable.id });
+      if (!claimed) continue;
+
+      try {
+        await sendGmailMessage(
+          accessToken,
+          buildReminderMessage(delivery, {
+            id: session.id,
+            titleEn: session.titleEn,
+            titleAr: session.titleAr,
+            startsAt: session.startsAt,
+          }),
+        );
+        await db
+          .update(reminderDeliveriesTable)
+          .set({ status: "sent", sentAt: new Date(), errorMessage: null })
+          .where(eq(reminderDeliveriesTable.id, delivery.id));
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Gmail could not send this reminder.";
+        await db
+          .update(reminderDeliveriesTable)
+          .set({ status: "failed", errorMessage: message })
+          .where(eq(reminderDeliveriesTable.id, delivery.id));
+        logger.warn(
+          { sessionId: session.id, participantId: delivery.participantId, error: message },
+          "Could not send scheduled participant reminder",
+        );
+      }
+    }
+  }
+}
+
+async function pollScheduledReminders(): Promise<void> {
+  if (pollRunning) return;
+  pollRunning = true;
+  try {
+    await deliverDueReminders();
+  } catch (error) {
+    logger.error(
+      { error: error instanceof Error ? error.message : "Unknown scheduler error" },
+      "Scheduled reminder processing failed",
+    );
+  } finally {
+    pollRunning = false;
+  }
+}
+
+export function startScheduledReminderWorker(): void {
+  if (workerStarted) return;
+  workerStarted = true;
+  const staleBefore = new Date(Date.now() - STALE_SEND_MS);
+  void db
+    .update(reminderDeliveriesTable)
+    .set({
+      status: "failed",
+      errorMessage: "Delivery did not finish before the server restarted.",
+    })
+    .where(
+      and(
+        eq(reminderDeliveriesTable.status, "sending"),
+        lt(reminderDeliveriesTable.updatedAt, staleBefore),
+      ),
+    )
+    .catch((error: unknown) => {
+      logger.error(
+        { error: error instanceof Error ? error.message : "Unknown database error" },
+        "Could not recover interrupted scheduled reminders",
+      );
+    });
+  void pollScheduledReminders();
+  const timer = setInterval(() => void pollScheduledReminders(), POLL_INTERVAL_MS);
+  timer.unref();
+}

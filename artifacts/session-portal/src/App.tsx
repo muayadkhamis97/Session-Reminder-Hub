@@ -13,6 +13,7 @@ import {
 import {
   getGetAdminOverviewQueryKey,
   getGetAdminGmailStatusQueryKey,
+  getGetAdminSessionReminderStatusQueryKey,
   getGetAdminTeamAccessQueryKey,
   getGetSessionAnalyticsQueryKey,
   getGetSessionQueryKey,
@@ -24,6 +25,7 @@ import {
   useDeleteSession,
   useGetAdminGmailStatus,
   useGetAdminOverview,
+  useGetAdminSessionReminderStatus,
   useGetAdminTeamAccess,
   useGetSession,
   useGetSessionAnalytics,
@@ -569,6 +571,8 @@ function AdminArea({ language }: { language: Language }) {
       venueEn: String(form.get('venueEn') || '').trim() || null,
       venueAr: String(form.get('venueAr') || '').trim() || null,
       recordingUrl: String(form.get('recordingUrl') || '').trim() || null,
+      reminderEnabled: form.get('reminderEnabled') === 'on',
+      reminderLeadMinutes: Number(form.get('reminderLeadMinutes') || (editor !== 'new' ? editor?.reminderLeadMinutes ?? 1440 : 1440)) as Session['reminderLeadMinutes'],
     };
     const onSuccess = () => { setEditor(null); refresh(); setNotice(language === 'ar' ? 'تم حفظ الجلسة.' : 'Session saved.'); };
     if (editor === 'new') createSession.mutate({ data }, { onSuccess });
@@ -622,7 +626,7 @@ function AdminArea({ language }: { language: Language }) {
       <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span></div>
       {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> :
         <div className="space-y-3">{allSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p></div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p>{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} />}</div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
@@ -821,6 +825,7 @@ function TeamAccessPanel({
 
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
+  const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
       <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label="Close editor"><X size={18} /></button></div>
@@ -846,6 +851,22 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'طريقة الحضور' : 'Delivery type'}</span><select name="deliveryType" defaultValue={session?.deliveryType || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm"><option value="">{isAr ? 'غير محدد' : 'Not specified'}</option><option value="online">{isAr ? 'عن بُعد' : 'Online'}</option><option value="in-person">{isAr ? 'حضوري' : 'In person'}</option></select></label>
           <span className="hidden sm:block" />
         </div>
+        <div className="rounded-xl border border-border bg-secondary/35 p-4">
+          <label className="flex items-center gap-3 text-sm font-semibold">
+            <input type="checkbox" name="reminderEnabled" checked={reminderEnabled} onChange={(event) => setReminderEnabled(event.target.checked)} className="h-4 w-4 accent-primary" />
+            {isAr ? 'جدولة تذكير بالبريد قبل الجلسة' : 'Schedule an email reminder before this session'}
+          </label>
+          <label className="mt-4 block max-w-xs">
+            <span className="mb-1.5 block text-xs font-medium">{isAr ? 'موعد إرسال التذكير' : 'Send reminder'}</span>
+            <select name="reminderLeadMinutes" defaultValue={String(session?.reminderLeadMinutes ?? 1440)} disabled={!reminderEnabled} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm disabled:opacity-50">
+              <option value="60">{isAr ? 'قبل ساعة' : '1 hour before'}</option>
+              <option value="1440">{isAr ? 'قبل يوم' : '1 day before'}</option>
+              <option value="2880">{isAr ? 'قبل يومين' : '2 days before'}</option>
+              <option value="10080">{isAr ? 'قبل أسبوع' : '1 week before'}</option>
+            </select>
+          </label>
+          <p className="mt-2 text-[10px] leading-5 text-muted-foreground">{isAr ? 'يُرسل إلى المشاركين المسجلين، ويمكنك متابعة حالة كل رسالة من قائمة الجلسات.' : 'Sent to registered participants. Delivery status appears in the session list.'}</p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Venue · English</span><input name="venueEn" defaultValue={session?.venueEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المكان · العربية</span><input name="venueAr" defaultValue={session?.venueAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
@@ -854,6 +875,45 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
         <div className="flex justify-end gap-3 border-t border-border pt-5"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button disabled={pending} className="portal-button rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-save-session">{pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ الجلسة' : 'Save session')}</button></div>
       </form>
     </section>
+  </div>;
+}
+
+function ReminderStatusPanel({ session, language }: { session: Session; language: Language }) {
+  const isAr = language === 'ar';
+  const status = useGetAdminSessionReminderStatus(session.id, {
+    query: {
+      queryKey: getGetAdminSessionReminderStatusQueryKey(session.id),
+      refetchInterval: 60_000,
+    },
+  });
+  if (status.isLoading) return <p className="mt-3 text-[11px] text-muted-foreground">{isAr ? 'جارٍ تحميل حالة التذكير…' : 'Loading reminder status…'}</p>;
+  if (status.isError || !status.data) return <p className="mt-3 text-[11px] text-destructive">{isAr ? 'تعذّر تحميل حالة التذكير.' : 'Reminder status could not be loaded.'}</p>;
+  const data = status.data;
+  const statusLabels = {
+    pending: isAr ? 'بانتظار الإرسال' : 'Pending',
+    sent: isAr ? 'تم الإرسال' : 'Sent',
+    failed: isAr ? 'فشل الإرسال' : 'Failed',
+  };
+  const countStyles = {
+    pending: 'bg-amber-50 text-amber-800',
+    sent: 'bg-emerald-50 text-emerald-700',
+    failed: 'bg-red-50 text-red-700',
+  };
+  const dueText = data.scheduledFor
+    ? formatDate(String(data.scheduledFor), language)
+    : (isAr ? 'غير محدد' : 'Not set');
+  return <div className="mt-3 rounded-xl border border-border bg-background/70 p-3" data-testid={`status-reminders-${session.id}`}>
+    <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-muted-foreground">{isAr ? 'التذكير المجدول' : 'SCHEDULED REMINDER'}</p>
+    <p className="mt-1 text-xs text-muted-foreground">{isAr ? `موعد الإرسال: ${dueText}` : `Scheduled for ${dueText}`}</p>
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {(['pending', 'sent', 'failed'] as const).map((key) => <span key={key} className={`rounded-full px-2 py-1 text-[10px] font-semibold ${countStyles[key]}`} data-testid={`reminder-count-${key}-${session.id}`}>{statusLabels[key]}: {data[`${key}Count`]}</span>)}
+    </div>
+    {data.deliveries.length > 0 && <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t border-border pt-2">
+      {data.deliveries.map((delivery) => <li key={delivery.participantId} className="flex items-center justify-between gap-3 text-[10px]">
+        <span className="min-w-0 truncate text-muted-foreground">{delivery.name} · {delivery.email}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${countStyles[delivery.status]}`}>{statusLabels[delivery.status]}</span>
+      </li>)}
+    </ul>}
   </div>;
 }
 

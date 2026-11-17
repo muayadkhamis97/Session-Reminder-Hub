@@ -8,6 +8,8 @@ import {
   DeleteSessionParams,
   GetAdminTeamAccessResponse,
   GetAdminOverviewResponse,
+  GetAdminSessionReminderStatusParams,
+  GetAdminSessionReminderStatusResponse,
   GetSessionAnalyticsParams,
   GetSessionAnalyticsResponse,
   GetSessionParams,
@@ -33,6 +35,7 @@ import {
   gmailOAuthStatesTable,
   portalAdminAccessTable,
   participantsTable,
+  reminderDeliveriesTable,
   type Session as PortalSession,
   sessionsTable,
   viewingTable,
@@ -56,6 +59,12 @@ import {
   refreshGmailAccessToken,
   sendGmailMessage,
 } from "../lib/gmail";
+import {
+  getReminderScheduleKey,
+  getReminderScheduledFor,
+  queueParticipantReminderDeliveries,
+  queueSessionReminderDeliveries,
+} from "../lib/scheduled-reminders";
 
 const router: IRouter = Router();
 const GMAIL_STATE_LIFETIME_MS = 10 * 60 * 1000;
@@ -650,6 +659,15 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
     res.status(400).json({ error: timeError });
     return;
   }
+  const reminderEnabled = parsed.data.reminderEnabled ?? false;
+  const reminderLeadMinutes = parsed.data.reminderLeadMinutes ?? 1440;
+  const startsAt = sessionDateTime(parsed.data.sessionDate, parsed.data.startTime);
+  if (reminderEnabled && !startsAt) {
+    res.status(400).json({
+      error: "Add a session start time before scheduling its reminder.",
+    });
+    return;
+  }
   let recordingUrl: string | null;
   try {
     recordingUrl = getDriveEmbedUrl(parsed.data.recordingUrl);
@@ -675,11 +693,23 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       deliveryType: parsed.data.deliveryType,
       venueEn: parsed.data.venueEn,
       venueAr: parsed.data.venueAr,
-      startsAt: sessionDateTime(parsed.data.sessionDate, parsed.data.startTime),
+      startsAt,
+      reminderEnabled,
+      reminderLeadMinutes,
+      reminderScheduleKey: reminderEnabled
+        ? getReminderScheduleKey(startsAt, reminderLeadMinutes)
+        : null,
       recordingUrl,
       recordingPublishedAt: recordingUrl ? new Date() : null,
     })
     .returning();
+  if (session.reminderEnabled && session.startsAt && session.reminderScheduleKey) {
+    await queueSessionReminderDeliveries(
+      session.id,
+      session.reminderScheduleKey,
+      getReminderScheduledFor(session.startsAt, session.reminderLeadMinutes),
+    );
+  }
   res.status(201).json(CreateSessionResponse.parse(normalizeSession(session)));
 });
 
@@ -740,6 +770,25 @@ router.patch(
       update.endTime = nextEndTime;
       update.startsAt = sessionDateTime(nextDate, nextStartTime);
     }
+    const reminderEnabled =
+      parsed.data.reminderEnabled ?? current.reminderEnabled;
+    const reminderLeadMinutes =
+      parsed.data.reminderLeadMinutes ?? current.reminderLeadMinutes;
+    const nextStartsAt = hasScheduleChange
+      ? (update.startsAt ?? null)
+      : current.startsAt;
+    if (reminderEnabled && !nextStartsAt) {
+      res.status(400).json({
+        error: "Add a session start time before scheduling its reminder.",
+      });
+      return;
+    }
+    const reminderScheduleKey = reminderEnabled
+      ? getReminderScheduleKey(nextStartsAt, reminderLeadMinutes)
+      : null;
+    update.reminderEnabled = reminderEnabled;
+    update.reminderLeadMinutes = reminderLeadMinutes;
+    update.reminderScheduleKey = reminderScheduleKey;
     if (Object.hasOwn(parsed.data, "recordingUrl")) {
       try {
         update.recordingUrl = getDriveEmbedUrl(parsed.data.recordingUrl);
@@ -761,6 +810,13 @@ router.patch(
     if (!session) {
       res.status(404).json({ error: "Session not found." });
       return;
+    }
+    if (session.reminderEnabled && session.startsAt && session.reminderScheduleKey) {
+      await queueSessionReminderDeliveries(
+        session.id,
+        session.reminderScheduleKey,
+        getReminderScheduledFor(session.startsAt, session.reminderLeadMinutes),
+      );
     }
     res.json(UpdateSessionResponse.parse(normalizeSession(session)));
   },
@@ -802,6 +858,39 @@ router.post("/participants", async (req, res): Promise<void> => {
         language: parsed.data.language,
       })
       .returning();
+    const activeSchedules = await db
+      .select({
+        sessionId: sessionsTable.id,
+        startsAt: sessionsTable.startsAt,
+        leadMinutes: sessionsTable.reminderLeadMinutes,
+        scheduleKey: sessionsTable.reminderScheduleKey,
+      })
+      .from(sessionsTable)
+      .where(
+        and(
+          eq(sessionsTable.reminderEnabled, true),
+          isNotNull(sessionsTable.startsAt),
+          isNotNull(sessionsTable.reminderScheduleKey),
+          gt(sessionsTable.startsAt, new Date()),
+        ),
+      );
+    await queueParticipantReminderDeliveries(
+      participant.id,
+      activeSchedules.flatMap((schedule) =>
+        schedule.startsAt && schedule.scheduleKey
+          ? [
+              {
+                sessionId: schedule.sessionId,
+                scheduleKey: schedule.scheduleKey,
+                scheduledFor: getReminderScheduledFor(
+                  schedule.startsAt,
+                  schedule.leadMinutes,
+                ),
+              },
+            ]
+          : [],
+      ),
+    );
     res.status(201).json(RegisterParticipantResponse.parse(participant));
   } catch (error) {
     if (
@@ -944,6 +1033,86 @@ router.get(
       )
       .orderBy(desc(sql`coalesce(${viewingTable.watchedSeconds}, 0)`));
     res.json(GetSessionAnalyticsResponse.parse(analytics));
+  },
+);
+
+router.get(
+  "/admin/sessions/:id/reminders",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = GetAdminSessionReminderStatusParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [session] = await db
+      .select()
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, params.data.id));
+    if (!session) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+
+    const rows =
+      session.reminderEnabled && session.reminderScheduleKey
+        ? await db
+            .select({
+              participantId: participantsTable.id,
+              name: participantsTable.name,
+              email: participantsTable.email,
+              status: reminderDeliveriesTable.status,
+              sentAt: reminderDeliveriesTable.sentAt,
+            })
+            .from(reminderDeliveriesTable)
+            .innerJoin(
+              participantsTable,
+              eq(
+                reminderDeliveriesTable.participantId,
+                participantsTable.id,
+              ),
+            )
+            .where(
+              and(
+                eq(reminderDeliveriesTable.sessionId, session.id),
+                eq(
+                  reminderDeliveriesTable.scheduleKey,
+                  session.reminderScheduleKey,
+                ),
+              ),
+            )
+            .orderBy(asc(participantsTable.name))
+        : [];
+    const deliveries = rows.map((row) => ({
+      participantId: row.participantId,
+      name: row.name,
+      email: row.email,
+      status:
+        row.status === "sent" || row.status === "failed"
+          ? row.status
+          : ("pending" as const),
+      sentAt: row.sentAt,
+    }));
+    const scheduledFor =
+      session.reminderEnabled && session.startsAt
+        ? getReminderScheduledFor(
+            session.startsAt,
+            session.reminderLeadMinutes,
+          )
+        : null;
+    res.json(
+      GetAdminSessionReminderStatusResponse.parse({
+        enabled: session.reminderEnabled,
+        leadMinutes: session.reminderLeadMinutes,
+        scheduledFor,
+        pendingCount: deliveries.filter((item) => item.status === "pending")
+          .length,
+        sentCount: deliveries.filter((item) => item.status === "sent").length,
+        failedCount: deliveries.filter((item) => item.status === "failed")
+          .length,
+        deliveries,
+      }),
+    );
   },
 );
 

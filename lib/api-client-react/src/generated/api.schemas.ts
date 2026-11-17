@@ -20,6 +20,16 @@ export const SessionDeliveryType = {
   'in-person': 'in-person',
 } as const;
 
+export type SessionReminderLeadMinutes = typeof SessionReminderLeadMinutes[keyof typeof SessionReminderLeadMinutes];
+
+
+export const SessionReminderLeadMinutes = {
+  NUMBER_60: 60,
+  NUMBER_1440: 1440,
+  NUMBER_2880: 2880,
+  NUMBER_10080: 10080,
+} as const;
+
 export interface Session {
   id: number;
   titleEn: string;
@@ -54,6 +64,8 @@ export interface Session {
   recordingUrl: string | null;
   /** @nullable */
   recordingPublishedAt: string | null;
+  reminderEnabled: boolean;
+  reminderLeadMinutes: SessionReminderLeadMinutes;
   createdAt: string;
 }
 
@@ -66,6 +78,16 @@ export type SessionInputDeliveryType = typeof SessionInputDeliveryType[keyof typ
 export const SessionInputDeliveryType = {
   online: 'online',
   'in-person': 'in-person',
+} as const;
+
+export type SessionInputReminderLeadMinutes = typeof SessionInputReminderLeadMinutes[keyof typeof SessionInputReminderLeadMinutes];
+
+
+export const SessionInputReminderLeadMinutes = {
+  NUMBER_60: 60,
+  NUMBER_1440: 1440,
+  NUMBER_2880: 2880,
+  NUMBER_10080: 10080,
 } as const;
 
 export interface SessionInput {
@@ -99,6 +121,8 @@ export interface SessionInput {
   venueAr: string | null;
   /** @nullable */
   recordingUrl?: string | null;
+  reminderEnabled?: boolean;
+  reminderLeadMinutes?: SessionInputReminderLeadMinutes;
 }
 
 /**
@@ -110,6 +134,16 @@ export type SessionUpdateDeliveryType = typeof SessionUpdateDeliveryType[keyof t
 export const SessionUpdateDeliveryType = {
   online: 'online',
   'in-person': 'in-person',
+} as const;
+
+export type SessionUpdateReminderLeadMinutes = typeof SessionUpdateReminderLeadMinutes[keyof typeof SessionUpdateReminderLeadMinutes];
+
+
+export const SessionUpdateReminderLeadMinutes = {
+  NUMBER_60: 60,
+  NUMBER_1440: 1440,
+  NUMBER_2880: 2880,
+  NUMBER_10080: 10080,
 } as const;
 
 export interface SessionUpdate {
@@ -143,6 +177,8 @@ export interface SessionUpdate {
   venueAr?: string | null;
   /** @nullable */
   recordingUrl?: string | null;
+  reminderEnabled?: boolean;
+  reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
 }
 
 export type ParticipantLanguage = typeof ParticipantLanguage[keyof typeof ParticipantLanguage];
@@ -226,6 +262,45 @@ export interface AnnouncementInput {
 export interface AnnouncementResult {
   sent: number;
   failed: number;
+}
+
+export type ReminderDeliveryStatusStatus = typeof ReminderDeliveryStatusStatus[keyof typeof ReminderDeliveryStatusStatus];
+
+
+export const ReminderDeliveryStatusStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  failed: 'failed',
+} as const;
+
+export interface ReminderDeliveryStatus {
+  participantId: number;
+  name: string;
+  email: string;
+  status: ReminderDeliveryStatusStatus;
+  /** @nullable */
+  sentAt: string | null;
+}
+
+export type SessionReminderStatusLeadMinutes = typeof SessionReminderStatusLeadMinutes[keyof typeof SessionReminderStatusLeadMinutes];
+
+
+export const SessionReminderStatusLeadMinutes = {
+  NUMBER_60: 60,
+  NUMBER_1440: 1440,
+  NUMBER_2880: 2880,
+  NUMBER_10080: 10080,
+} as const;
+
+export interface SessionReminderStatus {
+  enabled: boolean;
+  leadMinutes: SessionReminderStatusLeadMinutes;
+  /** @nullable */
+  scheduledFor: string | null;
+  pendingCount: number;
+  sentCount: number;
+  failedCount: number;
+  deliveries: ReminderDeliveryStatus[];
 }
 
 export interface GmailConnectionStatus {

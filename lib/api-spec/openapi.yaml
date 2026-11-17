@@ -195,6 +195,26 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ViewingSummary"
+  /admin/sessions/{id}/reminders:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getAdminSessionReminderStatus
+      tags: [admin]
+      summary: Get scheduled reminder delivery status for a session
+      responses:
+        "200":
+          description: Current schedule and per-participant delivery status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionReminderStatus"
+        "404":
+          description: Session not found
   /admin/announcements:
     post:
       operationId: sendAnnouncement
@@ -338,8 +358,10 @@ components:
         startsAt: { type: ["string", "null"], format: date-time }
         recordingUrl: { type: ["string", "null"] }
         recordingPublishedAt: { type: ["string", "null"], format: date-time }
+        reminderEnabled: { type: boolean }
+        reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         createdAt: { type: string, format: date-time }
-      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, createdAt]
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, createdAt]
     SessionInput:
       type: object
       properties:
@@ -356,6 +378,8 @@ components:
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
+        reminderEnabled: { type: boolean }
+        reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
       required: [titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr]
     SessionUpdate:
       type: object
@@ -373,6 +397,8 @@ components:
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
+        reminderEnabled: { type: boolean }
+        reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
     Participant:
       type: object
       properties:
@@ -432,6 +458,28 @@ components:
         sent: { type: integer }
         failed: { type: integer }
       required: [sent, failed]
+    ReminderDeliveryStatus:
+      type: object
+      properties:
+        participantId: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, sent, failed] }
+        sentAt: { type: ["string", "null"], format: date-time }
+      required: [participantId, name, email, status, sentAt]
+    SessionReminderStatus:
+      type: object
+      properties:
+        enabled: { type: boolean }
+        leadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
+        scheduledFor: { type: ["string", "null"], format: date-time }
+        pendingCount: { type: integer }
+        sentCount: { type: integer }
+        failedCount: { type: integer }
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/ReminderDeliveryStatus" }
+      required: [enabled, leadMinutes, scheduledFor, pendingCount, sentCount, failedCount, deliveries]
     GmailConnectionStatus:
       type: object
       properties:

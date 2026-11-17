@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SessionDeliveryType } from './sessionDeliveryType';
+import type { SessionReminderLeadMinutes } from './sessionReminderLeadMinutes';
 
 export interface Session {
   id: number;
@@ -41,5 +42,7 @@ export interface Session {
   recordingUrl: string | null;
   /** @nullable */
   recordingPublishedAt: Date | null;
+  reminderEnabled: boolean;
+  reminderLeadMinutes: SessionReminderLeadMinutes;
   createdAt: Date;
 }

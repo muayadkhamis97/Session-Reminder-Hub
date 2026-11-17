@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SessionUpdateDeliveryType } from './sessionUpdateDeliveryType';
+import type { SessionUpdateReminderLeadMinutes } from './sessionUpdateReminderLeadMinutes';
 
 export interface SessionUpdate {
   /** @minLength 1 */
@@ -38,4 +39,6 @@ export interface SessionUpdate {
   venueAr?: string | null;
   /** @nullable */
   recordingUrl?: string | null;
+  reminderEnabled?: boolean;
+  reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
 }
