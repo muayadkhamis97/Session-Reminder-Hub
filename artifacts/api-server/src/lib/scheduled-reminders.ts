@@ -14,6 +14,7 @@ import {
   sendGmailMessage,
 } from "./gmail";
 import { buildBrandedEmailMessage } from "./branded-email";
+import { governorateMatchSql } from "./governorate-access";
 
 const POLL_INTERVAL_MS = 30_000;
 const STALE_SEND_MS = 10 * 60 * 1000;
@@ -42,7 +43,13 @@ export async function queueSessionReminderDeliveries(
 ): Promise<void> {
   const participants = await db
     .select({ id: participantsTable.id })
-    .from(participantsTable);
+    .from(participantsTable)
+    .innerJoin(sessionsTable, eq(sessionsTable.id, sessionId))
+    .where(and(
+      eq(participantsTable.approvalStatus, "approved"),
+      isNotNull(participantsTable.verifiedAt),
+      governorateMatchSql(),
+    ));
   if (!participants.length) return;
   await db
     .insert(reminderDeliveriesTable)
@@ -89,8 +96,10 @@ export async function queueUpcomingParticipantReminderDeliveries(
       scheduleKey: sessionsTable.reminderScheduleKey,
     })
     .from(sessionsTable)
+    .innerJoin(participantsTable, eq(participantsTable.id, participantId))
     .where(
       and(
+        governorateMatchSql(),
         eq(sessionsTable.reminderEnabled, true),
         isNotNull(sessionsTable.startsAt),
         isNotNull(sessionsTable.reminderScheduleKey),
@@ -138,8 +147,12 @@ export async function retryFailedSessionReminderDeliveries(
       participantsTable,
       eq(reminderDeliveriesTable.participantId, participantsTable.id),
     )
+    .innerJoin(sessionsTable, eq(reminderDeliveriesTable.sessionId, sessionsTable.id))
     .where(
       and(
+        eq(participantsTable.approvalStatus, "approved"),
+        isNotNull(participantsTable.verifiedAt),
+        governorateMatchSql(),
         eq(reminderDeliveriesTable.sessionId, sessionId),
         eq(reminderDeliveriesTable.scheduleKey, scheduleKey),
         eq(reminderDeliveriesTable.status, "failed"),
@@ -345,8 +358,12 @@ export async function deliverDueReminders(): Promise<void> {
         participantsTable,
         eq(reminderDeliveriesTable.participantId, participantsTable.id),
       )
+      .innerJoin(sessionsTable, eq(reminderDeliveriesTable.sessionId, sessionsTable.id))
       .where(
         and(
+          eq(participantsTable.approvalStatus, "approved"),
+          isNotNull(participantsTable.verifiedAt),
+          governorateMatchSql(),
           eq(reminderDeliveriesTable.sessionId, session.id),
           eq(reminderDeliveriesTable.scheduleKey, session.reminderScheduleKey),
           eq(reminderDeliveriesTable.status, "pending"),

@@ -41,6 +41,8 @@ export interface Session {
   /** @nullable */
   recordingUrl: string | null;
   /** @nullable */
+  zoomUrl?: string | null;
+  /** @nullable */
   recordingPublishedAt: Date | null;
   reminderEnabled: boolean;
   reminderLeadMinutes: SessionReminderLeadMinutes;

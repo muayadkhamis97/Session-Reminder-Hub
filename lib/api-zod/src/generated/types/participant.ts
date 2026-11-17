@@ -15,6 +15,8 @@ export interface Participant {
   language: ParticipantLanguage;
   approvalStatus: ParticipantApprovalStatus;
   /** @nullable */
+  governorate?: string | null;
+  /** @nullable */
   verifiedAt: Date | null;
   /** @nullable */
   verificationRequestedAt: Date | null;

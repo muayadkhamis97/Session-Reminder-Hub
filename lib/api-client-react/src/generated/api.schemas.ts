@@ -63,6 +63,8 @@ export interface Session {
   /** @nullable */
   recordingUrl: string | null;
   /** @nullable */
+  zoomUrl?: string | null;
+  /** @nullable */
   recordingPublishedAt: string | null;
   reminderEnabled: boolean;
   reminderLeadMinutes: SessionReminderLeadMinutes;
@@ -121,6 +123,11 @@ export interface SessionInput {
   venueAr: string | null;
   /** @nullable */
   recordingUrl?: string | null;
+  /**
+     * @maxLength 2048
+     * @nullable
+     */
+  zoomUrl?: string | null;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionInputReminderLeadMinutes;
 }
@@ -177,8 +184,19 @@ export interface SessionUpdate {
   venueAr?: string | null;
   /** @nullable */
   recordingUrl?: string | null;
+  /**
+     * @maxLength 2048
+     * @nullable
+     */
+  zoomUrl?: string | null;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
+}
+
+export interface ZoomImportResult {
+  updated: number;
+  alreadySet: number;
+  unmatched: number;
 }
 
 export type ParticipantLanguage = typeof ParticipantLanguage[keyof typeof ParticipantLanguage];
@@ -204,10 +222,42 @@ export interface Participant {
   language: ParticipantLanguage;
   approvalStatus: ParticipantApprovalStatus;
   /** @nullable */
+  governorate?: string | null;
+  /** @nullable */
   verifiedAt: string | null;
   /** @nullable */
   verificationRequestedAt: string | null;
   createdAt: string;
+}
+
+export interface ParticipantGovernorateInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  governorate: string;
+}
+
+export interface ParticipantGovernorateAssignment {
+  /** @maxLength 320 */
+  email: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  governorate: string;
+}
+
+export interface ParticipantGovernorateImportInput {
+  /**
+     * @minItems 1
+     * @maxItems 500
+     */
+  assignments: ParticipantGovernorateAssignment[];
+}
+
+export interface ParticipantGovernorateImportResult {
+  updated: number;
 }
 
 export type ParticipantInputLanguage = typeof ParticipantInputLanguage[keyof typeof ParticipantInputLanguage];

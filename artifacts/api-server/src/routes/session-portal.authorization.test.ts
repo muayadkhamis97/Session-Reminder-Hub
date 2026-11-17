@@ -14,10 +14,22 @@ const mocks = vi.hoisted(() => {
     ] as Array<Record<string, unknown>>,
     teamRecords: [] as Array<Record<string, unknown>>,
     insertedParticipantValues: null as Record<string, unknown> | null,
+    deletedRecords: [] as Array<Record<string, unknown>>,
   };
 
   return {
     state,
+    delete: vi.fn(() => ({
+      where: vi.fn(() => ({
+        returning: vi.fn(async () => {
+          const removed = [...state.deletedRecords];
+          state.accessRecords = state.accessRecords.filter(
+            (record) => !removed.some((item) => item.email === record.email),
+          );
+          return removed;
+        }),
+      })),
+    })),
     insert: vi.fn(() => {
       const query = {
         values: vi.fn((values: Record<string, unknown>) => {
@@ -67,6 +79,7 @@ const mocks = vi.hoisted(() => {
       id: "new-invitation",
       url: "https://clerk.example/invitation/accept/test-token",
     })),
+    revokeInvitation: vi.fn(async () => ({})),
   };
 });
 
@@ -79,6 +92,7 @@ vi.mock("@clerk/express", () => ({
     invitations: {
       getInvitationList: mocks.getInvitationList,
       createInvitation: mocks.createInvitation,
+      revokeInvitation: mocks.revokeInvitation,
     },
   },
   getAuth: (req: {
@@ -91,7 +105,7 @@ vi.mock("@clerk/express", () => ({
 
 vi.mock("@workspace/db", async () => {
   const schema = await import("@workspace/db/schema");
-  return { ...schema, db: { select: mocks.select, insert: mocks.insert } };
+  return { ...schema, db: { select: mocks.select, insert: mocks.insert, delete: mocks.delete } };
 });
 
 vi.mock("../lib/gmail", async (importOriginal) => {
@@ -136,7 +150,7 @@ function makeAccessRecord(email: string) {
 }
 
 async function request(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   userId?: string,
   body?: unknown,
@@ -181,6 +195,9 @@ describe("portal administrator access", () => {
     ];
     mocks.state.teamRecords = [];
     mocks.state.insertedParticipantValues = null;
+    mocks.state.deletedRecords = [];
+    mocks.delete.mockClear();
+    mocks.revokeInvitation.mockClear();
     mocks.insert.mockClear();
     mocks.select.mockClear();
     mocks.listTeamRecords.mockClear();
@@ -397,5 +414,72 @@ describe("portal administrator access", () => {
     expect(reminderRetryResponse.status).toBe(403);
     expect(mocks.listTeamRecords).not.toHaveBeenCalled();
     expect(mocks.createInvitation).not.toHaveBeenCalled();
+  });
+
+  it("protects the primary administrator from removal", async () => {
+    mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
+    const response = await request("DELETE", `/admin/team/members/${bootstrapEmail}`, "bootstrap-user");
+    expect(response.status).toBe(403);
+    expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it("prevents administrators from removing themselves", async () => {
+    mocks.state.users.set("invited-user", makeVerifiedUser(invitedEmail));
+    mocks.state.accessRecords = [makeAccessRecord(invitedEmail)];
+    const response = await request("DELETE", `/admin/team/members/${invitedEmail}`, "invited-user");
+    expect(response.status).toBe(403);
+    expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it("removes staff access and blocks later requests from that staff member", async () => {
+    mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
+    mocks.state.users.set("invited-user", makeVerifiedUser(invitedEmail));
+    const record = makeAccessRecord(invitedEmail);
+    mocks.state.accessRecords = [record];
+    mocks.state.deletedRecords = [record];
+    const response = await request("DELETE", `/admin/team/members/${invitedEmail}`, "bootstrap-user");
+    expect(response.status).toBe(204);
+    const denied = await request("GET", "/admin/team", "invited-user");
+    expect(denied.status).toBe(403);
+  });
+
+  it("revokes a pending staff invitation after removing the access grant", async () => {
+    mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
+    mocks.state.deletedRecords = [makeAccessRecord(invitedEmail)];
+    mocks.getInvitationList.mockResolvedValueOnce({
+      data: [{ id: "saved-invitation", status: "pending" }],
+    } as never);
+    const response = await request("DELETE", `/admin/team/members/${invitedEmail}`, "bootstrap-user");
+    expect(response.status).toBe(204);
+    expect(mocks.revokeInvitation).toHaveBeenCalledWith("saved-invitation");
+  });
+
+  it("allows an admin to remove a participant and returns 404 for missing records", async () => {
+    mocks.state.users.set("bootstrap-user", makeVerifiedUser(bootstrapEmail));
+    mocks.state.deletedRecords = [{ id: 41 }];
+    expect((await request("DELETE", "/admin/participants/41", "bootstrap-user")).status).toBe(204);
+    mocks.state.deletedRecords = [];
+    expect((await request("DELETE", "/admin/participants/41", "bootstrap-user")).status).toBe(404);
+    expect((await request("DELETE", `/admin/team/members/${invitedEmail}`, "bootstrap-user")).status).toBe(404);
+  });
+
+  it("does not let non-admin callers remove staff or participants", async () => {
+    mocks.state.users.set("regular-user", makeVerifiedUser("regular@example.com"));
+    const staff = await request("DELETE", `/admin/team/members/${invitedEmail}`, "regular-user");
+    const participant = await request("DELETE", "/admin/participants/41", "regular-user");
+    expect(staff.status).toBe(403);
+    expect(participant.status).toBe(403);
+    expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
+  it("does not let a non-admin upload participant governorate assignments", async () => {
+    mocks.state.users.set("regular-user", makeVerifiedUser("regular@example.com"));
+    const response = await request(
+      "POST",
+      "/admin/participants/governorates/import",
+      "regular-user",
+      { assignments: [{ email: "participant@example.com", governorate: "Aleppo" }] },
+    );
+    expect(response.status).toBe(403);
   });
 });

@@ -48,6 +48,9 @@ import type {
   HealthStatus,
   Participant,
   ParticipantAccess,
+  ParticipantGovernorateImportInput,
+  ParticipantGovernorateImportResult,
+  ParticipantGovernorateInput,
   ParticipantInput,
   ParticipantRegistrationResult,
   ParticipantVerificationInput,
@@ -58,7 +61,8 @@ import type {
   SessionUpdate,
   ViewingSummary,
   ViewingTimeInput,
-  ViewingTimeResult
+  ViewingTimeResult,
+  ZoomImportResult
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1097,6 +1101,80 @@ export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOv
 
 
 
+export const getImportSessionZoomLinksUrl = () => {
+
+
+
+
+  return `/api/admin/sessions/import-zoom-links`
+}
+
+/**
+ * @summary Import matching Zoom links from the uploaded workshop schedule
+ */
+export const importSessionZoomLinks = async ( options?: Parameters<typeof customFetch>[1]): Promise<ZoomImportResult> => {
+
+  return customFetch<ZoomImportResult>(getImportSessionZoomLinksUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getImportSessionZoomLinksMutationKey = () => ['importSessionZoomLinks'] as const;
+
+export const getImportSessionZoomLinksMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importSessionZoomLinks>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importSessionZoomLinks>>, TError,void, TContext> => {
+
+const mutationKey = getImportSessionZoomLinksMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importSessionZoomLinks>>, void> = () => {
+
+
+          return  importSessionZoomLinks(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportSessionZoomLinksMutationResult = NonNullable<Awaited<ReturnType<typeof importSessionZoomLinks>>>
+
+    export type ImportSessionZoomLinksMutationError = ErrorType<unknown>
+
+
+    /**
+ * @summary Import matching Zoom links from the uploaded workshop schedule
+ */
+export const useImportSessionZoomLinks = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importSessionZoomLinks>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importSessionZoomLinks>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getImportSessionZoomLinksMutationOptions(options), queryClient);
+    }
+
 export const getListParticipantsUrl = () => {
 
 
@@ -1197,6 +1275,331 @@ export function useListParticipants<TData = Awaited<ReturnType<typeof listPartic
 
 
 
+
+export const getImportParticipantGovernoratesUrl = () => {
+
+
+
+
+  return `/api/admin/participants/governorates/import`
+}
+
+/**
+ * @summary Assign participant governorates from a validated spreadsheet import
+ */
+export const importParticipantGovernorates = async (participantGovernorateImportInput: ParticipantGovernorateImportInput, options?: Parameters<typeof customFetch>[1]): Promise<ParticipantGovernorateImportResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ParticipantGovernorateImportResult>(getImportParticipantGovernoratesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(participantGovernorateImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportParticipantGovernoratesMutationKey = () => ['importParticipantGovernorates'] as const;
+
+export const getImportParticipantGovernoratesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importParticipantGovernorates>>, TError,ImportParticipantGovernoratesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importParticipantGovernorates>>, TError,ImportParticipantGovernoratesMutationVariables, TContext> => {
+
+const mutationKey = getImportParticipantGovernoratesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importParticipantGovernorates>>, ImportParticipantGovernoratesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importParticipantGovernorates(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportParticipantGovernoratesMutationResult = NonNullable<Awaited<ReturnType<typeof importParticipantGovernorates>>>
+    export type ImportParticipantGovernoratesMutationBody = BodyType<ParticipantGovernorateImportInput>
+    export type ImportParticipantGovernoratesMutationError = ErrorType<void>
+    export type ImportParticipantGovernoratesMutationVariables = {data: BodyType<ParticipantGovernorateImportInput>}
+
+    /**
+ * @summary Assign participant governorates from a validated spreadsheet import
+ */
+export const useImportParticipantGovernorates = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importParticipantGovernorates>>, TError,ImportParticipantGovernoratesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importParticipantGovernorates>>,
+        TError,
+        ImportParticipantGovernoratesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportParticipantGovernoratesMutationOptions(options), queryClient);
+    }
+
+export const getRemovePortalParticipantUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/participants/${id}`
+}
+
+/**
+ * @summary Permanently remove a participant and their related activity
+ */
+export const removePortalParticipant = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRemovePortalParticipantUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemovePortalParticipantMutationKey = () => ['removePortalParticipant'] as const;
+
+export const getRemovePortalParticipantMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePortalParticipant>>, TError,RemovePortalParticipantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePortalParticipant>>, TError,RemovePortalParticipantMutationVariables, TContext> => {
+
+const mutationKey = getRemovePortalParticipantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePortalParticipant>>, RemovePortalParticipantMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removePortalParticipant(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePortalParticipantMutationResult = NonNullable<Awaited<ReturnType<typeof removePortalParticipant>>>
+
+    export type RemovePortalParticipantMutationError = ErrorType<void>
+    export type RemovePortalParticipantMutationVariables = {id: number}
+
+    /**
+ * @summary Permanently remove a participant and their related activity
+ */
+export const useRemovePortalParticipant = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePortalParticipant>>, TError,RemovePortalParticipantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePortalParticipant>>,
+        TError,
+        RemovePortalParticipantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePortalParticipantMutationOptions(options), queryClient);
+    }
+
+export const getRemovePortalStaffUrl = (email: string,) => {
+
+
+
+
+  return `/api/admin/team/members/${email}`
+}
+
+/**
+ * @summary Revoke staff portal administrator access
+ */
+export const removePortalStaff = async (email: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getRemovePortalStaffUrl(email),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemovePortalStaffMutationKey = () => ['removePortalStaff'] as const;
+
+export const getRemovePortalStaffMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePortalStaff>>, TError,RemovePortalStaffMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePortalStaff>>, TError,RemovePortalStaffMutationVariables, TContext> => {
+
+const mutationKey = getRemovePortalStaffMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePortalStaff>>, RemovePortalStaffMutationVariables> = (props) => {
+          const {email} = props ?? {};
+
+          return  removePortalStaff(email,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePortalStaffMutationResult = NonNullable<Awaited<ReturnType<typeof removePortalStaff>>>
+
+    export type RemovePortalStaffMutationError = ErrorType<void>
+    export type RemovePortalStaffMutationVariables = {email: string}
+
+    /**
+ * @summary Revoke staff portal administrator access
+ */
+export const useRemovePortalStaff = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePortalStaff>>, TError,RemovePortalStaffMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePortalStaff>>,
+        TError,
+        RemovePortalStaffMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePortalStaffMutationOptions(options), queryClient);
+    }
+
+export const getUpdateParticipantGovernorateUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/participants/${id}/governorate`
+}
+
+/**
+ * @summary Assign a participant governorate
+ */
+export const updateParticipantGovernorate = async (id: number,
+    participantGovernorateInput: ParticipantGovernorateInput, options?: Parameters<typeof customFetch>[1]): Promise<Participant> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Participant>(getUpdateParticipantGovernorateUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(participantGovernorateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateParticipantGovernorateMutationKey = () => ['updateParticipantGovernorate'] as const;
+
+export const getUpdateParticipantGovernorateMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateParticipantGovernorate>>, TError,UpdateParticipantGovernorateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateParticipantGovernorate>>, TError,UpdateParticipantGovernorateMutationVariables, TContext> => {
+
+const mutationKey = getUpdateParticipantGovernorateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateParticipantGovernorate>>, UpdateParticipantGovernorateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateParticipantGovernorate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateParticipantGovernorateMutationResult = NonNullable<Awaited<ReturnType<typeof updateParticipantGovernorate>>>
+    export type UpdateParticipantGovernorateMutationBody = BodyType<ParticipantGovernorateInput>
+    export type UpdateParticipantGovernorateMutationError = ErrorType<void>
+    export type UpdateParticipantGovernorateMutationVariables = {id: number;data: BodyType<ParticipantGovernorateInput>}
+
+    /**
+ * @summary Assign a participant governorate
+ */
+export const useUpdateParticipantGovernorate = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateParticipantGovernorate>>, TError,UpdateParticipantGovernorateMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateParticipantGovernorate>>,
+        TError,
+        UpdateParticipantGovernorateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateParticipantGovernorateMutationOptions(options), queryClient);
+    }
 
 export const getApproveAdminParticipantUrl = (id: number,) => {
 

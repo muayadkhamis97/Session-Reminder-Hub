@@ -6,6 +6,13 @@ import {
 import {
   ApproveAdminParticipantParams,
   ApproveAdminParticipantResponse,
+  RemovePortalParticipantParams,
+  RemovePortalStaffParams,
+  UpdateParticipantGovernorateBody,
+  UpdateParticipantGovernorateParams,
+  UpdateParticipantGovernorateResponse,
+  ImportParticipantGovernoratesBody,
+  ImportParticipantGovernoratesResponse,
   CreateSessionBody,
   CreateSessionResponse,
   DeleteSessionParams,
@@ -76,6 +83,10 @@ import {
   retryFailedSessionReminderDeliveries,
 } from "../lib/scheduled-reminders";
 import { sendBrandedEmail } from "../lib/branded-email";
+import { canAccessTraining } from "../lib/governorate-access";
+import { normalizeZoomUrl } from "../lib/zoom-links";
+import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
+import { resolveParticipantGovernorateAssignments } from "../lib/participant-governorate-import";
 import { requirePortalAdmin as requireAdmin } from "../middlewares/requirePortalAdmin";
 
 const router: IRouter = Router();
@@ -763,13 +774,13 @@ function errorMessage(error: unknown): string {
 
 async function getApprovedParticipantFromRequest(
   req: Parameters<RequestHandler>[0],
-): Promise<{ id: number } | null> {
+): Promise<{ id: number; governorate: string | null } | null> {
   const authorization = req.get("authorization");
   const match = authorization?.match(/^Bearer ([A-Za-z0-9_-]{40,64})$/);
   if (!match) return null;
 
   const [participant] = await db
-    .select({ id: participantsTable.id })
+    .select({ id: participantsTable.id, governorate: participantsTable.governorate })
     .from(participantsTable)
     .where(
       and(
@@ -783,7 +794,9 @@ async function getApprovedParticipantFromRequest(
 }
 
 const requireParticipantOrAdmin: RequestHandler = async (req, res, next) => {
-  if (await getApprovedParticipantFromRequest(req)) {
+  const participant = await getApprovedParticipantFromRequest(req);
+  if (participant) {
+    res.locals.participant = participant;
     next();
     return;
   }
@@ -1039,7 +1052,11 @@ router.get(
       .select()
       .from(sessionsTable)
       .orderBy(asc(scheduledDateExpression), asc(sessionsTable.startTime));
-    res.json(ListSessionsResponse.parse(rows.map(normalizeSession)));
+    const participant = res.locals.participant as { governorate: string | null } | undefined;
+    const visibleRows = participant
+      ? rows.filter((session) => canAccessTraining(participant.governorate, session))
+      : rows;
+    res.json(ListSessionsResponse.parse(visibleRows.map(normalizeSession)));
   },
 );
 
@@ -1060,9 +1077,18 @@ router.get(
       res.status(404).json({ error: "Session not found." });
       return;
     }
+    const participant = res.locals.participant as { governorate: string | null } | undefined;
+    if (participant && !canAccessTraining(participant.governorate, session)) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
     res.json(GetSessionResponse.parse(normalizeSession(session)));
   },
 );
+
+router.post("/admin/sessions/import-zoom-links", requireAdmin, async (_req, res): Promise<void> => {
+  res.json(await importWorkshopZoomLinks());
+});
 
 router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
   const parsed = CreateSessionBody.safeParse(req.body);
@@ -1089,8 +1115,10 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
     return;
   }
   let recordingUrl: string | null;
+  let zoomUrl: string | null;
   try {
     recordingUrl = getDriveEmbedUrl(parsed.data.recordingUrl);
+    zoomUrl = normalizeZoomUrl(parsed.data.zoomUrl);
   } catch (error) {
     res.status(400).json({
       error: error instanceof Error ? error.message : "Invalid recording link.",
@@ -1120,6 +1148,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
         ? getReminderScheduleKey(startsAt, reminderLeadMinutes)
         : null,
       recordingUrl,
+      zoomUrl,
       recordingPublishedAt: recordingUrl ? new Date() : null,
     })
     .returning();
@@ -1158,6 +1187,14 @@ router.patch(
     }
 
     const update: Partial<typeof sessionsTable.$inferInsert> = { ...parsed.data };
+    if (Object.hasOwn(parsed.data, "zoomUrl")) {
+      try {
+        update.zoomUrl = normalizeZoomUrl(parsed.data.zoomUrl);
+      } catch (error) {
+        res.status(400).json({ error: error instanceof Error ? error.message : "Invalid Zoom link." });
+        return;
+      }
+    }
     const hasScheduleChange =
       Object.hasOwn(parsed.data, "sessionDate") ||
       Object.hasOwn(parsed.data, "startTime") ||
@@ -1469,7 +1506,7 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
   }
 
   const [participant] = await db
-    .select({ id: participantsTable.id })
+    .select({ id: participantsTable.id, governorate: participantsTable.governorate })
     .from(participantsTable)
     .where(
       and(
@@ -1486,10 +1523,10 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
     return;
   }
   const [session] = await db
-    .select({ id: sessionsTable.id })
+    .select({ id: sessionsTable.id, cityEn: sessionsTable.cityEn, cityAr: sessionsTable.cityAr })
     .from(sessionsTable)
     .where(eq(sessionsTable.id, params.data.id));
-  if (!session) {
+  if (!session || !canAccessTraining(participant.governorate, session)) {
     res.status(404).json({ error: "Session not found." });
     return;
   }
@@ -1571,6 +1608,141 @@ router.get(
   },
 );
 
+router.delete("/admin/team/members/:email", requireAdmin, async (req, res): Promise<void> => {
+  const params = RemovePortalStaffParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Enter a valid staff email address." });
+    return;
+  }
+  const email = normalizeEmail(params.data.email);
+  if (email === process.env.PORTAL_ADMIN_EMAIL?.trim().toLowerCase()) {
+    res.status(403).json({ error: "The primary administrator cannot be removed." });
+    return;
+  }
+  const { userId } = getAuth(req);
+  if (!userId) {
+    res.status(401).json({ error: "Sign in is required." });
+    return;
+  }
+  const user = await clerkClient.users.getUser(userId);
+  if (user.primaryEmailAddress &&
+      normalizeEmail(user.primaryEmailAddress.emailAddress) === email) {
+    res.status(403).json({ error: "You cannot remove your own administrator access." });
+    return;
+  }
+  const [removed] = await db
+    .delete(portalAdminAccessTable)
+    .where(eq(portalAdminAccessTable.email, email))
+    .returning();
+  if (!removed) {
+    res.status(404).json({ error: "Staff member not found." });
+    return;
+  }
+  // The database grant is checked on every admin request. Revocation failure
+  // must not restore access or undo the removal of that grant.
+  try {
+    const status = await getPortalInvitationStatus(removed.clerkInvitationId);
+    if (status === "valid") {
+      await clerkClient.invitations.revokeInvitation(removed.clerkInvitationId);
+    }
+  } catch {
+    req.log.warn("Removed staff access, but could not revoke its Clerk invitation.");
+  }
+  res.sendStatus(204);
+});
+
+router.delete("/admin/participants/:id", requireAdmin, async (req, res): Promise<void> => {
+  const params = RemovePortalParticipantParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Enter a valid participant ID." });
+    return;
+  }
+  // Foreign-key cascades remove viewing, reminders and group memberships.
+  // Historical email delivery receipts remain intact for the administrator.
+  const [removed] = await db
+    .delete(participantsTable)
+    .where(eq(participantsTable.id, params.data.id))
+    .returning({ id: participantsTable.id });
+  if (!removed) {
+    res.status(404).json({ error: "Participant not found." });
+    return;
+  }
+  res.sendStatus(204);
+});
+
+router.patch(
+  "/admin/participants/:id/governorate",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = UpdateParticipantGovernorateParams.safeParse(req.params);
+    const parsed = UpdateParticipantGovernorateBody.safeParse(req.body);
+    if (!params.success || !parsed.success || !parsed.data.governorate.trim()) {
+      res.status(400).json({ error: "Choose a governorate." });
+      return;
+    }
+    const [participant] = await db
+      .update(participantsTable)
+      .set({ governorate: parsed.data.governorate.trim() })
+      .where(eq(participantsTable.id, params.data.id))
+      .returning();
+    if (!participant) {
+      res.status(404).json({ error: "Participant not found." });
+      return;
+    }
+    res.json(UpdateParticipantGovernorateResponse.parse(participant));
+  },
+);
+
+router.post(
+  "/admin/participants/governorates/import",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const parsed = ImportParticipantGovernoratesBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const assignments = parsed.data.assignments.map((row) => ({
+      email: normalizeEmail(row.email),
+      governorate: row.governorate.trim(),
+    }));
+    const emails = assignments.map((row) => row.email);
+    if (new Set(emails).size !== emails.length) {
+      res.status(400).json({ error: "Each participant email can appear only once." });
+      return;
+    }
+
+    const outcome = await db.transaction(async (tx) => {
+      const people = await tx.select({ id: participantsTable.id, email: participantsTable.email })
+        .from(participantsTable);
+      const sessionsForLocations = await tx.select({
+        cityEn: sessionsTable.cityEn, cityAr: sessionsTable.cityAr,
+      }).from(sessionsTable);
+      const resolved = resolveParticipantGovernorateAssignments(
+        assignments,
+        people,
+        sessionsForLocations,
+      );
+      if (!resolved.ok) return { ...resolved, updated: 0 };
+      for (const row of resolved.assignments) {
+        await tx.update(participantsTable)
+          .set({ governorate: row.governorate })
+          .where(eq(participantsTable.id, row.participantId));
+      }
+      return { ok: true as const, updated: resolved.assignments.length };
+    });
+    if (!outcome.ok) {
+      res.status(400).json({
+        error: "No assignments were saved. Review the participant emails and governorates.",
+        unknownEmails: outcome.unknownEmails,
+        invalidGovernorates: outcome.invalidGovernorates,
+      });
+      return;
+    }
+    res.json(ImportParticipantGovernoratesResponse.parse({ updated: outcome.updated }));
+  },
+);
+
 router.post(
   "/admin/participants/:id/approve",
   requireAdmin,
@@ -1588,6 +1760,10 @@ router.post(
       .limit(1);
     if (!participant) {
       res.status(404).json({ error: "Participant not found." });
+      return;
+    }
+    if (!participant.governorate?.trim()) {
+      res.status(400).json({ error: "Assign a governorate before approving this participant." });
       return;
     }
     if (participant.approvalStatus === "approved" && participant.verifiedAt) {
@@ -1898,6 +2074,7 @@ router.post(
     let sent = 0;
     let failed = 0;
     for (const participant of participants) {
+      if (!canAccessTraining(participant.governorate, session)) continue;
       const isArabic = participant.language === "ar";
       const title = isArabic ? session.titleAr : session.titleEn;
       const subject =

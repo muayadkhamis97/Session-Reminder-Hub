@@ -39,6 +39,11 @@ export interface SessionUpdate {
   venueAr?: string | null;
   /** @nullable */
   recordingUrl?: string | null;
+  /**
+     * @maxLength 2048
+     * @nullable
+     */
+  zoomUrl?: string | null;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
 }

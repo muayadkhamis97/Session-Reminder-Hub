@@ -56,6 +56,10 @@ import {
 } from '@/lib/session-schedule';
 import { Link, Route, Switch, useLocation, useParams, Router as WouterRouter } from 'wouter';
 import NotFound from '@/pages/not-found';
+import { ParticipantGovernorate } from '@/components/participant-governorate';
+import { BulkGovernorateImport } from '@/components/bulk-governorate-import';
+import { RemovePortalMember } from '@/components/remove-portal-member';
+import { useImportSessionZoomLinks } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -492,7 +496,7 @@ function HomePage() {
   const participant = useParticipantAccess();
   const hasAccess = Boolean(participant?.accessToken);
   const sessions = useListSessions({
-    query: { queryKey: getListSessionsQueryKey(), enabled: hasAccess },
+    query: { queryKey: getListSessionsQueryKey(), enabled: hasAccess, refetchInterval: 30_000 },
     request: hasAccess ? { headers: { Authorization: `Bearer ${participant?.accessToken}` } } : undefined,
   });
   useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), staleTime: 60_000 } });
@@ -614,6 +618,7 @@ function SessionPage() {
             {delivery && <p><span className="text-muted-foreground">{t.delivery}: </span><span className="font-semibold">{delivery}</span></p>}
             {venue && <p><span className="text-muted-foreground">{t.venue}: </span><span className="font-semibold">{venue}</span></p>}
           </div>}
+          {session.zoomUrl && <a href={session.zoomUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground no-underline hover:opacity-90" data-testid="button-join-zoom"><ExternalLink size={15} />{language === 'ar' ? 'الانضمام عبر Zoom' : 'Join on Zoom'}</a>}
         </div>
       </div>
       <div className="mt-9 overflow-hidden rounded-[1.4rem] bg-[#111111] p-2 shadow-[0_20px_60px_-32px_hsl(0_0%_0%/.4)] sm:p-3">
@@ -672,7 +677,7 @@ function AdminArea({ language }: { language: Language }) {
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), enabled: adminEnabled } });
   const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey(), enabled: adminEnabled } });
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
-  const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey(), enabled: adminEnabled } });
+  const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey(), enabled: adminEnabled, refetchInterval: 30_000 } });
   const queryClient = useQueryClient();
   const analyticsId = selectedAnalytics ?? overview.data?.upcomingSessions[0]?.id ?? sessions.data?.[0]?.id ?? 0;
   const analytics = useGetSessionAnalytics(analyticsId, { query: { enabled: adminEnabled && tab === 'analytics' && analyticsId > 0, queryKey: getGetSessionAnalyticsQueryKey(analyticsId) } });
@@ -680,6 +685,7 @@ function AdminArea({ language }: { language: Language }) {
   const createSession = useCreateSession();
   const updateSession = useUpdateSession();
   const deleteSession = useDeleteSession();
+  const importZoomLinks = useImportSessionZoomLinks();
   const sendAnnouncement = useSendAnnouncement();
   const disconnectGmail = useDisconnectAdminGmail();
   const approveParticipant = useApproveAdminParticipant();
@@ -792,6 +798,7 @@ function AdminArea({ language }: { language: Language }) {
       venueEn: String(form.get('venueEn') || '').trim() || null,
       venueAr: String(form.get('venueAr') || '').trim() || null,
       recordingUrl: String(form.get('recordingUrl') || '').trim() || null,
+      zoomUrl: String(form.get('zoomUrl') || '').trim() || null,
       reminderEnabled: form.get('reminderEnabled') === 'on',
       reminderLeadMinutes: Number(form.get('reminderLeadMinutes') || (editor !== 'new' ? editor?.reminderLeadMinutes ?? 1440 : 1440)) as Session['reminderLeadMinutes'],
     };
@@ -845,6 +852,13 @@ function AdminArea({ language }: { language: Language }) {
     </section>}
 
     {tab === 'sessions' && <section className="page-in pt-7">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
+        <p className="text-xs text-muted-foreground">{language === 'ar' ? 'أضف روابط Zoom من الجدول المرفوع إلى الجلسات المطابقة، دون تغيير الروابط المحفوظة.' : 'Add Zoom links from the uploaded schedule to matching sessions without changing saved links.'}</p>
+        <button type="button" disabled={importZoomLinks.isPending} data-testid="button-import-zoom-links" className="rounded-lg border border-primary px-3 py-2 text-xs font-semibold text-primary disabled:opacity-50" onClick={() => importZoomLinks.mutate(undefined, {
+          onSuccess: (result) => { refresh(); setNotice(language === 'ar' ? `أُضيف ${result.updated} رابط. ${result.alreadySet} روابط محفوظة لم تتغير. ${result.unmatched} جلسات دون رابط مطابق.` : `Added ${result.updated} links. Kept ${result.alreadySet} saved links. ${result.unmatched} sessions have no matching schedule link.`); },
+          onError: () => setNotice(language === 'ar' ? 'تعذّر استيراد روابط Zoom. حاول مجدداً.' : 'Could not import Zoom links. Please try again.'),
+        })}>{importZoomLinks.isPending ? (language === 'ar' ? 'جارٍ الاستيراد…' : 'Importing…') : (language === 'ar' ? 'استيراد روابط Zoom' : 'Import Zoom links')}</button>
+      </div>
       <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span><button type="button" onClick={() => void importWorkshopSchedule()} disabled={isImportingSchedule || sessions.isLoading || sessions.isError || missingScheduleCount === 0} className="rounded-xl border border-border px-3.5 py-2.5 text-xs font-semibold text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50" data-testid="button-import-workshop-schedule">{isImportingSchedule ? (language === 'ar' ? 'جارٍ استيراد الجدول…' : 'Importing schedule…') : missingScheduleCount === 0 ? (language === 'ar' ? 'الجدول مضاف' : 'Schedule added') : (language === 'ar' ? `إضافة جدول الورش (${missingScheduleCount})` : `Import workshop schedule (${missingScheduleCount})`)}</button></div></div>
       {scheduleImportResult && <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" role="status">{language === 'ar' ? `نتيجة الاستيراد: ${scheduleImportResult.added} أُضيفت، ${scheduleImportResult.skipped} موجودة، ${scheduleImportResult.failed} تعذّرت.` : `Import result: ${scheduleImportResult.added} added, ${scheduleImportResult.skipped} already listed, ${scheduleImportResult.failed} failed.`}</p>}
       {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> :
@@ -861,8 +875,13 @@ function AdminArea({ language }: { language: Language }) {
 
     {tab === 'participants' && <section className="page-in pt-7">
       <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'المشاركون' : 'People in the room'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'مسجّلون بالبريد الإلكتروني دون الحاجة إلى حساب.' : 'Registered by email; no participant accounts are created.'}</p></div><label className="relative block w-full sm:max-w-[260px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={language === 'ar' ? 'ابحث عن مشارك' : 'Find a participant'} className="h-10 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-xs" data-testid="input-search-participants" /></label></div>
+      {!participants.isLoading && !participants.isError && (sessions.isLoading
+        ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل قائمة المحافظات…' : 'Loading available governorates…'} />
+        : sessions.isError
+          ? <ErrorLine language={language} onRetry={() => void sessions.refetch()} />
+          : <BulkGovernorateImport participants={allParticipants} sessions={allSessions} language={language} />)}
       {participants.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل المشاركين…' : 'Loading participants…'} /> : participants.isError ? <ErrorLine language={language} onRetry={() => void participants.refetch()} /> : filteredParticipants.length === 0 ? <EmptyPanel language={language} text={search ? (language === 'ar' ? 'لا توجد نتائج لهذا البحث.' : 'No participants match that search.') : (language === 'ar' ? 'سيظهر المشاركون بعد التسجيل.' : 'Participants will appear here as they register.')} /> :
-        <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.1fr_1.35fr_.9fr_.7fr_1.25fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground lg:grid"><span>{language === 'ar' ? 'الاسم' : 'Name'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'الحالة' : 'Status'}</span><span>{language === 'ar' ? 'اللغة' : 'Language'}</span><span>{language === 'ar' ? 'الإجراء' : 'Action'}</span></div>
+        <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.1fr_1.35fr_.9fr_.7fr_1.25fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground lg:grid"><span>{language === 'ar' ? 'الاسم' : 'Name'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'الحالة' : 'Status'}</span><span>{language === 'ar' ? 'المحافظة' : 'Governorate'}</span><span>{language === 'ar' ? 'الإجراء' : 'Action'}</span></div>
           {filteredParticipants.map((person) => {
             const pending = person.approvalStatus === 'pending';
             const active = Boolean(person.verifiedAt);
@@ -875,10 +894,13 @@ function AdminArea({ language }: { language: Language }) {
               <span className="text-sm font-semibold">{person.name}</span>
               <a href={`mailto:${person.email}`} className="text-xs text-primary no-underline hover:underline">{person.email}</a>
               <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${pending ? 'bg-[#fff1f2] text-primary' : active ? 'bg-secondary text-foreground' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-participant-${person.id}`}>{statusLabel}</span>
-              <span className="text-[10px] font-mono uppercase text-muted-foreground">{person.language}</span>
-              {pending || (person.approvalStatus === 'approved' && !active) ? <button type="button" onClick={() => approveAndSendParticipantLink(person.id, !pending)} disabled={approveParticipant.isPending} className="inline-flex w-fit items-center gap-2 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid={`${pending ? 'button-approve-participant' : 'button-resend-participant-link'}-${person.id}`}>
+              <ParticipantGovernorate person={person} sessions={allSessions} language={language} />
+              <div className="flex flex-wrap items-center gap-2">
+              {pending || (person.approvalStatus === 'approved' && !active) ? <button type="button" onClick={() => approveAndSendParticipantLink(person.id, !pending)} disabled={approveParticipant.isPending || !person.governorate} title={!person.governorate ? (language === 'ar' ? 'اختر المحافظة أولاً' : 'Choose a governorate first') : undefined} className="inline-flex w-fit items-center gap-2 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid={`${pending ? 'button-approve-participant' : 'button-resend-participant-link'}-${person.id}`}>
                 <Send size={13} />{approveParticipant.isPending ? (language === 'ar' ? 'جارٍ الإرسال…' : 'Sending…') : pending ? (language === 'ar' ? 'موافقة وإرسال الرابط' : 'Approve & send link') : (language === 'ar' ? 'إعادة إرسال الرابط' : 'Send link again')}
               </button> : <span className="text-xs text-muted-foreground">{language === 'ar' ? 'تم التحقق' : 'Verified'}</span>}
+              <RemovePortalMember participant={person} language={language} />
+              </div>
               <span className="text-[10px] text-muted-foreground lg:hidden">{language === 'ar' ? `تاريخ التسجيل: ${formatDate(person.createdAt, language, false)}` : `Joined ${formatDate(person.createdAt, language, false)}`}</span>
             </div>;
           })}
@@ -1082,6 +1104,7 @@ function TeamAccessPanel({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <RemovePortalMember staff={admin} language={language} />
                   <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${admin.status === 'active' ? 'bg-emerald-50 text-emerald-700' : admin.invitationStatus === 'expired' ? 'bg-destructive/10 text-destructive' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-admin-${admin.status}`}>
                     <span className="h-1.5 w-1.5 rounded-full bg-current" />
                     {admin.status === 'active'
@@ -1162,6 +1185,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Venue · English</span><input name="venueEn" defaultValue={session?.venueEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المكان · العربية</span><input name="venueAr" defaultValue={session?.venueAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
         </div>
+        <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط اجتماع Zoom (اختياري)' : 'Zoom meeting link (optional)'}</span><input type="url" name="zoomUrl" defaultValue={session?.zoomUrl || ''} maxLength={2048} placeholder="https://us02web.zoom.us/j/…" dir="ltr" className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-black" data-testid="input-session-zoom-url" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'يظهر زر الانضمام للمشاركين المعتمدين من المحافظة المطابقة. اتركه فارغاً لإزالة الرابط.' : 'A join button appears for approved participants in the matching governorate. Leave blank to remove the link.'}</span></label>
         <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط تسجيل Google Drive (اختياري)' : 'Google Drive recording URL (optional)'}</span><input type="url" name="recordingUrl" defaultValue={session?.recordingUrl || ''} placeholder="https://drive.google.com/file/d/…" className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'تأكد من إتاحة الرابط للمشاركين.' : 'Make sure participants have permission to view the file.'}</span></label>
         <div className="flex justify-end gap-3 border-t border-border pt-5"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button disabled={pending} className="portal-button rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-save-session">{pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ الجلسة' : 'Save session')}</button></div>
       </form>

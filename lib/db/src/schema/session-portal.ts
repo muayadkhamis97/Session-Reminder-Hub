@@ -33,6 +33,7 @@ export const sessionsTable = pgTable(
     reminderLeadMinutes: integer("reminder_lead_minutes").notNull().default(1440),
     reminderScheduleKey: text("reminder_schedule_key"),
     recordingUrl: text("recording_url"),
+    zoomUrl: text("zoom_url"),
     recordingPublishedAt: timestamp("recording_published_at", {
       withTimezone: true,
     }),
@@ -56,6 +57,7 @@ export const participantsTable = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     language: text("language").notNull().default("en"),
+    governorate: text("governorate"),
     approvalStatus: text("approval_status").notNull().default("approved"),
     verificationTokenHash: text("verification_token_hash"),
     verificationExpiresAt: timestamp("verification_expires_at", {

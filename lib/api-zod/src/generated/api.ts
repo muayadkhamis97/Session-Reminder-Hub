@@ -41,6 +41,7 @@ export const ListSessionsResponseItem = zod.object({
   "venueAr": zod.string().nullable(),
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
+  "zoomUrl": zod.string().nullish(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
@@ -57,6 +58,8 @@ export const ListSessionsResponse = zod.array(ListSessionsResponseItem)
 export const createSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const createSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createSessionBodyZoomUrlMax = 2048;
+
 
 
 export const CreateSessionBody = zod.object({
@@ -73,6 +76,7 @@ export const CreateSessionBody = zod.object({
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
   "recordingUrl": zod.string().url().nullish(),
+  "zoomUrl": zod.string().url().max(createSessionBodyZoomUrlMax).nullish(),
   "reminderEnabled": zod.boolean().optional(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional()
 })
@@ -98,6 +102,7 @@ export const CreateSessionResponse = zod.object({
   "venueAr": zod.string().nullable(),
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
+  "zoomUrl": zod.string().nullish(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
@@ -133,6 +138,7 @@ export const GetSessionResponse = zod.object({
   "venueAr": zod.string().nullable(),
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
+  "zoomUrl": zod.string().nullish(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
@@ -152,6 +158,8 @@ export const UpdateSessionParams = zod.object({
 export const updateSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const updateSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateSessionBodyZoomUrlMax = 2048;
+
 
 
 export const UpdateSessionBody = zod.object({
@@ -168,6 +176,7 @@ export const UpdateSessionBody = zod.object({
   "venueEn": zod.string().nullish(),
   "venueAr": zod.string().nullish(),
   "recordingUrl": zod.string().url().nullish(),
+  "zoomUrl": zod.string().url().max(updateSessionBodyZoomUrlMax).nullish(),
   "reminderEnabled": zod.boolean().optional(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional()
 })
@@ -193,6 +202,7 @@ export const UpdateSessionResponse = zod.object({
   "venueAr": zod.string().nullable(),
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
+  "zoomUrl": zod.string().nullish(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
@@ -271,6 +281,7 @@ export const VerifyParticipantAccessResponse = zod.object({
   "email": zod.string().email(),
   "language": zod.enum(['en', 'ar']),
   "approvalStatus": zod.enum(['pending', 'approved']),
+  "governorate": zod.string().nullish(),
   "verifiedAt": zod.coerce.date().nullable(),
   "verificationRequestedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
@@ -331,11 +342,22 @@ export const GetAdminOverviewResponse = zod.object({
   "venueAr": zod.string().nullable(),
   "startsAt": zod.coerce.date().nullable(),
   "recordingUrl": zod.string().nullable(),
+  "zoomUrl": zod.string().nullish(),
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "createdAt": zod.coerce.date()
 }))
+})
+
+
+/**
+ * @summary Import matching Zoom links from the uploaded workshop schedule
+ */
+export const ImportSessionZoomLinksResponse = zod.object({
+  "updated": zod.number().int(),
+  "alreadySet": zod.number().int(),
+  "unmatched": zod.number().int()
 })
 
 
@@ -348,11 +370,83 @@ export const ListParticipantsResponseItem = zod.object({
   "email": zod.string().email(),
   "language": zod.enum(['en', 'ar']),
   "approvalStatus": zod.enum(['pending', 'approved']),
+  "governorate": zod.string().nullish(),
   "verifiedAt": zod.coerce.date().nullable(),
   "verificationRequestedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 })
 export const ListParticipantsResponse = zod.array(ListParticipantsResponseItem)
+
+
+/**
+ * @summary Assign participant governorates from a validated spreadsheet import
+ */
+export const importParticipantGovernoratesBodyAssignmentsItemEmailMax = 320;
+
+export const importParticipantGovernoratesBodyAssignmentsItemGovernorateMax = 120;
+
+export const importParticipantGovernoratesBodyAssignmentsMax = 500;
+
+
+
+export const ImportParticipantGovernoratesBody = zod.object({
+  "assignments": zod.array(zod.object({
+  "email": zod.string().email().max(importParticipantGovernoratesBodyAssignmentsItemEmailMax),
+  "governorate": zod.string().min(1).max(importParticipantGovernoratesBodyAssignmentsItemGovernorateMax)
+})).min(1).max(importParticipantGovernoratesBodyAssignmentsMax)
+})
+
+export const ImportParticipantGovernoratesResponse = zod.object({
+  "updated": zod.number().int()
+})
+
+
+/**
+ * @summary Permanently remove a participant and their related activity
+ */
+export const RemovePortalParticipantParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const RemovePortalParticipantResponse = zod.void()
+
+
+/**
+ * @summary Revoke staff portal administrator access
+ */
+export const RemovePortalStaffParams = zod.object({
+  "email": zod.coerce.string().email()
+})
+
+export const RemovePortalStaffResponse = zod.void()
+
+
+/**
+ * @summary Assign a participant governorate
+ */
+export const UpdateParticipantGovernorateParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateParticipantGovernorateBodyGovernorateMax = 120;
+
+
+
+export const UpdateParticipantGovernorateBody = zod.object({
+  "governorate": zod.string().min(1).max(updateParticipantGovernorateBodyGovernorateMax)
+})
+
+export const UpdateParticipantGovernorateResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "language": zod.enum(['en', 'ar']),
+  "approvalStatus": zod.enum(['pending', 'approved']),
+  "governorate": zod.string().nullish(),
+  "verifiedAt": zod.coerce.date().nullable(),
+  "verificationRequestedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
 
 
 /**
@@ -368,6 +462,7 @@ export const ApproveAdminParticipantResponse = zod.object({
   "email": zod.string().email(),
   "language": zod.enum(['en', 'ar']),
   "approvalStatus": zod.enum(['pending', 'approved']),
+  "governorate": zod.string().nullish(),
   "verifiedAt": zod.coerce.date().nullable(),
   "verificationRequestedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()

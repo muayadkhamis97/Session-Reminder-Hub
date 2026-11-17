@@ -1,1 +1,3 @@
 - [Date-only API fields](date-only-api-fields.md) — Keep calendar dates as YYYY-MM-DD strings through codegen and PostgreSQL.
+- [Governorate training access](governorate-training-access.md) — Admins assign governorates before approval; participants only access matching trainings.
+- [Zoom schedule matching](zoom-schedule-matching.md) — Import links by governorate and workshop even when source dates differ; preserve portal dates and saved links.

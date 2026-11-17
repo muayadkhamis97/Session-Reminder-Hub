@@ -43,6 +43,13 @@ vi.mock("../lib/scheduled-reminders", () => ({
   retryFailedSessionReminderDeliveries: vi.fn(),
 }));
 
+vi.mock("../middlewares/requirePortalAdmin", () => ({
+  requirePortalAdmin: (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.get("x-test-admin") === "true") next();
+    else res.status(403).json({ error: "Administrator access required." });
+  },
+}));
+
 import {
   participantsTable,
   sessionsTable,
@@ -120,6 +127,7 @@ function makeParticipant(
     name: "Test Participant",
     email: "participant@example.com",
     language: "en",
+    governorate: "Aleppo",
     approvalStatus: "approved",
     verificationTokenHash: null,
     verificationExpiresAt: null,
@@ -132,9 +140,10 @@ function makeParticipant(
 }
 
 async function request(
-  method: "POST",
+  method: "POST" | "GET" | "PATCH",
   path: string,
-  body: unknown,
+  body?: unknown,
+  headers: Record<string, string> = {},
 ): Promise<Response> {
   const app = express();
   app.use(express.json());
@@ -150,8 +159,8 @@ async function request(
     }
     return await fetch(`http://127.0.0.1:${address.port}${path}`, {
       method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...headers },
+      ...(method !== "GET" ? { body: JSON.stringify(body) } : {}),
     });
   } finally {
     await new Promise<void>((resolve, reject) =>
@@ -163,7 +172,14 @@ async function request(
 describe("participant verification and viewing access", () => {
   beforeEach(() => {
     mocks.state.participants = [];
-    mocks.state.sessions = [{ id: 7 }];
+    mocks.state.sessions = [{
+      id: 7, titleEn: "Aleppo training", titleAr: "تدريب حلب",
+      descriptionEn: "", descriptionAr: "", sessionDate: "2026-12-01",
+      startTime: null, endTime: null, cityEn: "Aleppo", cityAr: "حلب",
+      deliveryType: "online", venueEn: null, venueAr: null, startsAt: null,
+      recordingUrl: null, recordingPublishedAt: null, reminderEnabled: false,
+      reminderLeadMinutes: 1440, createdAt: new Date("2026-01-01"),
+    }];
     mocks.state.viewingRows = [];
     mocks.state.insertedViewingValues = [];
     mocks.queueUpcomingParticipantReminderDeliveries.mockClear();
@@ -183,6 +199,7 @@ describe("participant verification and viewing access", () => {
       const query: {
         from: (selectedTable: unknown) => typeof query;
         where: (whereCondition: unknown) => typeof query;
+        orderBy: (...columns: unknown[]) => typeof query;
         limit: (count: number) => Promise<Array<Record<string, unknown>>>;
         then: (
           resolve: (value: Array<Record<string, unknown>>) => unknown,
@@ -195,6 +212,9 @@ describe("participant verification and viewing access", () => {
         },
         where(whereCondition) {
           condition = whereCondition;
+          return query;
+        },
+        orderBy() {
           return query;
         },
         limit(count) {
@@ -409,5 +429,62 @@ describe("participant verification and viewing access", () => {
       watchedSeconds: 12,
     });
     expect(mocks.state.viewingRows[0]).not.toMatchObject({ participantId: 99 });
+  });
+
+  it("lists only trainings in the authenticated participant's governorate", async () => {
+    const accessToken = makeToken("governorate-access");
+    mocks.state.participants = [makeParticipant({ accessTokenHash: tokenHash(accessToken) })];
+    mocks.state.sessions.push({ ...mocks.state.sessions[0], id: 8, cityEn: "Homs", cityAr: "حمص" });
+    const response = await request("GET", "/sessions", undefined, { authorization: `Bearer ${accessToken}` });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
+  });
+
+  it("does not expose trainings to participants without a governorate", async () => {
+    const accessToken = makeToken("unassigned-access");
+    mocks.state.participants = [makeParticipant({ governorate: null, accessTokenHash: tokenHash(accessToken) })];
+    const response = await request("GET", "/sessions", undefined, { authorization: `Bearer ${accessToken}` });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([]);
+  });
+
+  it("blocks a direct recording page from a different governorate", async () => {
+    const accessToken = makeToken("different-governorate");
+    mocks.state.participants = [makeParticipant({ governorate: "Homs", accessTokenHash: tokenHash(accessToken) })];
+    const response = await request("GET", "/sessions/7", undefined, { authorization: `Bearer ${accessToken}` });
+    expect(response.status).toBe(404);
+  });
+
+  it("does not record viewing activity for a different governorate", async () => {
+    const accessToken = makeToken("wrong-governorate-view");
+    mocks.state.participants = [makeParticipant({ governorate: "Homs", accessTokenHash: tokenHash(accessToken) })];
+    const response = await request("POST", "/sessions/7/viewing", { accessToken, seconds: 12 });
+    expect(response.status).toBe(404);
+    expect(mocks.state.insertedViewingValues).toEqual([]);
+  });
+
+  it("saves an admin-assigned governorate and keeps all trainings visible to admins", async () => {
+    mocks.state.participants = [makeParticipant({ governorate: null })];
+    const response = await request("PATCH", "/admin/participants/41/governorate",
+      { governorate: "Homs" }, { "x-test-admin": "true" });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { governorate: string }).governorate).toBe("Homs");
+    const list = await request("GET", "/sessions", undefined, { "x-test-admin": "true" });
+    expect(list.status).toBe(200);
+    expect(((await list.json()) as unknown[]).length).toBe(1);
+  });
+
+  it("prevents approval until the administrator assigns a governorate", async () => {
+    mocks.state.participants = [makeParticipant({ governorate: null, approvalStatus: "pending", verifiedAt: null })];
+    const response = await request("POST", "/admin/participants/41/approve", {}, { "x-test-admin": "true" });
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toContain("Assign a governorate");
+  });
+
+  it("prevents participants from assigning their own governorate", async () => {
+    mocks.state.participants = [makeParticipant()];
+    const response = await request("PATCH", "/admin/participants/41/governorate", { governorate: "Homs" });
+    expect(response.status).toBe(403);
+    expect(mocks.state.participants[0].governorate).toBe("Aleppo");
   });
 });

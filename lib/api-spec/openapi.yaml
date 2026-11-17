@@ -211,6 +211,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminOverview"
+  /admin/sessions/import-zoom-links:
+    post:
+      operationId: importSessionZoomLinks
+      tags: [admin]
+      summary: Import matching Zoom links from the uploaded workshop schedule
+      responses:
+        "200":
+          description: Zoom link import results
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ZoomImportResult" }
   /admin/participants:
     get:
       operationId: listParticipants
@@ -225,6 +236,85 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Participant"
+  /admin/participants/governorates/import:
+    post:
+      operationId: importParticipantGovernorates
+      tags: [admin]
+      summary: Assign participant governorates from a validated spreadsheet import
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantGovernorateImportInput" }
+      responses:
+        "200":
+          description: All submitted governorate assignments were saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ParticipantGovernorateImportResult" }
+        "400":
+          description: The batch has unknown participants, duplicate emails or invalid governorates; no rows are saved
+        "403":
+          description: Administrator access required
+  /admin/participants/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    delete:
+      operationId: removePortalParticipant
+      tags: [admin]
+      summary: Permanently remove a participant and their related activity
+      responses:
+        "204":
+          description: Participant and related activity removed
+        "404":
+          description: Participant not found
+  /admin/team/members/{email}:
+    parameters:
+      - name: email
+        in: path
+        required: true
+        schema: { type: string, format: email }
+    delete:
+      operationId: removePortalStaff
+      tags: [admin]
+      summary: Revoke staff portal administrator access
+      responses:
+        "204":
+          description: Staff access removed
+        "403":
+          description: Protected primary administrator or own account
+        "404":
+          description: Staff member not found
+  /admin/participants/{id}/governorate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    patch:
+      operationId: updateParticipantGovernorate
+      tags: [admin]
+      summary: Assign a participant governorate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantGovernorateInput" }
+      responses:
+        "400":
+          description: A nonempty governorate is required
+        "403":
+          description: Administrator access required
+        "200":
+          description: Governorate saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Participant" }
+        "404":
+          description: Participant not found
   /admin/participants/{id}/approve:
     parameters:
       - name: id
@@ -237,6 +327,8 @@ paths:
       tags: [admin]
       summary: Approve a participant and email an access link
       responses:
+        "400":
+          description: Assign a governorate before approval
         "200":
           description: Participant approved and access link sent
           content:
@@ -738,6 +830,7 @@ components:
         venueAr: { type: ["string", "null"] }
         startsAt: { type: ["string", "null"], format: date-time }
         recordingUrl: { type: ["string", "null"] }
+        zoomUrl: { type: ["string", "null"] }
         recordingPublishedAt: { type: ["string", "null"], format: date-time }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
@@ -759,6 +852,7 @@ components:
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
+        zoomUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
       required: [titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr]
@@ -778,8 +872,16 @@ components:
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
+        zoomUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
+    ZoomImportResult:
+      type: object
+      required: [updated, alreadySet, unmatched]
+      properties:
+        updated: { type: integer }
+        alreadySet: { type: integer }
+        unmatched: { type: integer }
     Participant:
       type: object
       properties:
@@ -788,10 +890,36 @@ components:
         email: { type: string, format: email }
         language: { type: string, enum: [en, ar] }
         approvalStatus: { type: string, enum: [pending, approved] }
+        governorate: { type: ["string", "null"] }
         verifiedAt: { type: [string, "null"], format: date-time }
         verificationRequestedAt: { type: [string, "null"], format: date-time }
         createdAt: { type: string, format: date-time }
       required: [id, name, email, language, approvalStatus, verifiedAt, verificationRequestedAt, createdAt]
+    ParticipantGovernorateInput:
+      type: object
+      required: [governorate]
+      properties:
+        governorate: { type: string, minLength: 1, maxLength: 120 }
+    ParticipantGovernorateAssignment:
+      type: object
+      required: [email, governorate]
+      properties:
+        email: { type: string, format: email, maxLength: 320 }
+        governorate: { type: string, minLength: 1, maxLength: 120 }
+    ParticipantGovernorateImportInput:
+      type: object
+      required: [assignments]
+      properties:
+        assignments:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { $ref: "#/components/schemas/ParticipantGovernorateAssignment" }
+    ParticipantGovernorateImportResult:
+      type: object
+      required: [updated]
+      properties:
+        updated: { type: integer }
     ParticipantInput:
       type: object
       properties:
