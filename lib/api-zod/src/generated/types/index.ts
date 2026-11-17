@@ -32,6 +32,7 @@ export * from './emailGroupSendRecipientStatus';
 export * from './emailGroupSendResult';
 export * from './emailGroupSendSummary';
 export * from './emailGroupUpdate';
+export * from './getAdminSessionAnnouncementRecipientCountParams';
 export * from './gmailConnectionStatus';
 export * from './handleAdminGmailCallbackParams';
 export * from './healthStatus';

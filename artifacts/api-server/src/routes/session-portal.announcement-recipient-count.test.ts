@@ -10,8 +10,11 @@ const mocks = vi.hoisted(() => ({
     const result = mocks.state.selectResults.shift() ?? [];
     const query = {
       from: vi.fn(() => query),
-      innerJoin: vi.fn(() => query),
-      where: vi.fn(async () => result),
+      leftJoin: vi.fn(() => query),
+      where: vi.fn(() => query),
+      limit: vi.fn(() => query),
+      then: (resolve: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve(result).then(resolve, reject),
     };
     return query;
   }),
@@ -49,34 +52,69 @@ async function request(path: string) {
 }
 
 describe("session announcement recipient count", () => {
+  const session = {
+    id: 12,
+    cityEn: "Aleppo",
+    cityAr: "حلب",
+  };
+  const eligibleParticipant = {
+    id: 1,
+    name: "Eligible participant",
+    email: "eligible@example.com",
+    governorate: "Aleppo",
+  };
+  const otherGovernorateParticipant = {
+    id: 2,
+    name: "Other governorate",
+    email: "other@example.com",
+    governorate: "Homs",
+  };
+
   beforeEach(() => {
     mocks.state.selectResults = [];
     mocks.select.mockClear();
   });
 
   it("returns the eligible participant count for an existing session", async () => {
-    mocks.state.selectResults = [[{ id: 12 }], [{ eligibleCount: 3 }]];
+    mocks.state.selectResults = [[session], [eligibleParticipant, otherGovernorateParticipant]];
 
-    const response = await request("/admin/sessions/12/announcement-recipient-count");
+    const response = await request("/admin/announcement-recipient-count?sessionId=12");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ eligibleCount: 3 });
+    await expect(response.json()).resolves.toEqual({ recipientCount: 1 });
     expect(mocks.select).toHaveBeenCalledTimes(2);
   });
 
-  it("returns zero when the session has no eligible participants", async () => {
-    mocks.state.selectResults = [[{ id: 12 }], [{ eligibleCount: 0 }]];
+  it("adds selected group recipients and counts duplicate addresses once", async () => {
+    mocks.state.selectResults = [
+      [session],
+      [eligibleParticipant, otherGovernorateParticipant],
+      [{ id: 8 }],
+      [
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "ELIGIBLE@example.com" },
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "manual@example.com" },
+      ],
+    ];
 
-    const response = await request("/admin/sessions/12/announcement-recipient-count");
+    const response = await request("/admin/announcement-recipient-count?sessionId=12&emailGroupId=8");
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ eligibleCount: 0 });
+    await expect(response.json()).resolves.toEqual({ recipientCount: 2 });
+  });
+
+  it("returns zero when there are no eligible participants or group recipients", async () => {
+    mocks.state.selectResults = [[session], []];
+
+    const response = await request("/admin/announcement-recipient-count?sessionId=12");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ recipientCount: 0 });
   });
 
   it("returns not found when the session does not exist", async () => {
     mocks.state.selectResults = [[]];
 
-    const response = await request("/admin/sessions/404/announcement-recipient-count");
+    const response = await request("/admin/announcement-recipient-count?sessionId=404");
 
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toMatchObject({ error: "Session not found." });

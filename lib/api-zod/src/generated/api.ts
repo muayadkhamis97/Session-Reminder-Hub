@@ -516,14 +516,18 @@ export const GetSessionAnalyticsResponse = zod.array(GetSessionAnalyticsResponse
 
 
 /**
- * @summary Count participants eligible for a session announcement
+ * @summary Count recipients eligible for a session announcement
  */
-export const GetAdminSessionAnnouncementRecipientCountParams = zod.object({
-  "id": zod.coerce.number().int()
+
+
+
+export const GetAdminSessionAnnouncementRecipientCountQueryParams = zod.object({
+  "sessionId": zod.coerce.number().int(),
+  "emailGroupId": zod.coerce.number().int().min(1).optional()
 })
 
 export const GetAdminSessionAnnouncementRecipientCountResponse = zod.object({
-  "eligibleCount": zod.number().int()
+  "recipientCount": zod.number().int()
 })
 
 
@@ -592,10 +596,12 @@ export const sendAnnouncementBodyCcMax = 2000;
 
 
 
+
 export const SendAnnouncementBody = zod.object({
   "sessionId": zod.number().int(),
   "kind": zod.enum(['reminder', 'recording']),
-  "cc": zod.string().max(sendAnnouncementBodyCcMax).optional()
+  "cc": zod.string().max(sendAnnouncementBodyCcMax).optional(),
+  "emailGroupId": zod.number().int().min(1).optional()
 })
 
 export const SendAnnouncementResponse = zod.object({

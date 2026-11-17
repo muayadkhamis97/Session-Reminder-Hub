@@ -367,6 +367,8 @@ export interface AnnouncementInput {
   kind: AnnouncementInputKind;
   /** @maxLength 2000 */
   cc?: string;
+  /** @minimum 1 */
+  emailGroupId?: number;
 }
 
 export interface ReminderRetryInput {
@@ -385,7 +387,7 @@ export interface AnnouncementResult {
 }
 
 export interface AnnouncementRecipientCount {
-  eligibleCount: number;
+  recipientCount: number;
 }
 
 export type ReminderDeliveryStatusStatus = typeof ReminderDeliveryStatusStatus[keyof typeof ReminderDeliveryStatusStatus];
@@ -626,6 +628,14 @@ export interface EmailGroupSendDetails {
   pending: number;
   recipients: EmailGroupSendRecipient[];
 }
+
+export type GetAdminSessionAnnouncementRecipientCountParams = {
+sessionId: number;
+/**
+ * @minimum 1
+ */
+emailGroupId?: number;
+};
 
 export type HandleAdminGmailCallbackParams = {
 code?: string;

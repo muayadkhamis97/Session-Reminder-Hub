@@ -19,6 +19,7 @@ import {
   getGetSessionAnalyticsQueryKey,
   getGetSessionQueryKey,
   getHealthCheckQueryKey,
+  getListAdminEmailGroupsQueryKey,
   getListParticipantsQueryKey,
   getListSessionsQueryKey,
   useCreateSession,
@@ -34,6 +35,7 @@ import {
   useHealthCheck,
   useListParticipants,
   useListSessions,
+  useListAdminEmailGroups,
   useApproveAdminParticipant,
   useRecordViewingTime,
   useRegisterParticipant,
@@ -683,13 +685,6 @@ function AdminArea({ language }: { language: Language }) {
   const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey(), enabled: adminEnabled } });
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
   const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey(), enabled: adminEnabled, refetchInterval: 30_000 } });
-  const announcementSessionId = announcement?.session.id ?? 0;
-  const announcementRecipients = useGetAdminSessionAnnouncementRecipientCount(announcementSessionId, {
-    query: {
-      queryKey: getGetAdminSessionAnnouncementRecipientCountQueryKey(announcementSessionId),
-      enabled: adminEnabled && Boolean(announcement),
-    },
-  });
   const queryClient = useQueryClient();
   const analyticsId = selectedAnalytics ?? overview.data?.upcomingSessions[0]?.id ?? sessions.data?.[0]?.id ?? 0;
   const analytics = useGetSessionAnalytics(analyticsId, { query: { enabled: adminEnabled && tab === 'analytics' && analyticsId > 0, queryKey: getGetSessionAnalyticsQueryKey(analyticsId) } });
@@ -819,9 +814,14 @@ function AdminArea({ language }: { language: Language }) {
     if (editor === 'new') createSession.mutate({ data }, { onSuccess });
     else if (editor) updateSession.mutate({ id: editor.id, data }, { onSuccess });
   };
-  const confirmAnnouncement = (cc: string) => {
+  const confirmAnnouncement = (cc: string, emailGroupId: number | null) => {
     if (!announcement) return;
-    sendAnnouncement.mutate({ data: { sessionId: announcement.session.id, kind: announcement.kind === 'reminder' ? 'reminder' : 'recording', cc } }, {
+    sendAnnouncement.mutate({ data: {
+      sessionId: announcement.session.id,
+      kind: announcement.kind === 'reminder' ? 'reminder' : 'recording',
+      cc,
+      ...(emailGroupId === null ? {} : { emailGroupId }),
+    } }, {
       onSuccess: (result) => {
         setNotice(language === 'ar' ? `تم الإرسال إلى ${result.sent} مشاركًا.` : `Sent to ${result.sent} participants${result.failed ? `; ${result.failed} failed` : ''}.`);
         setAnnouncement(null);
@@ -992,9 +992,6 @@ function AdminArea({ language }: { language: Language }) {
       pending={sendAnnouncement.isPending}
       onCancel={() => setAnnouncement(null)}
       onConfirm={confirmAnnouncement}
-      eligibleCount={announcementRecipients.data?.eligibleCount ?? null}
-      countLoading={announcementRecipients.isLoading || announcementRecipients.isFetching}
-      countUnavailable={announcementRecipients.isError}
     />}
     {participantInvite && <ParticipantAccessInviteConfirm person={participantInvite.person} resend={participantInvite.resend} language={language} pending={approveParticipant.isPending} onCancel={() => setParticipantInvite(null)} onConfirm={(cc) => { approveAndSendParticipantLink(participantInvite.person.id, participantInvite.resend, cc); setParticipantInvite(null); }} />}
   </main>;
@@ -1340,50 +1337,96 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
   </div>;
 }
 
-function AnnouncementConfirm({ session, kind, language, pending, eligibleCount, countLoading, countUnavailable, onCancel, onConfirm }: {
+function AnnouncementConfirm({ session, kind, language, pending, onCancel, onConfirm }: {
   session: Session;
   kind: 'reminder' | 'recording';
   language: Language;
   pending: boolean;
-  eligibleCount: number | null;
-  countLoading: boolean;
-  countUnavailable: boolean;
   onCancel: () => void;
-  onConfirm: (cc: string) => void;
+  onConfirm: (cc: string, emailGroupId: number | null) => void;
 }) {
   const [cc, setCc] = useState('');
   const [ccError, setCcError] = useState('');
+  const [emailGroupId, setEmailGroupId] = useState<number | null>(null);
   const isAr = language === 'ar';
+  const emailGroups = useListAdminEmailGroups({
+    query: {
+      queryKey: getListAdminEmailGroupsQueryKey(),
+      enabled: kind === 'reminder',
+    },
+  });
+  const countParams = {
+    sessionId: session.id,
+    ...(kind === 'reminder' && emailGroupId !== null ? { emailGroupId } : {}),
+  };
+  const recipientCountQuery = useGetAdminSessionAnnouncementRecipientCount(countParams, {
+    query: { queryKey: getGetAdminSessionAnnouncementRecipientCountQueryKey(countParams) },
+  });
+  const recipientCount = recipientCountQuery.data?.recipientCount ?? null;
+  const countLoading = recipientCountQuery.isLoading || recipientCountQuery.isFetching;
+  const countUnavailable = recipientCountQuery.isError;
+  const hasSelectedGroup = kind === 'reminder' && emailGroupId !== null;
   const confirm = () => {
     if (!isValidCcInput(cc)) {
       setCcError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
       return;
     }
-    onConfirm(cc);
+    onConfirm(cc, hasSelectedGroup ? emailGroupId : null);
   };
   const recipientMessage = countLoading
-    ? (isAr ? 'جارٍ التحقق من عدد المشاركين المؤهلين لهذه الجلسة…' : 'Checking the number of eligible participants for this session…')
-    : eligibleCount === 0 && !countUnavailable
+    ? (isAr ? 'جارٍ التحقق من عدد المستلمين لهذه الجلسة…' : 'Checking the recipient count for this session…')
+    : recipientCount === 0 && !countUnavailable
       ? (isAr
-        ? 'لا يوجد مشاركون مؤهلون للوصول إلى هذه الجلسة، لذلك لن يُرسل أي بريد. تحقق من الموافقات وعناوين البريد والمحافظات المعيّنة.'
-        : 'No eligible participants can access this session, so no emails will be sent. Check approvals, verified email addresses, and governorate assignments.')
-    : eligibleCount !== null && !countUnavailable
+        ? 'لا يوجد مستلمون لهذه الجلسة، لذلك لن يُرسل أي بريد. تحقق من المجموعة والمشاركين المؤهلين.'
+        : 'There are no recipients for this session, so no emails will be sent. Check the selected group and eligible participants.')
+    : recipientCount !== null && !countUnavailable
       ? (isAr
-        ? `سيُرسل هذا البريد إلى ${eligibleCount} من المشاركين المؤهلين للوصول إلى هذه الجلسة.`
-        : `This email will be sent to ${eligibleCount} eligible participant${eligibleCount === 1 ? '' : 's'} with access to this session.`)
+        ? hasSelectedGroup
+          ? `سيُرسل هذا البريد إلى ${recipientCount} مستلمًا فريدًا من المجموعة المختارة والمشاركين المؤهلين لهذه الجلسة، بعد إزالة التكرار.`
+          : `سيُرسل هذا البريد إلى ${recipientCount} من المشاركين المؤهلين للوصول إلى هذه الجلسة.`
+        : hasSelectedGroup
+          ? `This email will go to ${recipientCount} unique recipients from the selected group and session-eligible participants, with duplicates removed.`
+          : `This email will be sent to ${recipientCount} eligible participant${recipientCount === 1 ? '' : 's'} with access to this session.`)
       : (isAr
-        ? 'تعذّر تحميل العدد الدقيق. سيصل البريد فقط إلى المشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم وتطابقت محافظاتهم مع هذه الجلسة.'
-        : 'The exact count could not be loaded. The email will only go to approved, verified participants whose governorate matches this session.');
+        ? hasSelectedGroup
+          ? 'تعذّر تحميل العدد الدقيق. سيصل البريد إلى المجموعة المختارة والمشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم وتطابقت محافظاتهم مع هذه الجلسة.'
+          : 'تعذّر تحميل العدد الدقيق. سيصل البريد فقط إلى المشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم وتطابقت محافظاتهم مع هذه الجلسة.'
+        : hasSelectedGroup
+          ? 'The exact count could not be loaded. The email will go to the selected group and approved, verified participants whose governorate matches this session.'
+          : 'The exact count could not be loaded. The email will only go to approved, verified participants whose governorate matches this session.');
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
-    <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
+    <section className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
       <p role={countLoading || countUnavailable ? 'status' : undefined} className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{recipientMessage}</p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
+      {kind === 'reminder' && <div className="mt-4">
+        <label htmlFor="announcement-email-group" className={`mb-1.5 block text-xs font-medium ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'إضافة مجموعة بريد إلكتروني (اختياري)' : 'Add an email group (optional)'}</label>
+        <select
+          id="announcement-email-group"
+          value={emailGroupId ?? ''}
+          onChange={(event) => setEmailGroupId(event.target.value ? Number(event.target.value) : null)}
+          disabled={pending || emailGroups.isLoading || emailGroups.isError || !emailGroups.data?.length}
+          className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm disabled:opacity-60"
+          data-testid="select-announcement-email-group"
+        >
+          <option value="">{isAr ? 'المشاركون المؤهلون فقط' : 'Eligible participants only'}</option>
+          {emailGroups.data?.map((group) => <option key={group.id} value={group.id}>{group.name} ({group.memberCount})</option>)}
+        </select>
+        <p className={`mt-1.5 text-[10px] leading-4 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>
+          {emailGroups.isLoading
+            ? (isAr ? 'جارٍ تحميل المجموعات…' : 'Loading email groups…')
+            : emailGroups.isError
+              ? (isAr ? 'تعذّر تحميل المجموعات. يمكنك المتابعة بالمشاركين المؤهلين فقط.' : 'Email groups could not be loaded. You can continue with eligible participants only.')
+              : !emailGroups.data?.length
+                ? (isAr ? 'أنشئ مجموعة من تبويب مجموعات البريد الإلكتروني أولاً.' : 'Create a group in the Email groups tab first.')
+                : (isAr ? 'ستُضاف المجموعة إلى المشاركين المؤهلين، وستُزال العناوين المكررة.' : 'Group members are added to the eligible participants; duplicate addresses are removed.')}
+        </p>
+      </div>}
       <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
       {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
-      <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending || countLoading || (eligibleCount === 0 && !countUnavailable)} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-wait disabled:opacity-60" data-testid="button-confirm-announcement">{pending || countLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : countLoading ? (isAr ? 'جارٍ التحقق…' : 'Checking recipients…') : eligibleCount === 0 && !countUnavailable ? (isAr ? 'لا يوجد مستلمون' : 'No recipients') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
+      <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending || countLoading || (recipientCount === 0 && !countUnavailable)} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-wait disabled:opacity-60" data-testid="button-confirm-announcement">{pending || countLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : countLoading ? (isAr ? 'جارٍ التحقق…' : 'Checking recipients…') : recipientCount === 0 && !countUnavailable ? (isAr ? 'لا يوجد مستلمون' : 'No recipients') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
     </section>
   </div>;
 }

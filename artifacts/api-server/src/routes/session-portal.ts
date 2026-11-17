@@ -19,7 +19,7 @@ import {
   DeleteSessionParams,
   GetAdminTeamAccessResponse,
   GetAdminOverviewResponse,
-  GetAdminSessionAnnouncementRecipientCountParams,
+  GetAdminSessionAnnouncementRecipientCountQueryParams,
   GetAdminSessionAnnouncementRecipientCountResponse,
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
@@ -52,6 +52,9 @@ import {
 } from "@workspace/api-zod";
 import {
   db,
+  emailGroupContactsTable,
+  emailGroupMembersTable,
+  emailGroupsTable,
   gmailConnectionsTable,
   gmailOAuthStatesTable,
   portalAdminAccessTable,
@@ -88,7 +91,7 @@ import {
   getSafeReminderFailureReason,
 } from "../lib/scheduled-reminders";
 import { sendBrandedEmail } from "../lib/branded-email";
-import { canAccessTraining, governorateMatchSql } from "../lib/governorate-access";
+import { canAccessTraining } from "../lib/governorate-access";
 import { normalizeZoomUrl } from "../lib/zoom-links";
 import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
 import { resolveParticipantGovernorateAssignments } from "../lib/participant-governorate-import";
@@ -1960,38 +1963,110 @@ router.get(
   },
 );
 
+type AnnouncementRecipient = {
+  email: string;
+  name: string | null;
+  participantId: number | null;
+};
+
+async function getAnnouncementRecipients(
+  session: PortalSession,
+  emailGroupId?: number,
+): Promise<AnnouncementRecipient[] | null> {
+  const approvedParticipants = await db
+    .select({
+      id: participantsTable.id,
+      name: participantsTable.name,
+      email: participantsTable.email,
+      governorate: participantsTable.governorate,
+    })
+    .from(participantsTable)
+    .where(
+      and(
+        eq(participantsTable.approvalStatus, "approved"),
+        isNotNull(participantsTable.verifiedAt),
+      ),
+    );
+
+  const recipients = new Map<string, AnnouncementRecipient>();
+  for (const participant of approvedParticipants) {
+    if (!canAccessTraining(participant.governorate, session)) continue;
+    recipients.set(normalizeEmail(participant.email), {
+      email: participant.email,
+      name: participant.name,
+      participantId: participant.id,
+    });
+  }
+
+  if (emailGroupId !== undefined) {
+    const [group] = await db
+      .select({ id: emailGroupsTable.id })
+      .from(emailGroupsTable)
+      .where(eq(emailGroupsTable.id, emailGroupId))
+      .limit(1);
+    if (!group) return null;
+
+    const groupMembers = await db
+      .select({
+        participantId: emailGroupMembersTable.participantId,
+        participantName: participantsTable.name,
+        participantEmail: participantsTable.email,
+        contactEmail: emailGroupContactsTable.email,
+      })
+      .from(emailGroupMembersTable)
+      .leftJoin(
+        participantsTable,
+        eq(emailGroupMembersTable.participantId, participantsTable.id),
+      )
+      .leftJoin(
+        emailGroupContactsTable,
+        eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
+      )
+      .where(eq(emailGroupMembersTable.groupId, emailGroupId));
+
+    for (const member of groupMembers) {
+      const email = member.participantEmail ?? member.contactEmail;
+      if (!email) continue;
+      const key = normalizeEmail(email);
+      const existing = recipients.get(key);
+      if (!existing || (!existing.name && member.participantName)) {
+        recipients.set(key, {
+          email,
+          name: member.participantName,
+          participantId: member.participantId,
+        });
+      }
+    }
+  }
+
+  return [...recipients.values()];
+}
+
 router.get(
-  "/admin/sessions/:id/announcement-recipient-count",
+  "/admin/announcement-recipient-count",
   requireAdmin,
   async (req, res): Promise<void> => {
-    const params = GetAdminSessionAnnouncementRecipientCountParams.safeParse(req.params);
+    const params = GetAdminSessionAnnouncementRecipientCountQueryParams.safeParse(req.query);
     if (!params.success) {
       res.status(400).json({ error: params.error.message });
       return;
     }
     const [session] = await db
-      .select({ id: sessionsTable.id })
+      .select()
       .from(sessionsTable)
-      .where(eq(sessionsTable.id, params.data.id));
+      .where(eq(sessionsTable.id, params.data.sessionId));
     if (!session) {
       res.status(404).json({ error: "Session not found." });
       return;
     }
-    const [result] = await db
-      .select({ eligibleCount: count() })
-      .from(participantsTable)
-      .innerJoin(sessionsTable, eq(sessionsTable.id, params.data.id))
-      .where(
-        and(
-          eq(sessionsTable.id, params.data.id),
-          eq(participantsTable.approvalStatus, "approved"),
-          isNotNull(participantsTable.verifiedAt),
-          governorateMatchSql(),
-        ),
-      );
+    const recipients = await getAnnouncementRecipients(session, params.data.emailGroupId);
+    if (!recipients) {
+      res.status(404).json({ error: "Email group not found." });
+      return;
+    }
     res.json(
       GetAdminSessionAnnouncementRecipientCountResponse.parse({
-        eligibleCount: result?.eligibleCount ?? 0,
+        recipientCount: recipients.length,
       }),
     );
   },
@@ -2143,6 +2218,15 @@ router.post(
       res.status(400).json({ error: "Add a recording link before announcing it." });
       return;
     }
+    if (parsed.data.kind === "recording" && parsed.data.emailGroupId !== undefined) {
+      res.status(400).json({ error: "Email groups can only be selected for reminders." });
+      return;
+    }
+    const recipients = await getAnnouncementRecipients(session, parsed.data.emailGroupId);
+    if (!recipients) {
+      res.status(404).json({ error: "Email group not found." });
+      return;
+    }
 
     const [gmailConnection] = await db
       .select()
@@ -2168,24 +2252,19 @@ router.post(
       return;
     }
 
-    const participants = await db
-      .select()
-      .from(participantsTable)
-      .where(
-        and(
-          eq(participantsTable.approvalStatus, "approved"),
-          isNotNull(participantsTable.verifiedAt),
-        ),
-      );
     const origin = req.get("origin");
     const portalUrl = origin
       ? `${origin.replace(/\/$/, "")}/sessions/${session.id}`
       : `/sessions/${session.id}`;
     let sent = 0;
     let failed = 0;
-    for (const participant of participants) {
-      if (!canAccessTraining(participant.governorate, session)) continue;
-      const name = escapeHtml(participant.name);
+    for (const recipient of recipients) {
+      const greetingEn = recipient.name
+        ? `Hello ${escapeHtml(recipient.name)},`
+        : "Hello,";
+      const greetingAr = recipient.name
+        ? `مرحباً ${escapeHtml(recipient.name)}،`
+        : "مرحباً،";
       const titleEn = escapeHtml(session.titleEn);
       const titleAr = escapeHtml(session.titleAr);
       const safePortalUrl = escapeHtml(portalUrl);
@@ -2193,16 +2272,16 @@ router.post(
         ? `Session reminder / تذكير بالجلسة: ${session.titleEn} | ${session.titleAr}`
         : `Recording available / التسجيل متاح: ${session.titleEn} | ${session.titleAr}`;
       const body = parsed.data.kind === "reminder"
-        ? `<p>Hello ${name},</p><p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p><p>Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p><a href="${safePortalUrl}">Open the session portal</a></p>
+        ? `<p>${greetingEn}</p><p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p><p>Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p><a href="${safePortalUrl}">Open the session portal</a></p>
           <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-          <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p><a href="${safePortalUrl}">افتح بوابة الجلسات</a></p></div>`
-        : `<p>Hello ${name},</p><p>The recording for <strong>${titleEn}</strong> is now available on the portal.</p><p><a href="${safePortalUrl}">Watch the recording</a></p>
+          <div dir="rtl" style="text-align:right;"><p>${greetingAr}</p><p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p><a href="${safePortalUrl}">افتح بوابة الجلسات</a></p></div>`
+        : `<p>${greetingEn}</p><p>The recording for <strong>${titleEn}</strong> is now available on the portal.</p><p><a href="${safePortalUrl}">Watch the recording</a></p>
           <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-          <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>أصبح تسجيل جلسة <strong>${titleAr}</strong> متاحاً الآن على البوابة.</p><p><a href="${safePortalUrl}">شاهد التسجيل</a></p></div>`;
+          <div dir="rtl" style="text-align:right;"><p>${greetingAr}</p><p>أصبح تسجيل جلسة <strong>${titleAr}</strong> متاحاً الآن على البوابة.</p><p><a href="${safePortalUrl}">شاهد التسجيل</a></p></div>`;
       try {
         await sendEmail(
           accessToken,
-          participant.email,
+          recipient.email,
           subject,
           body,
           gmailConnection.mailboxEmail,
@@ -2215,9 +2294,10 @@ router.post(
         req.log.warn(
           {
             error: error instanceof Error ? error.message : "Unknown Gmail error",
-            participantId: participant.id,
+            participantId: recipient.participantId,
+            emailGroupId: parsed.data.emailGroupId ?? null,
           },
-          "Could not send participant announcement",
+          "Could not send session announcement",
         );
       }
     }

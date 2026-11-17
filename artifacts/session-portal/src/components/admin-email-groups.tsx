@@ -25,6 +25,7 @@ import {
   useUpdateAdminEmailGroup,
   type EmailGroupMember,
 } from '@workspace/api-client-react';
+import { BulkAddAdminEmailGroupMembersBody } from '@workspace/api-zod';
 import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
 
 type Language = 'en' | 'ar';
@@ -50,6 +51,7 @@ type Copy = {
   bulkUpload: string; bulkReview: string; bulkAdd: string; bulkClear: string;
   bulkNew: string; bulkRegistered: string; bulkExisting: string; bulkRepeated: string;
   bulkInvalid: string; bulkTooMany: string; bulkResult: (added: number, skipped: number) => string;
+  bulkSaveError: string;
 };
 
 const text: Record<Language, Copy> = {
@@ -89,6 +91,7 @@ const text: Record<Language, Copy> = {
     bulkRepeated: 'Repeated in this import', bulkInvalid: 'Invalid email address',
     bulkTooMany: 'A maximum of 500 unique addresses can be added at once.',
     bulkResult: (added, skipped) => `${added} recipient${added === 1 ? '' : 's'} added; ${skipped} already in the group.`,
+    bulkSaveError: 'Could not add these recipients. Review the preview and try again.',
   },
   ar: {
     title: 'مجموعات البريد الإلكتروني', intro: 'احتفظ بقوائم موثوقة من المستلمين لتحديثات البرنامج القادمة.',
@@ -126,12 +129,14 @@ const text: Record<Language, Copy> = {
     bulkRepeated: 'مكرر في هذه القائمة', bulkInvalid: 'عنوان بريد غير صالح',
     bulkTooMany: 'يمكن إضافة 500 عنوان فريد كحد أقصى في المرة الواحدة.',
     bulkResult: (added, skipped) => `تمت إضافة ${added} مستلم. ${skipped} موجودون بالفعل في المجموعة.`,
+    bulkSaveError: 'تعذّرت إضافة المستلمين. راجع المعاينة وحاول مرة أخرى.',
   },
 };
 
 const normalizeEmail = (email: string) => email.trim().toLocaleLowerCase();
 type BulkStatus = 'invalid' | 'repeated' | 'existing' | 'registered' | 'new';
 type BulkPreviewRow = { row: number; email: string; status: BulkStatus };
+const bulkEmailSchema = BulkAddAdminEmailGroupMembersBody.shape.emails.element;
 
 function readCsvRows(input: string): string[][] {
   const rows: string[][] = [];
@@ -304,7 +309,7 @@ export function AdminEmailGroups({ language }: { language: Language }) {
     setBulkPreview(getBulkCandidates(bulkInput).map(({ row, email }) => {
       const normalized = normalizeEmail(email);
       let status: BulkStatus = 'new';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 320) {
+      if (!bulkEmailSchema.safeParse(email).success) {
         status = 'invalid';
       } else if (seen.has(normalized)) {
         status = 'repeated';
@@ -336,7 +341,7 @@ export function AdminEmailGroups({ language }: { language: Language }) {
         setBulkInput('');
         setBulkPreview(null);
       },
-      onError: () => setLocalNotice(t.memberError),
+      onError: () => setLocalNotice(t.bulkSaveError),
     });
   };
   const create = (event: FormEvent<HTMLFormElement>) => {

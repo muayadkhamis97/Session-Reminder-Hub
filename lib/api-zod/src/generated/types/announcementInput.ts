@@ -12,4 +12,6 @@ export interface AnnouncementInput {
   kind: AnnouncementInputKind;
   /** @maxLength 2000 */
   cc?: string;
+  /** @minimum 1 */
+  emailGroupId?: number;
 }

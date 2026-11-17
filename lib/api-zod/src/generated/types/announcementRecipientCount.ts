@@ -7,5 +7,5 @@
  */
 
 export interface AnnouncementRecipientCount {
-  eligibleCount: number;
+  recipientCount: number;
 }

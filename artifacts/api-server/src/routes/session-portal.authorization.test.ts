@@ -455,7 +455,7 @@ describe("portal administrator access", () => {
       },
       {
         method: "GET",
-        path: "/admin/sessions/not-a-number/announcement-recipient-count",
+        path: "/admin/announcement-recipient-count?sessionId=12",
       },
       {
         method: "GET",

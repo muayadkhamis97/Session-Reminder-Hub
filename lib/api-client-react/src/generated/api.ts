@@ -44,6 +44,7 @@ import type {
   EmailGroupSendResult,
   EmailGroupSendSummary,
   EmailGroupUpdate,
+  GetAdminSessionAnnouncementRecipientCountParams,
   GmailConnectionStatus,
   HandleAdminGmailCallbackParams,
   HealthStatus,
@@ -1794,20 +1795,27 @@ export function useGetSessionAnalytics<TData = Awaited<ReturnType<typeof getSess
 
 
 
-export const getGetAdminSessionAnnouncementRecipientCountUrl = (id: number,) => {
+export const getGetAdminSessionAnnouncementRecipientCountUrl = (params: GetAdminSessionAnnouncementRecipientCountParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/sessions/${id}/announcement-recipient-count`
+  return stringifiedParams.length > 0 ? `/api/admin/announcement-recipient-count?${stringifiedParams}` : `/api/admin/announcement-recipient-count`
 }
 
 /**
- * @summary Count participants eligible for a session announcement
+ * @summary Count recipients eligible for a session announcement
  */
-export const getAdminSessionAnnouncementRecipientCount = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<AnnouncementRecipientCount> => {
+export const getAdminSessionAnnouncementRecipientCount = async (params: GetAdminSessionAnnouncementRecipientCountParams, options?: Parameters<typeof customFetch>[1]): Promise<AnnouncementRecipientCount> => {
 
-  return customFetch<AnnouncementRecipientCount>(getGetAdminSessionAnnouncementRecipientCountUrl(id),
+  return customFetch<AnnouncementRecipientCount>(getGetAdminSessionAnnouncementRecipientCountUrl(params),
   {
     ...options,
     method: 'GET'
@@ -1820,29 +1828,29 @@ export const getAdminSessionAnnouncementRecipientCount = async (id: number, opti
 
 
 
-export const getGetAdminSessionAnnouncementRecipientCountQueryKey = (id: number,) => {
+export const getGetAdminSessionAnnouncementRecipientCountQueryKey = (params?: GetAdminSessionAnnouncementRecipientCountParams,) => {
     return [
-    `/api/admin/sessions/${id}/announcement-recipient-count`
+    `/api/admin/announcement-recipient-count`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAdminSessionAnnouncementRecipientCountQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError = ErrorType<void>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetAdminSessionAnnouncementRecipientCountQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError = ErrorType<void>>(params: GetAdminSessionAnnouncementRecipientCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAdminSessionAnnouncementRecipientCountQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSessionAnnouncementRecipientCountQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>> = ({ signal }) => getAdminSessionAnnouncementRecipientCount(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>> = ({ signal }) => getAdminSessionAnnouncementRecipientCount(params, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
 export type GetAdminSessionAnnouncementRecipientCountQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>>
@@ -1850,7 +1858,7 @@ export type GetAdminSessionAnnouncementRecipientCountQueryError = ErrorType<void
 
 
 export function useGetAdminSessionAnnouncementRecipientCount<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError = ErrorType<void>>(
- id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>> & Pick<
+ params: GetAdminSessionAnnouncementRecipientCountParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>,
           TError,
@@ -1860,7 +1868,7 @@ export function useGetAdminSessionAnnouncementRecipientCount<TData = Awaited<Ret
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetAdminSessionAnnouncementRecipientCount<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError = ErrorType<void>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>> & Pick<
+ params: GetAdminSessionAnnouncementRecipientCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>,
           TError,
@@ -1870,19 +1878,19 @@ export function useGetAdminSessionAnnouncementRecipientCount<TData = Awaited<Ret
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useGetAdminSessionAnnouncementRecipientCount<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError = ErrorType<void>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params: GetAdminSessionAnnouncementRecipientCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Count participants eligible for a session announcement
+ * @summary Count recipients eligible for a session announcement
  */
 
 export function useGetAdminSessionAnnouncementRecipientCount<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError = ErrorType<void>>(
- id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params: GetAdminSessionAnnouncementRecipientCountParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementRecipientCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetAdminSessionAnnouncementRecipientCountQueryOptions(id,options)
+  const queryOptions = getGetAdminSessionAnnouncementRecipientCountQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
