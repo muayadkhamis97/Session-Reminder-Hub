@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "Session Portal"
+title = "Skills to work Sessions Hub | مهارات للعمل"
 description = "A bilingual Arabic and English portal for participants to register, see session updates, access recordings, and for administrators to manage sessions, reminders, and viewing activity."
 version = "1.0.0"
 id = "artifacts/session-portal"

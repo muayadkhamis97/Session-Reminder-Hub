@@ -208,6 +208,7 @@ function useLanguage() {
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    document.title = language === 'ar' ? 'مهارات للعمل' : 'Skills to work Sessions Hub';
   }, [language]);
   const toggleLanguage = () => {
     const next = language === 'en' ? 'ar' : 'en';
@@ -248,9 +249,9 @@ function TopBar({ language, onToggle }: { language: Language; onToggle: () => vo
         <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-primary p-1.5">
           <img src={`${basePath}/jusoor-mark.png`} alt="Jusoor" className="h-full w-full object-contain" />
         </span>
-        <span className="leading-tight">
-          <span className="block text-[15px] font-extrabold tracking-[.04em]">JUSOOR</span>
-          <span className="text-[10px] uppercase tracking-[.2em] text-muted-foreground">Learning together</span>
+        <span className="max-w-[150px] leading-tight md:max-w-[220px]">
+          <span className={`block text-[12px] font-extrabold tracking-tight sm:text-[13px] ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'مهارات للعمل' : 'Skills to work Sessions Hub'}</span>
+          <span className="hidden text-[9px] uppercase tracking-[.14em] text-muted-foreground sm:block">{isAr ? 'JUSOOR · التعلّم معًا' : 'JUSOOR · Learning together'}</span>
         </span>
       </Link>
       <nav className="hidden items-center gap-8 md:flex">
