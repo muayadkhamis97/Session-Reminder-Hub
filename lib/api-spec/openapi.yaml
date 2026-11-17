@@ -237,6 +237,26 @@ paths:
                 $ref: "#/components/schemas/SessionReminderStatus"
         "404":
           description: Session not found
+  /admin/sessions/{id}/reminders/retry:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: retryAdminSessionReminders
+      tags: [admin]
+      summary: Retry failed reminder deliveries for a session
+      responses:
+        "200":
+          description: Updated reminder delivery status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionReminderStatus"
+        "404":
+          description: Session not found
   /admin/announcements:
     post:
       operationId: sendAnnouncement

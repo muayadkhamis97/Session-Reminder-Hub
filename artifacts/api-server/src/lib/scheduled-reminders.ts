@@ -78,6 +78,104 @@ export async function queueParticipantReminderDeliveries(
     .onConflictDoNothing();
 }
 
+export async function retryFailedSessionReminderDeliveries(
+  session: Pick<
+    typeof sessionsTable.$inferSelect,
+    "id" | "titleEn" | "titleAr" | "startsAt" | "reminderScheduleKey"
+  >,
+): Promise<void> {
+  const { id: sessionId, reminderScheduleKey: scheduleKey, startsAt } = session;
+  if (!scheduleKey || !startsAt) return;
+
+  const failedDeliveries = await db
+    .select({
+      id: reminderDeliveriesTable.id,
+      participantId: participantsTable.id,
+      name: participantsTable.name,
+      email: participantsTable.email,
+      language: participantsTable.language,
+    })
+    .from(reminderDeliveriesTable)
+    .innerJoin(
+      participantsTable,
+      eq(reminderDeliveriesTable.participantId, participantsTable.id),
+    )
+    .where(
+      and(
+        eq(reminderDeliveriesTable.sessionId, sessionId),
+        eq(reminderDeliveriesTable.scheduleKey, scheduleKey),
+        eq(reminderDeliveriesTable.status, "failed"),
+      ),
+    );
+  if (!failedDeliveries.length) return;
+
+  let accessToken: string;
+  try {
+    accessToken = await getAccessToken();
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Gmail access is unavailable.";
+    await db
+      .update(reminderDeliveriesTable)
+      .set({ errorMessage: message })
+      .where(
+        and(
+          eq(reminderDeliveriesTable.sessionId, sessionId),
+          eq(reminderDeliveriesTable.scheduleKey, scheduleKey),
+          eq(reminderDeliveriesTable.status, "failed"),
+        ),
+      );
+    logger.warn(
+      { sessionId, error: message },
+      "Could not access Gmail to retry failed reminders",
+    );
+    return;
+  }
+
+  for (const delivery of failedDeliveries) {
+    const [claimed] = await db
+      .update(reminderDeliveriesTable)
+      .set({ status: "sending", errorMessage: null })
+      .where(
+        and(
+          eq(reminderDeliveriesTable.id, delivery.id),
+          eq(reminderDeliveriesTable.status, "failed"),
+        ),
+      )
+      .returning({ id: reminderDeliveriesTable.id });
+    if (!claimed) continue;
+
+    try {
+      await sendGmailMessage(
+        accessToken,
+        buildReminderMessage(delivery, {
+          id: sessionId,
+          titleEn: session.titleEn,
+          titleAr: session.titleAr,
+          startsAt,
+        }),
+      );
+      await db
+        .update(reminderDeliveriesTable)
+        .set({ status: "sent", sentAt: new Date(), errorMessage: null })
+        .where(eq(reminderDeliveriesTable.id, delivery.id));
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Gmail could not send this reminder.";
+      await db
+        .update(reminderDeliveriesTable)
+        .set({ status: "failed", errorMessage: message })
+        .where(eq(reminderDeliveriesTable.id, delivery.id));
+      logger.warn(
+        { sessionId, participantId: delivery.participantId, error: message },
+        "Could not retry scheduled participant reminder",
+      );
+    }
+  }
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => {
     const entities: Record<string, string> = {

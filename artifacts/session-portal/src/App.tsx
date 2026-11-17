@@ -41,6 +41,7 @@ import {
   type AdminAccessEntry,
   type Session,
   useRetryPortalAdminInvitation,
+  useRetryAdminSessionReminders,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -960,12 +961,15 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
 
 function ReminderStatusPanel({ session, language }: { session: Session; language: Language }) {
   const isAr = language === 'ar';
+  const queryClient = useQueryClient();
+  const [retryNotice, setRetryNotice] = useState('');
   const status = useGetAdminSessionReminderStatus(session.id, {
     query: {
       queryKey: getGetAdminSessionReminderStatusQueryKey(session.id),
       refetchInterval: 60_000,
     },
   });
+  const retryFailed = useRetryAdminSessionReminders();
   if (status.isLoading) return <p className="mt-3 text-[11px] text-muted-foreground">{isAr ? 'جارٍ تحميل حالة التذكير…' : 'Loading reminder status…'}</p>;
   if (status.isError || !status.data) return <p className="mt-3 text-[11px] text-destructive">{isAr ? 'تعذّر تحميل حالة التذكير.' : 'Reminder status could not be loaded.'}</p>;
   const data = status.data;
@@ -994,6 +998,30 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
         <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${countStyles[delivery.status]}`}>{statusLabels[delivery.status]}</span>
       </li>)}
     </ul>}
+    {data.failedCount > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+      <button
+        type="button"
+        onClick={() => retryFailed.mutate({ id: session.id }, {
+          onSuccess: (result) => {
+            setRetryNotice(isAr
+              ? `اكتملت إعادة المحاولة. أُرسل ${result.sentCount} وبقي ${result.failedCount} فاشلًا.`
+              : `Retry finished. ${result.sentCount} sent; ${result.failedCount} still failed.`);
+            queryClient.setQueryData(getGetAdminSessionReminderStatusQueryKey(session.id), result);
+            void queryClient.invalidateQueries({ queryKey: getGetAdminSessionReminderStatusQueryKey(session.id) });
+          },
+          onError: () => setRetryNotice(isAr
+            ? 'تعذّرت إعادة المحاولة. يرجى المحاولة مرة أخرى.'
+            : 'Could not retry failed reminders. Please try again.'),
+        })}
+        disabled={retryFailed.isPending}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
+        data-testid={`button-retry-reminders-${session.id}`}
+      >
+        {retryFailed.isPending && <LoaderCircle size={12} className="animate-spin" />}
+        {isAr ? `إعادة إرسال الفاشل (${data.failedCount})` : `Retry failed (${data.failedCount})`}
+      </button>
+      {retryNotice && <span role="status" className="text-[10px] text-muted-foreground" data-testid={`status-retry-reminders-${session.id}`}>{retryNotice}</span>}
+    </div>}
   </div>;
 }
 

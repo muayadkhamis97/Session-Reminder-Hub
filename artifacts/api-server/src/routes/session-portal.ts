@@ -11,6 +11,7 @@ import {
   GetAdminOverviewResponse,
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
+  RetryAdminSessionRemindersParams,
   GetSessionAnalyticsParams,
   GetSessionAnalyticsResponse,
   GetSessionParams,
@@ -69,6 +70,7 @@ import {
   getReminderScheduledFor,
   queueParticipantReminderDeliveries,
   queueSessionReminderDeliveries,
+  retryFailedSessionReminderDeliveries,
 } from "../lib/scheduled-reminders";
 import { requirePortalAdmin as requireAdmin } from "../middlewares/requirePortalAdmin";
 
@@ -1441,6 +1443,62 @@ router.get(
   },
 );
 
+async function getSessionReminderStatus(session: PortalSession) {
+  const rows =
+    session.reminderEnabled && session.reminderScheduleKey
+      ? await db
+          .select({
+            participantId: participantsTable.id,
+            name: participantsTable.name,
+            email: participantsTable.email,
+            status: reminderDeliveriesTable.status,
+            sentAt: reminderDeliveriesTable.sentAt,
+          })
+          .from(reminderDeliveriesTable)
+          .innerJoin(
+            participantsTable,
+            eq(reminderDeliveriesTable.participantId, participantsTable.id),
+          )
+          .where(
+            and(
+              eq(reminderDeliveriesTable.sessionId, session.id),
+              eq(
+                reminderDeliveriesTable.scheduleKey,
+                session.reminderScheduleKey,
+              ),
+            ),
+          )
+          .orderBy(asc(participantsTable.name))
+      : [];
+  const deliveries = rows.map((row) => ({
+    participantId: row.participantId,
+    name: row.name,
+    email: row.email,
+    status:
+      row.status === "sent" || row.status === "failed"
+        ? row.status
+        : ("pending" as const),
+    sentAt: row.sentAt,
+  }));
+  const scheduledFor =
+    session.reminderEnabled && session.startsAt
+      ? getReminderScheduledFor(
+          session.startsAt,
+          session.reminderLeadMinutes,
+        )
+      : null;
+  return GetAdminSessionReminderStatusResponse.parse({
+    enabled: session.reminderEnabled,
+    leadMinutes: session.reminderLeadMinutes,
+    scheduledFor,
+    pendingCount: deliveries.filter((item) => item.status === "pending")
+      .length,
+    sentCount: deliveries.filter((item) => item.status === "sent").length,
+    failedCount: deliveries.filter((item) => item.status === "failed").length,
+    deliveries,
+  });
+}
+
 router.get(
   "/admin/sessions/:id/reminders",
   requireAdmin,
@@ -1458,66 +1516,29 @@ router.get(
       res.status(404).json({ error: "Session not found." });
       return;
     }
+    res.json(await getSessionReminderStatus(session));
+  },
+);
 
-    const rows =
-      session.reminderEnabled && session.reminderScheduleKey
-        ? await db
-            .select({
-              participantId: participantsTable.id,
-              name: participantsTable.name,
-              email: participantsTable.email,
-              status: reminderDeliveriesTable.status,
-              sentAt: reminderDeliveriesTable.sentAt,
-            })
-            .from(reminderDeliveriesTable)
-            .innerJoin(
-              participantsTable,
-              eq(
-                reminderDeliveriesTable.participantId,
-                participantsTable.id,
-              ),
-            )
-            .where(
-              and(
-                eq(reminderDeliveriesTable.sessionId, session.id),
-                eq(
-                  reminderDeliveriesTable.scheduleKey,
-                  session.reminderScheduleKey,
-                ),
-              ),
-            )
-            .orderBy(asc(participantsTable.name))
-        : [];
-    const deliveries = rows.map((row) => ({
-      participantId: row.participantId,
-      name: row.name,
-      email: row.email,
-      status:
-        row.status === "sent" || row.status === "failed"
-          ? row.status
-          : ("pending" as const),
-      sentAt: row.sentAt,
-    }));
-    const scheduledFor =
-      session.reminderEnabled && session.startsAt
-        ? getReminderScheduledFor(
-            session.startsAt,
-            session.reminderLeadMinutes,
-          )
-        : null;
-    res.json(
-      GetAdminSessionReminderStatusResponse.parse({
-        enabled: session.reminderEnabled,
-        leadMinutes: session.reminderLeadMinutes,
-        scheduledFor,
-        pendingCount: deliveries.filter((item) => item.status === "pending")
-          .length,
-        sentCount: deliveries.filter((item) => item.status === "sent").length,
-        failedCount: deliveries.filter((item) => item.status === "failed")
-          .length,
-        deliveries,
-      }),
-    );
+router.post(
+  "/admin/sessions/:id/reminders/retry",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = RetryAdminSessionRemindersParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [session] = await db
+      .select()
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, params.data.id));
+    if (!session) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+    await retryFailedSessionReminderDeliveries(session);
+    res.json(await getSessionReminderStatus(session));
   },
 );
 

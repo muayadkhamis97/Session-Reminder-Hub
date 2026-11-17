@@ -375,6 +375,30 @@ export const GetAdminSessionReminderStatusResponse = zod.object({
 
 
 /**
+ * @summary Retry failed reminder deliveries for a session
+ */
+export const RetryAdminSessionRemindersParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const RetryAdminSessionRemindersResponse = zod.object({
+  "enabled": zod.boolean(),
+  "leadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "scheduledFor": zod.coerce.date().nullable(),
+  "pendingCount": zod.number().int(),
+  "sentCount": zod.number().int(),
+  "failedCount": zod.number().int(),
+  "deliveries": zod.array(zod.object({
+  "participantId": zod.number().int(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed']),
+  "sentAt": zod.coerce.date().nullable()
+}))
+})
+
+
+/**
  * @summary Send a reminder or recording announcement
  */
 export const SendAnnouncementBody = zod.object({

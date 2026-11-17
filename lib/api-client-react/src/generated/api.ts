@@ -1307,6 +1307,80 @@ export function useGetAdminSessionReminderStatus<TData = Awaited<ReturnType<type
 
 
 
+export const getRetryAdminSessionRemindersUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/sessions/${id}/reminders/retry`
+}
+
+/**
+ * @summary Retry failed reminder deliveries for a session
+ */
+export const retryAdminSessionReminders = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SessionReminderStatus> => {
+
+  return customFetch<SessionReminderStatus>(getRetryAdminSessionRemindersUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRetryAdminSessionRemindersMutationKey = () => ['retryAdminSessionReminders'] as const;
+
+export const getRetryAdminSessionRemindersMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryAdminSessionReminders>>, TError,RetryAdminSessionRemindersMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryAdminSessionReminders>>, TError,RetryAdminSessionRemindersMutationVariables, TContext> => {
+
+const mutationKey = getRetryAdminSessionRemindersMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryAdminSessionReminders>>, RetryAdminSessionRemindersMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  retryAdminSessionReminders(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryAdminSessionRemindersMutationResult = NonNullable<Awaited<ReturnType<typeof retryAdminSessionReminders>>>
+
+    export type RetryAdminSessionRemindersMutationError = ErrorType<void>
+    export type RetryAdminSessionRemindersMutationVariables = {id: number}
+
+    /**
+ * @summary Retry failed reminder deliveries for a session
+ */
+export const useRetryAdminSessionReminders = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryAdminSessionReminders>>, TError,RetryAdminSessionRemindersMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryAdminSessionReminders>>,
+        TError,
+        RetryAdminSessionRemindersMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryAdminSessionRemindersMutationOptions(options), queryClient);
+    }
+
 export const getSendAnnouncementUrl = () => {
 
 

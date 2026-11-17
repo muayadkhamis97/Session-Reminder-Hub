@@ -226,9 +226,15 @@ describe("portal administrator access", () => {
       "non-admin",
       { email: "new-admin@example.com" },
     );
+    const reminderRetryResponse = await request(
+      "POST",
+      "/admin/sessions/1/reminders/retry",
+      "non-admin",
+    );
 
     expect(listResponse.status).toBe(403);
     expect(inviteResponse.status).toBe(403);
+    expect(reminderRetryResponse.status).toBe(403);
     expect(mocks.listTeamRecords).not.toHaveBeenCalled();
     expect(mocks.createInvitation).not.toHaveBeenCalled();
   });
