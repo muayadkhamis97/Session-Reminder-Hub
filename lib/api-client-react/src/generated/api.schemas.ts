@@ -189,11 +189,24 @@ export const ParticipantLanguage = {
   ar: 'ar',
 } as const;
 
+export type ParticipantApprovalStatus = typeof ParticipantApprovalStatus[keyof typeof ParticipantApprovalStatus];
+
+
+export const ParticipantApprovalStatus = {
+  pending: 'pending',
+  approved: 'approved',
+} as const;
+
 export interface Participant {
   id: number;
   name: string;
   email: string;
   language: ParticipantLanguage;
+  approvalStatus: ParticipantApprovalStatus;
+  /** @nullable */
+  verifiedAt: string | null;
+  /** @nullable */
+  verificationRequestedAt: string | null;
   createdAt: string;
 }
 

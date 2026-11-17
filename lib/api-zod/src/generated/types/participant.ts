@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ParticipantApprovalStatus } from './participantApprovalStatus';
 import type { ParticipantLanguage } from './participantLanguage';
 
 export interface Participant {
@@ -12,5 +13,10 @@ export interface Participant {
   name: string;
   email: string;
   language: ParticipantLanguage;
+  approvalStatus: ParticipantApprovalStatus;
+  /** @nullable */
+  verifiedAt: Date | null;
+  /** @nullable */
+  verificationRequestedAt: Date | null;
   createdAt: Date;
 }

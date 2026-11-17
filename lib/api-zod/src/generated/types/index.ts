@@ -30,6 +30,7 @@ export * from './handleAdminGmailCallbackParams';
 export * from './healthStatus';
 export * from './participant';
 export * from './participantAccess';
+export * from './participantApprovalStatus';
 export * from './participantInput';
 export * from './participantInputLanguage';
 export * from './participantLanguage';

@@ -44,6 +44,10 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Session"
+        "401":
+          description: Approved participant or administrator access required
+        "403":
+          description: Administrator access required
     post:
       operationId: createSession
       tags: [admin]
@@ -81,6 +85,10 @@ paths:
                 $ref: "#/components/schemas/Session"
         "404":
           description: Session not found
+        "401":
+          description: Approved participant or administrator access required
+        "403":
+          description: Administrator access required
     patch:
       operationId: updateSession
       tags: [admin]
@@ -197,6 +205,32 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Participant"
+  /admin/participants/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: approveAdminParticipant
+      tags: [admin]
+      summary: Approve a participant and email an access link
+      responses:
+        "200":
+          description: Participant approved and access link sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Participant"
+        "404":
+          description: Participant not found
+        "409":
+          description: Access link was recently sent or participant is already active
+        "502":
+          description: Gmail could not send the access link
+        "503":
+          description: Gmail is not connected
   /admin/sessions/{id}/analytics:
     parameters:
       - name: id
@@ -665,8 +699,11 @@ components:
         name: { type: string }
         email: { type: string, format: email }
         language: { type: string, enum: [en, ar] }
+        approvalStatus: { type: string, enum: [pending, approved] }
+        verifiedAt: { type: [string, "null"], format: date-time }
+        verificationRequestedAt: { type: [string, "null"], format: date-time }
         createdAt: { type: string, format: date-time }
-      required: [id, name, email, language, createdAt]
+      required: [id, name, email, language, approvalStatus, verifiedAt, verificationRequestedAt, createdAt]
     ParticipantInput:
       type: object
       properties:

@@ -7,10 +7,30 @@ const mocks = vi.hoisted(() => {
     users: new Map<string, unknown>(),
     accessRecords: [] as Array<Record<string, unknown>>,
     teamRecords: [] as Array<Record<string, unknown>>,
+    insertedParticipantValues: null as Record<string, unknown> | null,
   };
 
   return {
     state,
+    insert: vi.fn(() => {
+      const query = {
+        values: vi.fn((values: Record<string, unknown>) => {
+          mocks.state.insertedParticipantValues = values;
+          return query;
+        }),
+        returning: vi.fn(async () => [
+          {
+            id: 321,
+            ...mocks.state.insertedParticipantValues,
+            approvalStatus: "pending",
+            verifiedAt: null,
+            verificationRequestedAt: null,
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          },
+        ]),
+      };
+      return query;
+    }),
     listTeamRecords: vi.fn(async () => state.teamRecords),
     select: vi.fn(() => {
       const query = {
@@ -49,7 +69,7 @@ vi.mock("@clerk/express", () => ({
 
 vi.mock("@workspace/db", async () => {
   const schema = await import("@workspace/db/schema");
-  return { ...schema, db: { select: mocks.select } };
+  return { ...schema, db: { select: mocks.select, insert: mocks.insert } };
 });
 
 import sessionPortalRouter from "./session-portal";
@@ -121,6 +141,8 @@ describe("portal administrator access", () => {
     mocks.state.users.clear();
     mocks.state.accessRecords = [];
     mocks.state.teamRecords = [];
+    mocks.state.insertedParticipantValues = null;
+    mocks.insert.mockClear();
     mocks.select.mockClear();
     mocks.listTeamRecords.mockClear();
     mocks.getUser.mockClear();
@@ -133,6 +155,33 @@ describe("portal administrator access", () => {
 
   afterEach(() => {
     delete process.env.PORTAL_ADMIN_EMAIL;
+  });
+
+  it("hides session lists and details from visitors without approved access", async () => {
+    const listResponse = await request("GET", "/sessions");
+    const detailResponse = await request("GET", "/sessions/1");
+
+    expect(listResponse.status).toBe(401);
+    expect(detailResponse.status).toBe(401);
+  });
+
+  it("stores new registrations as pending without requiring Gmail", async () => {
+    const response = await request("POST", "/participants", undefined, {
+      name: "New Participant",
+      email: "new-participant@example.com",
+      language: "en",
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.state.insertedParticipantValues).toMatchObject({
+      name: "New Participant",
+      email: "new-participant@example.com",
+      language: "en",
+      approvalStatus: "pending",
+    });
+    await expect(response.json()).resolves.toMatchObject({
+      message: expect.stringContaining("If approved"),
+    });
   });
 
   it("denies a regular signed-in user", async () => {

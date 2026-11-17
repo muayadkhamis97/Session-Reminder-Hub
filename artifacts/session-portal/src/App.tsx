@@ -32,6 +32,7 @@ import {
   useHealthCheck,
   useListParticipants,
   useListSessions,
+  useApproveAdminParticipant,
   useRecordViewingTime,
   useRegisterParticipant,
   useVerifyParticipantAccess,
@@ -135,6 +136,10 @@ const copy = {
     joining: 'Saving your place…',
     registered: 'You’re on the list',
     registeredBody: 'Your email is verified. Session updates will arrive in your inbox.',
+    pendingApproval: 'Your request is with the program team',
+    pendingApprovalBody: 'We’ve received your registration request. The session schedule and recordings will become available after approval. An access link will be emailed only after a program administrator approves your request.',
+    approvalRequired: 'The session schedule is for approved participants.',
+    approvalRequiredBody: 'Request access above. The program team will review it, then email your access link if approved.',
     verifyNeeded: 'Check your inbox',
     verifyBody: 'Open the link we emailed you to verify your address and start recording viewing activity.',
     verifySuccess: 'Your email is verified. You can now view session recordings.',
@@ -176,6 +181,10 @@ const copy = {
     joining: 'جارٍ حفظ التسجيل…',
     registered: 'تم تسجيلك',
     registeredBody: 'تم تأكيد بريدك الإلكتروني. ستصلك تحديثات الجلسات عبر بريدك الإلكتروني.',
+    pendingApproval: 'طلبك لدى فريق البرنامج',
+    pendingApprovalBody: 'وصلنا طلب تسجيلك. ستظهر الجلسات والتسجيلات بعد الموافقة. لن نرسل رابط الدخول إلى بريدك الإلكتروني إلا بعد موافقة أحد مسؤولي البرنامج.',
+    approvalRequired: 'جدول الجلسات مخصص للمشاركين الذين تمت الموافقة عليهم.',
+    approvalRequiredBody: 'أرسل طلب الدخول أعلاه. سيراجعه فريق البرنامج، ثم يرسل رابط الدخول عبر البريد الإلكتروني عند الموافقة.',
     verifyNeeded: 'تحقق من بريدك الإلكتروني',
     verifyBody: 'افتح الرابط الذي أرسلناه إليك لتأكيد بريدك وبدء تسجيل نشاط المشاهدة.',
     verifySuccess: 'تم تأكيد بريدك الإلكتروني. يمكنك الآن مشاهدة تسجيلات الجلسات.',
@@ -243,6 +252,36 @@ function getStoredParticipant() {
       ? parsed as { name: string; email: string; accessToken: string }
       : null;
   } catch { return null; }
+}
+
+function useParticipantAccess() {
+  const queryClient = useQueryClient();
+  const [participant, setParticipant] = useState(() => getStoredParticipant());
+  useEffect(() => {
+    const refreshParticipant = () => setParticipant(getStoredParticipant());
+    window.addEventListener('session-portal-participant-change', refreshParticipant);
+    return () => window.removeEventListener('session-portal-participant-change', refreshParticipant);
+  }, []);
+  useEffect(() => {
+    if (participant?.accessToken) {
+      void queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
+      void queryClient.invalidateQueries({ predicate: (query) => {
+        const key = query.queryKey[0];
+        return typeof key === 'string' && key.startsWith('/api/sessions/');
+      } });
+      return;
+    }
+    queryClient.removeQueries({ predicate: (query) => {
+      const key = query.queryKey[0];
+      return typeof key === 'string' && (key === '/api/sessions' || key.startsWith('/api/sessions/'));
+    } });
+  }, [participant?.accessToken, queryClient]);
+  return participant;
+}
+
+function clearParticipantAccess() {
+  localStorage.removeItem('session-portal-participant');
+  window.dispatchEvent(new Event('session-portal-participant-change'));
 }
 
 function TopBar({ language, onToggle }: { language: Language; onToggle: () => void }) {
@@ -321,10 +360,10 @@ function RegistrationCard({ language }: { language: Language }) {
       onError: () => setFormError(t.error),
     });
   };
-  if (pendingVerification) return <div className="relative overflow-hidden rounded-[1.5rem] bg-primary p-7 text-primary-foreground sm:p-8" data-testid="status-registration-verification">
+  if (pendingVerification) return <div className="relative overflow-hidden rounded-[1.5rem] bg-primary p-7 text-primary-foreground sm:p-8" data-testid="status-registration-pending-approval">
     <div className="flex items-start gap-4">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15"><Mail size={18} /></span>
-      <div><p className="font-semibold">{t.verifyNeeded}</p><p className="mt-2 text-sm leading-6 text-primary-foreground/75">{t.verifyBody}</p>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15"><Clock3 size={18} /></span>
+      <div><p className="font-semibold">{t.pendingApproval}</p><p className="mt-2 text-sm leading-6 text-primary-foreground/75">{t.pendingApprovalBody}</p>
         <p className="mt-2 break-all text-xs text-primary-foreground/80">{pendingVerification.email}</p>
         <button className="mt-4 text-xs underline underline-offset-4 opacity-80 hover:opacity-100" onClick={() => setPendingVerification(null)}>{language === 'ar' ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}</button>
       </div>
@@ -335,7 +374,7 @@ function RegistrationCard({ language }: { language: Language }) {
     <div className="flex items-start gap-4">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15"><Check size={19} /></span>
       <div><p className="font-semibold">{t.registered}, {registered.name.split(' ')[0]}.</p><p className="mt-2 max-w-sm text-sm leading-6 text-primary-foreground/75">{t.registeredBody}</p>
-        <button className="mt-4 text-xs underline underline-offset-4 opacity-80 hover:opacity-100" onClick={() => { localStorage.removeItem('session-portal-participant'); setRegistered(null); }}>{language === 'ar' ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}</button>
+        <button className="mt-4 text-xs underline underline-offset-4 opacity-80 hover:opacity-100" onClick={() => { clearParticipantAccess(); setRegistered(null); }}>{language === 'ar' ? 'استخدام بريد إلكتروني آخر' : 'Use a different email'}</button>
       </div>
     </div>
   </div>;
@@ -352,7 +391,7 @@ function RegistrationCard({ language }: { language: Language }) {
         {register.isPending ? t.joining : t.join} <ArrowRight size={16} className={language === 'ar' ? 'rotate-180' : ''} />
       </button>
     </form>
-    <p className="mt-4 text-center text-[11px] leading-5 text-muted-foreground">{language === 'ar' ? 'لا تحتاج إلى إنشاء حساب. سنرسل رابطًا لتأكيد بريدك قبل تسجيل نشاط المشاهدة.' : 'No account needed. We’ll email a link to verify your address before viewing activity is recorded.'}</p>
+    <p className="mt-4 text-center text-[11px] leading-5 text-muted-foreground">{language === 'ar' ? 'لا تحتاج إلى إنشاء حساب. يراجع فريق البرنامج طلبك، ويُرسل رابط الدخول بعد الموافقة.' : 'No account needed. The program team reviews your request; an access link is emailed after approval.'}</p>
   </div>;
 }
 
@@ -389,9 +428,14 @@ function SessionCard({ session, language, index = 0 }: { session: Session; langu
 
 function HomePage() {
   const { language, toggleLanguage, t, dir } = useLanguage();
-  const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
+  const participant = useParticipantAccess();
+  const hasAccess = Boolean(participant?.accessToken);
+  const sessions = useListSessions({
+    query: { queryKey: getListSessionsQueryKey(), enabled: hasAccess },
+    request: hasAccess ? { headers: { Authorization: `Bearer ${participant?.accessToken}` } } : undefined,
+  });
   useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), staleTime: 60_000 } });
-  const sessionList = sessions.data || [];
+  const sessionList = hasAccess ? sessions.data || [] : [];
   const upcoming = useMemo(() => sessionList.filter((item) => !isSessionPast(item)).sort((a, b) => getSessionSortTime(a) - getSessionSortTime(b)), [sessionList]);
   const recordings = useMemo(() => sessionList.filter((item) => Boolean(item.recordingUrl)).sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)), [sessionList]);
   const pastWithoutRecording = useMemo(() => sessionList.filter((item) => isSessionPast(item) && !item.recordingUrl).sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)), [sessionList]);
@@ -407,7 +451,7 @@ function HomePage() {
         <div className="mb-7 flex items-center gap-3"><span className="h-px w-8 bg-white/80" /><p className="text-[10px] font-semibold uppercase tracking-[.23em] text-white">{t.eyebrow}</p></div>
         <h1 className={`max-w-[730px] whitespace-pre-line text-[clamp(3rem,6vw,5.4rem)] font-extrabold leading-[.99] tracking-[-.075em] text-white ${language === 'ar' ? 'font-arabic leading-[1.3] tracking-[-.05em]' : ''}`} data-testid="text-hero-title">{t.title}</h1>
         <p className={`mt-7 max-w-[490px] text-base leading-7 text-white/85 sm:text-lg sm:leading-8 ${language === 'ar' ? 'font-arabic' : ''}`}>{t.intro}</p>
-        <div className="mt-8 flex flex-wrap items-center gap-4 text-xs text-white/85"><span className="flex items-center gap-2"><Sparkles size={14} className="text-white" /> {language === 'ar' ? 'لقاءات حيّة وتعلّم مشترك' : 'Live gatherings, shared learning'}</span><span className="hidden h-1 w-1 rounded-full bg-white/80 sm:block" /><span>{language === 'ar' ? 'للجميع، دون حساب' : 'Open to all, no account needed'}</span></div>
+        <div className="mt-8 flex flex-wrap items-center gap-4 text-xs text-white/85"><span className="flex items-center gap-2"><Sparkles size={14} className="text-white" /> {language === 'ar' ? 'لقاءات حيّة وتعلّم مشترك' : 'Live gatherings, shared learning'}</span><span className="hidden h-1 w-1 rounded-full bg-white/80 sm:block" /><span>{language === 'ar' ? 'أرسل طلبًا دون إنشاء حساب' : 'Request access, no account needed'}</span></div>
       </div>
       <div className="relative mx-auto w-full max-w-[480px] md:ml-auto">
         <div className="relative">
@@ -423,6 +467,7 @@ function HomePage() {
 
     <section className="relative bg-[#f3f3f3] py-16 md:py-20" id="sessions">
       <div className="mx-auto max-w-[1320px] px-5 md:px-10">
+        {hasAccess ? <>
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div><p className="text-[10px] font-semibold uppercase tracking-[.21em] text-accent">{language === 'ar' ? 'على طاولتنا' : 'On the table'}</p><h2 className={`mt-2 text-3xl font-semibold tracking-[-.06em] sm:text-4xl ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessions}</h2><p className={`mt-2 text-sm text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessionsIntro}</p></div>
           <span className="font-mono text-[10px] uppercase tracking-[.14em] text-muted-foreground">{String(sessionList.length).padStart(2, '0')} {language === 'ar' ? 'جلسات' : 'sessions'}</span>
@@ -436,12 +481,17 @@ function HomePage() {
                    <div className="grid gap-4 md:grid-cols-2">{pastWithoutRecording.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>
                  </section>}
                </>}
+        </> : <div className="mx-auto max-w-2xl rounded-[1.4rem] border border-border bg-background px-6 py-10 text-center" data-testid="status-sessions-access-required">
+          <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><LockKeyhole size={20} /></span>
+          <h2 className={`text-xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.approvalRequired}</h2>
+          <p className={`mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.approvalRequiredBody}</p>
+        </div>}
       </div>
     </section>
     <section className="mx-auto grid max-w-[1320px] gap-8 px-5 py-16 md:grid-cols-[.6fr_1fr] md:px-10 md:py-24">
       <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-accent">{language === 'ar' ? 'كيف نلتقي' : 'How we gather'}</p><h2 className={`mt-3 max-w-sm text-3xl font-semibold leading-tight tracking-[-.06em] sm:text-4xl ${language === 'ar' ? 'font-arabic leading-[1.5]' : ''}`}>{language === 'ar' ? 'مساحة تتّسع للأسئلة والأفكار.' : 'Room for questions, ideas, and each other.'}</h2></div>
       <div className="grid gap-7 sm:grid-cols-2">
-        <div className="border-t border-border pt-5"><span className="font-mono text-xs text-accent">01 /</span><h3 className={`mt-4 font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'سجّل ببساطة' : 'A simple hello'}</h3><p className={`mt-2 text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'اسمك وبريدك الإلكتروني يكفيان لتكون جزءًا من البرنامج.' : 'Your name and email are all it takes to be part of the program.'}</p></div>
+        <div className="border-t border-border pt-5"><span className="font-mono text-xs text-accent">01 /</span><h3 className={`mt-4 font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'اطلب الانضمام ببساطة' : 'A simple request'}</h3><p className={`mt-2 text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'أرسل اسمك وبريدك الإلكتروني ليطّلع فريق البرنامج على طلبك.' : 'Share your name and email so the program team can review your request.'}</p></div>
         <div className="border-t border-border pt-5"><span className="font-mono text-xs text-accent">02 /</span><h3 className={`mt-4 font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'عد إلى ما فاتك' : 'Catch up, anytime'}</h3><p className={`mt-2 text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'نضيف تسجيلات الجلسات هنا لتشاهدها في الوقت الذي يناسبك.' : 'Session recordings live here, ready when you are.'}</p></div>
       </div>
     </section>
@@ -453,9 +503,13 @@ function SessionPage() {
   const { id: rawId } = useParams<{ id: string }>();
   const id = Number(rawId);
   const { language, toggleLanguage, t, dir } = useLanguage();
-  const sessionQuery = useGetSession(id, { query: { enabled: Number.isFinite(id) && id > 0, queryKey: getGetSessionQueryKey(id) } });
+  const participant = useParticipantAccess();
+  const hasAccess = Boolean(participant?.accessToken);
+  const sessionQuery = useGetSession(id, {
+    query: { enabled: hasAccess && Number.isFinite(id) && id > 0, queryKey: getGetSessionQueryKey(id) },
+    request: hasAccess ? { headers: { Authorization: `Bearer ${participant?.accessToken}` } } : undefined,
+  });
   const session = sessionQuery.data;
-  const participant = getStoredParticipant();
   const recordTime = useRecordViewingTime();
   const mutateRef = useRef(recordTime.mutate);
   mutateRef.current = recordTime.mutate;
@@ -476,6 +530,14 @@ function SessionPage() {
   const delivery = session ? getSessionDeliveryType(session, language) : '';
   const venue = session ? getSessionVenue(session, language) : '';
   const embedUrl = session?.recordingUrl?.replace(/\/view(?:\?.*)?$/, '/preview') || '';
+  if (!hasAccess) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
+    <main className="mx-auto flex min-h-[55vh] max-w-3xl flex-col items-center justify-center px-5 py-16 text-center" data-testid="status-session-access-required">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary text-primary"><LockKeyhole size={22} /></span>
+      <h1 className={`mt-5 text-2xl font-semibold tracking-tight ${language === 'ar' ? 'font-arabic' : ''}`}>{t.approvalRequired}</h1>
+      <p className={`mt-3 max-w-xl text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.approvalRequiredBody}</p>
+      <Link href="/" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-semibold text-primary-foreground no-underline">{language === 'ar' ? 'العودة إلى التسجيل' : 'Back to registration'} <ArrowRight size={14} className={language === 'ar' ? 'rotate-180' : ''} /></Link>
+    </main>
+  </PageFrame>;
   if (sessionQuery.isLoading) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-20"><div className="h-10 w-2/3 animate-pulse rounded bg-secondary" /><div className="mt-8 aspect-video animate-pulse rounded-3xl bg-secondary" /></div></PageFrame>;
   if (sessionQuery.isError || !session) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-14"><ErrorLine language={language} onRetry={() => void sessionQuery.refetch()} /></div></PageFrame>;
   return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
@@ -564,6 +626,7 @@ function AdminArea({ language }: { language: Language }) {
   const deleteSession = useDeleteSession();
   const sendAnnouncement = useSendAnnouncement();
   const disconnectGmail = useDisconnectAdminGmail();
+  const approveParticipant = useApproveAdminParticipant();
   const [, setLocation] = useLocation();
   const allSessions = sessions.data || [];
   const allParticipants = participants.data || [];
@@ -594,6 +657,20 @@ function AdminArea({ language }: { language: Language }) {
     void queryClient.invalidateQueries({ queryKey: getGetAdminGmailStatusQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
+  };
+  const approveAndSendParticipantLink = (personId: number, resend: boolean) => {
+    approveParticipant.mutate({ id: personId }, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
+        setNotice(language === 'ar'
+          ? (resend ? 'تم إرسال رابط دخول جديد إلى بريد المشارك.' : 'تمت الموافقة وإرسال رابط الدخول إلى بريد المشارك.')
+          : (resend ? 'A new access link was sent to the participant.' : 'Participant approved and access link sent.'));
+      },
+      onError: () => {
+        void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
+        setNotice(language === 'ar' ? 'تعذّر إرسال رابط الدخول. يرجى المحاولة مرة أخرى.' : 'The access link could not be sent. Please try again.');
+      },
+    });
   };
   const importWorkshopSchedule = async () => {
     if (isImportingSchedule || sessions.isLoading || sessions.isError) return;
@@ -728,9 +805,27 @@ function AdminArea({ language }: { language: Language }) {
 
     {tab === 'participants' && <section className="page-in pt-7">
       <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'المشاركون' : 'People in the room'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'مسجّلون بالبريد الإلكتروني دون الحاجة إلى حساب.' : 'Registered by email; no participant accounts are created.'}</p></div><label className="relative block w-full sm:max-w-[260px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={language === 'ar' ? 'ابحث عن مشارك' : 'Find a participant'} className="h-10 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-xs" data-testid="input-search-participants" /></label></div>
-      {participants.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل المشاركين…' : 'Loading participants…'} /> : filteredParticipants.length === 0 ? <EmptyPanel language={language} text={search ? (language === 'ar' ? 'لا توجد نتائج لهذا البحث.' : 'No participants match that search.') : (language === 'ar' ? 'سيظهر المشاركون بعد التسجيل.' : 'Participants will appear here as they register.')} /> :
-        <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.2fr_1.5fr_.5fr_.8fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground sm:grid"><span>{language === 'ar' ? 'الاسم' : 'Name'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'اللغة' : 'Language'}</span><span>{language === 'ar' ? 'تاريخ التسجيل' : 'Joined'}</span></div>
-          {filteredParticipants.map((person) => <div key={person.id} className="grid gap-2 border-t border-border px-5 py-4 first:border-0 sm:grid-cols-[1.2fr_1.5fr_.5fr_.8fr] sm:items-center sm:gap-4" data-testid={`row-participant-${person.id}`}><span className="text-sm font-semibold">{person.name}</span><a href={`mailto:${person.email}`} className="text-xs text-primary no-underline hover:underline">{person.email}</a><span className="text-[10px] font-mono uppercase text-muted-foreground">{person.language}</span><span className="text-xs text-muted-foreground">{formatDate(person.createdAt, language, false)}</span></div>)}
+      {participants.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل المشاركين…' : 'Loading participants…'} /> : participants.isError ? <ErrorLine language={language} onRetry={() => void participants.refetch()} /> : filteredParticipants.length === 0 ? <EmptyPanel language={language} text={search ? (language === 'ar' ? 'لا توجد نتائج لهذا البحث.' : 'No participants match that search.') : (language === 'ar' ? 'سيظهر المشاركون بعد التسجيل.' : 'Participants will appear here as they register.')} /> :
+        <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.1fr_1.35fr_.9fr_.7fr_1.25fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground lg:grid"><span>{language === 'ar' ? 'الاسم' : 'Name'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'الحالة' : 'Status'}</span><span>{language === 'ar' ? 'اللغة' : 'Language'}</span><span>{language === 'ar' ? 'الإجراء' : 'Action'}</span></div>
+          {filteredParticipants.map((person) => {
+            const pending = person.approvalStatus === 'pending';
+            const active = Boolean(person.verifiedAt);
+            const statusLabel = pending
+              ? (language === 'ar' ? 'بانتظار الموافقة' : 'Pending approval')
+              : active
+                ? (language === 'ar' ? 'نشط · تم التحقق' : 'Active · verified')
+                : (language === 'ar' ? 'تمت الموافقة · بانتظار التحقق' : 'Approved · not verified');
+            return <div key={person.id} className="grid gap-2 border-t border-border px-5 py-4 first:border-0 lg:grid-cols-[1.1fr_1.35fr_.9fr_.7fr_1.25fr] lg:items-center lg:gap-4" data-testid={`row-participant-${person.id}`}>
+              <span className="text-sm font-semibold">{person.name}</span>
+              <a href={`mailto:${person.email}`} className="text-xs text-primary no-underline hover:underline">{person.email}</a>
+              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${pending ? 'bg-[#fff1f2] text-primary' : active ? 'bg-secondary text-foreground' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-participant-${person.id}`}>{statusLabel}</span>
+              <span className="text-[10px] font-mono uppercase text-muted-foreground">{person.language}</span>
+              {pending || (person.approvalStatus === 'approved' && !active) ? <button type="button" onClick={() => approveAndSendParticipantLink(person.id, !pending)} disabled={approveParticipant.isPending} className="inline-flex w-fit items-center gap-2 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid={`${pending ? 'button-approve-participant' : 'button-resend-participant-link'}-${person.id}`}>
+                <Send size={13} />{approveParticipant.isPending ? (language === 'ar' ? 'جارٍ الإرسال…' : 'Sending…') : pending ? (language === 'ar' ? 'موافقة وإرسال الرابط' : 'Approve & send link') : (language === 'ar' ? 'إعادة إرسال الرابط' : 'Send link again')}
+              </button> : <span className="text-xs text-muted-foreground">{language === 'ar' ? 'تم التحقق' : 'Verified'}</span>}
+              <span className="text-[10px] text-muted-foreground lg:hidden">{language === 'ar' ? `تاريخ التسجيل: ${formatDate(person.createdAt, language, false)}` : `Joined ${formatDate(person.createdAt, language, false)}`}</span>
+            </div>;
+          })}
         </div>}
     </section>}
 

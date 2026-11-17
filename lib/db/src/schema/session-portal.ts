@@ -56,6 +56,7 @@ export const participantsTable = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     language: text("language").notNull().default("en"),
+    approvalStatus: text("approval_status").notNull().default("approved"),
     verificationTokenHash: text("verification_token_hash"),
     verificationExpiresAt: timestamp("verification_expires_at", {
       withTimezone: true,

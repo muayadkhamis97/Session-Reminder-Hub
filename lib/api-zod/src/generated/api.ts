@@ -254,6 +254,9 @@ export const VerifyParticipantAccessResponse = zod.object({
   "name": zod.string(),
   "email": zod.string().email(),
   "language": zod.enum(['en', 'ar']),
+  "approvalStatus": zod.enum(['pending', 'approved']),
+  "verifiedAt": zod.coerce.date().nullable(),
+  "verificationRequestedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 })
 })
@@ -328,9 +331,31 @@ export const ListParticipantsResponseItem = zod.object({
   "name": zod.string(),
   "email": zod.string().email(),
   "language": zod.enum(['en', 'ar']),
+  "approvalStatus": zod.enum(['pending', 'approved']),
+  "verifiedAt": zod.coerce.date().nullable(),
+  "verificationRequestedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
 })
 export const ListParticipantsResponse = zod.array(ListParticipantsResponseItem)
+
+
+/**
+ * @summary Approve a participant and email an access link
+ */
+export const ApproveAdminParticipantParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const ApproveAdminParticipantResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "language": zod.enum(['en', 'ar']),
+  "approvalStatus": zod.enum(['pending', 'approved']),
+  "verifiedAt": zod.coerce.date().nullable(),
+  "verificationRequestedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
 
 
 /**
