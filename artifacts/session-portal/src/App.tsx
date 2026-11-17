@@ -40,6 +40,7 @@ import {
   useInvitePortalAdmin,
   useUpdateSession,
   type AdminAccessEntry,
+  type Participant,
   type Session,
   type SessionInput,
   useRetryPortalAdminInvitation,
@@ -58,6 +59,7 @@ import { Link, Route, Switch, useLocation, useParams, Router as WouterRouter } f
 import NotFound from '@/pages/not-found';
 import { ParticipantGovernorate } from '@/components/participant-governorate';
 import { BulkGovernorateImport } from '@/components/bulk-governorate-import';
+import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
 import { RemovePortalMember } from '@/components/remove-portal-member';
 import { useImportSessionZoomLinks } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -521,7 +523,7 @@ function HomePage() {
       <div className="relative mx-auto w-full max-w-[480px] md:ml-auto">
         <div className="relative">
           <RegistrationCard language={language} />
-          <div className="absolute -bottom-5 -right-3 hidden items-center gap-3 rounded-2xl border border-border bg-background/95 px-4 py-3 shadow-lg sm:flex">
+          <div className="mt-4 hidden w-fit max-w-full items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3 shadow-lg [margin-inline-start:auto] sm:flex" data-testid="card-learning-community">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-primary"><Users size={16} /></span>
             <span><span className="block text-xs font-semibold">{language === 'ar' ? 'مجتمع يتعلّم' : 'A learning community'}</span><span className="text-[10px] text-muted-foreground">{language === 'ar' ? 'خطوة بخطوة' : 'Growing together'}</span></span>
           </div>
@@ -668,6 +670,7 @@ function AdminArea({ language }: { language: Language }) {
   const [selectedAnalytics, setSelectedAnalytics] = useState<number | null>(null);
   const [editor, setEditor] = useState<Session | 'new' | null>(null);
   const [announcement, setAnnouncement] = useState<{ session: Session; kind: 'reminder' | 'recording' } | null>(null);
+  const [participantInvite, setParticipantInvite] = useState<{ person: Participant; resend: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const [isImportingSchedule, setIsImportingSchedule] = useState(false);
   const [scheduleImportResult, setScheduleImportResult] = useState<{ added: number; skipped: number; failed: number } | null>(null);
@@ -720,8 +723,8 @@ function AdminArea({ language }: { language: Language }) {
     void queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
   };
-  const approveAndSendParticipantLink = (personId: number, resend: boolean) => {
-    approveParticipant.mutate({ id: personId }, {
+  const approveAndSendParticipantLink = (personId: number, resend: boolean, cc: string) => {
+    approveParticipant.mutate({ id: personId, data: { cc } }, {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
         setNotice(language === 'ar'
@@ -799,6 +802,7 @@ function AdminArea({ language }: { language: Language }) {
       venueAr: String(form.get('venueAr') || '').trim() || null,
       recordingUrl: String(form.get('recordingUrl') || '').trim() || null,
       zoomUrl: String(form.get('zoomUrl') || '').trim() || null,
+      reminderCc: String(form.get('reminderCc') || '').trim() || null,
       reminderEnabled: form.get('reminderEnabled') === 'on',
       reminderLeadMinutes: Number(form.get('reminderLeadMinutes') || (editor !== 'new' ? editor?.reminderLeadMinutes ?? 1440 : 1440)) as Session['reminderLeadMinutes'],
     };
@@ -806,9 +810,9 @@ function AdminArea({ language }: { language: Language }) {
     if (editor === 'new') createSession.mutate({ data }, { onSuccess });
     else if (editor) updateSession.mutate({ id: editor.id, data }, { onSuccess });
   };
-  const confirmAnnouncement = () => {
+  const confirmAnnouncement = (cc: string) => {
     if (!announcement) return;
-    sendAnnouncement.mutate({ data: { sessionId: announcement.session.id, kind: announcement.kind === 'reminder' ? 'reminder' : 'recording' } }, {
+    sendAnnouncement.mutate({ data: { sessionId: announcement.session.id, kind: announcement.kind === 'reminder' ? 'reminder' : 'recording', cc } }, {
       onSuccess: (result) => {
         setNotice(language === 'ar' ? `تم الإرسال إلى ${result.sent} مشاركًا.` : `Sent to ${result.sent} participants${result.failed ? `; ${result.failed} failed` : ''}.`);
         setAnnouncement(null);
@@ -896,7 +900,7 @@ function AdminArea({ language }: { language: Language }) {
               <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${pending ? 'bg-[#fff1f2] text-primary' : active ? 'bg-secondary text-foreground' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-participant-${person.id}`}>{statusLabel}</span>
               <ParticipantGovernorate person={person} sessions={allSessions} language={language} />
               <div className="flex flex-wrap items-center gap-2">
-              {pending || (person.approvalStatus === 'approved' && !active) ? <button type="button" onClick={() => approveAndSendParticipantLink(person.id, !pending)} disabled={approveParticipant.isPending || !person.governorate} title={!person.governorate ? (language === 'ar' ? 'اختر المحافظة أولاً' : 'Choose a governorate first') : undefined} className="inline-flex w-fit items-center gap-2 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid={`${pending ? 'button-approve-participant' : 'button-resend-participant-link'}-${person.id}`}>
+              {pending || (person.approvalStatus === 'approved' && !active) ? <button type="button" onClick={() => setParticipantInvite({ person, resend: !pending })} disabled={approveParticipant.isPending || !person.governorate} title={!person.governorate ? (language === 'ar' ? 'اختر المحافظة أولاً' : 'Choose a governorate first') : undefined} className="inline-flex w-fit items-center gap-2 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid={`${pending ? 'button-approve-participant' : 'button-resend-participant-link'}-${person.id}`}>
                 <Send size={13} />{approveParticipant.isPending ? (language === 'ar' ? 'جارٍ الإرسال…' : 'Sending…') : pending ? (language === 'ar' ? 'موافقة وإرسال الرابط' : 'Approve & send link') : (language === 'ar' ? 'إعادة إرسال الرابط' : 'Send link again')}
               </button> : <span className="text-xs text-muted-foreground">{language === 'ar' ? 'تم التحقق' : 'Verified'}</span>}
               <RemovePortalMember participant={person} language={language} />
@@ -973,6 +977,7 @@ function AdminArea({ language }: { language: Language }) {
 
     {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}
     {announcement && <AnnouncementConfirm session={announcement.session} kind={announcement.kind} language={language} pending={sendAnnouncement.isPending} onCancel={() => setAnnouncement(null)} onConfirm={confirmAnnouncement} participantCount={overview.data?.participantCount ?? allParticipants.length} />}
+    {participantInvite && <ParticipantAccessInviteConfirm person={participantInvite.person} resend={participantInvite.resend} language={language} pending={approveParticipant.isPending} onCancel={() => setParticipantInvite(null)} onConfirm={(cc) => { approveAndSendParticipantLink(participantInvite.person.id, participantInvite.resend, cc); setParticipantInvite(null); }} />}
   </main>;
 }
 
@@ -995,6 +1000,9 @@ function TeamAccessPanel({
   const invite = useInvitePortalAdmin();
   const retryInvite = useRetryPortalAdminInvitation();
   const [email, setEmail] = useState('');
+  const [inviteCc, setInviteCc] = useState('');
+  const [retryCc, setRetryCc] = useState('');
+  const [retryTarget, setRetryTarget] = useState('');
   const [error, setError] = useState('');
   const [retryError, setRetryError] = useState<{ email: string; message: string } | null>(null);
 
@@ -1006,11 +1014,16 @@ function TeamAccessPanel({
       setError(isAr ? 'أدخل عنوان بريد إلكتروني صحيحًا.' : 'Enter a valid email address.');
       return;
     }
+    if (!isValidCcInput(inviteCc)) {
+      setError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
+      return;
+    }
     invite.mutate(
-      { data: { email: normalizedEmail } },
+      { data: { email: normalizedEmail, cc: inviteCc } },
       {
         onSuccess: () => {
           setEmail('');
+          setInviteCc('');
           onInviteSuccess();
         },
         onError: (cause) => {
@@ -1028,11 +1041,15 @@ function TeamAccessPanel({
   };
 
   const retryInvitation = (address: string) => {
+    if (!isValidCcInput(retryCc)) {
+      setRetryError({ email: address, message: isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.' });
+      return;
+    }
     setRetryError(null);
     retryInvite.mutate(
-      { data: { email: address } },
+      { data: { email: address, cc: retryCc } },
       {
-        onSuccess: onRetrySuccess,
+        onSuccess: () => { setRetryTarget(''); setRetryCc(''); onRetrySuccess(); },
         onError: (cause) => {
           const status = (cause as { status?: number }).status;
           const message = status === 409
@@ -1055,7 +1072,7 @@ function TeamAccessPanel({
         </div>
       </div>
 
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-3 sm:flex-row" noValidate>
+      <form onSubmit={submit} className="mt-6 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" noValidate>
         <label className="min-w-0 flex-1">
           <span className="mb-1.5 block text-xs font-medium">{isAr ? 'البريد الإلكتروني للمسؤول' : 'Administrator email'}</span>
           <input
@@ -1071,6 +1088,7 @@ function TeamAccessPanel({
             data-testid="input-admin-invite-email"
           />
         </label>
+        <CcAddressField value={inviteCc} onChange={setInviteCc} language={language} testId="input-admin-invite-cc" />
         <button
           type="submit"
           disabled={invite.isPending}
@@ -1117,9 +1135,9 @@ function TeamAccessPanel({
                             ? (isAr ? 'الدعوة غير متاحة' : 'Invitation unavailable')
                             : (isAr ? 'الدعوة صالحة بانتظار القبول' : 'Invitation pending · valid')}
                   </span>
-                  {admin.status === 'pending' && admin.invitationStatus === 'expired' && <button
+                  {admin.status === 'pending' && admin.invitationStatus === 'expired' && retryTarget !== admin.email && <button
                     type="button"
-                    onClick={() => retryInvitation(admin.email)}
+                    onClick={() => { setRetryTarget(admin.email); setRetryCc(''); setRetryError(null); }}
                     disabled={retryInvite.isPending}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-[10px] font-semibold hover:bg-secondary disabled:opacity-50"
                     data-testid={`button-retry-admin-invitation-${admin.email}`}
@@ -1129,6 +1147,11 @@ function TeamAccessPanel({
                   </button>}
                 </div>
               </div>
+              {retryTarget === admin.email && <div className="mt-3 grid gap-3 rounded-xl border border-border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+                <CcAddressField value={retryCc} onChange={setRetryCc} language={language} testId={`input-admin-retry-cc-${admin.email}`} />
+                <button type="button" onClick={() => retryInvitation(admin.email)} disabled={retryInvite.isPending} className="rounded-lg bg-primary px-3 py-2 text-[10px] font-semibold text-primary-foreground disabled:opacity-50" data-testid={`button-confirm-admin-retry-${admin.email}`}>{isAr ? 'إرسال الدعوة' : 'Send invitation'}</button>
+                <button type="button" onClick={() => { setRetryTarget(''); setRetryCc(''); setRetryError(null); }} className="rounded-lg border border-border px-3 py-2 text-[10px] font-semibold" data-testid={`button-cancel-admin-retry-${admin.email}`}>{isAr ? 'إلغاء' : 'Cancel'}</button>
+              </div>}
               {retryError?.email === admin.email && <p className="mt-2 text-xs text-destructive" role="alert" data-testid={`status-admin-retry-error-${admin.email}`}>{retryError.message}</p>}
             </li>)}
           </ul>}
@@ -1140,6 +1163,7 @@ function TeamAccessPanel({
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
+  const [reminderCc, setReminderCc] = useState(session?.reminderCc ?? '');
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
       <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label="Close editor"><X size={18} /></button></div>
@@ -1180,6 +1204,8 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
             </select>
           </label>
           <p className="mt-2 text-[10px] leading-5 text-muted-foreground">{isAr ? 'يُرسل إلى المشاركين المسجلين، ويمكنك متابعة حالة كل رسالة من قائمة الجلسات.' : 'Sent to registered participants. Delivery status appears in the session list.'}</p>
+          <CcAddressField value={reminderCc} onChange={setReminderCc} language={language} testId="input-scheduled-reminder-cc" className="mt-4" name="reminderCc" />
+          <p className="mt-1 text-[10px] text-muted-foreground">{isAr ? 'تُضاف هذه العناوين تلقائيًا إلى التذكيرات المجدولة.' : 'These addresses are automatically CC’d on scheduled reminders.'}</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Venue · English</span><input name="venueEn" defaultValue={session?.venueEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
@@ -1197,6 +1223,9 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
   const isAr = language === 'ar';
   const queryClient = useQueryClient();
   const [retryNotice, setRetryNotice] = useState('');
+  const [showRetryPrompt, setShowRetryPrompt] = useState(false);
+  const [retryCc, setRetryCc] = useState('');
+  const [retryCcError, setRetryCcError] = useState('');
   const status = useGetAdminSessionReminderStatus(session.id, {
     query: {
       queryKey: getGetAdminSessionReminderStatusQueryKey(session.id),
@@ -1204,6 +1233,26 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
     },
   });
   const retryFailed = useRetryAdminSessionReminders();
+  const sendRetry = () => {
+    if (!isValidCcInput(retryCc)) {
+      setRetryCcError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
+      return;
+    }
+    retryFailed.mutate({ id: session.id, data: { cc: retryCc } }, {
+      onSuccess: (result) => {
+        setRetryNotice(isAr
+          ? `اكتملت إعادة المحاولة. أُرسل ${result.sentCount} وبقي ${result.failedCount} فاشلًا.`
+          : `Retry finished. ${result.sentCount} sent; ${result.failedCount} still failed.`);
+        setShowRetryPrompt(false);
+        setRetryCc('');
+        queryClient.setQueryData(getGetAdminSessionReminderStatusQueryKey(session.id), result);
+        void queryClient.invalidateQueries({ queryKey: getGetAdminSessionReminderStatusQueryKey(session.id) });
+      },
+      onError: () => setRetryNotice(isAr
+        ? 'تعذّرت إعادة المحاولة. يرجى المحاولة مرة أخرى.'
+        : 'Could not retry failed reminders. Please try again.'),
+    });
+  };
   if (status.isLoading) return <p className="mt-3 text-[11px] text-muted-foreground">{isAr ? 'جارٍ تحميل حالة التذكير…' : 'Loading reminder status…'}</p>;
   if (status.isError || !status.data) return <p className="mt-3 text-[11px] text-destructive">{isAr ? 'تعذّر تحميل حالة التذكير.' : 'Reminder status could not be loaded.'}</p>;
   const data = status.data;
@@ -1235,18 +1284,7 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
     {data.failedCount > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
       <button
         type="button"
-        onClick={() => retryFailed.mutate({ id: session.id }, {
-          onSuccess: (result) => {
-            setRetryNotice(isAr
-              ? `اكتملت إعادة المحاولة. أُرسل ${result.sentCount} وبقي ${result.failedCount} فاشلًا.`
-              : `Retry finished. ${result.sentCount} sent; ${result.failedCount} still failed.`);
-            queryClient.setQueryData(getGetAdminSessionReminderStatusQueryKey(session.id), result);
-            void queryClient.invalidateQueries({ queryKey: getGetAdminSessionReminderStatusQueryKey(session.id) });
-          },
-          onError: () => setRetryNotice(isAr
-            ? 'تعذّرت إعادة المحاولة. يرجى المحاولة مرة أخرى.'
-            : 'Could not retry failed reminders. Please try again.'),
-        })}
+        onClick={() => setShowRetryPrompt(true)}
         disabled={retryFailed.isPending}
         className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
         data-testid={`button-retry-reminders-${session.id}`}
@@ -1254,21 +1292,71 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
         {retryFailed.isPending && <LoaderCircle size={12} className="animate-spin" />}
         {isAr ? `إعادة إرسال الفاشل (${data.failedCount})` : `Retry failed (${data.failedCount})`}
       </button>
+      {showRetryPrompt && <div className="mt-3 w-full rounded-xl border border-border bg-card p-3" data-testid={`panel-retry-reminders-cc-${session.id}`}>
+        <p className="mb-3 text-xs font-semibold">{isAr ? 'إعادة إرسال التذكيرات الفاشلة' : 'Retry failed reminders'}</p>
+        <CcAddressField value={retryCc} onChange={(value) => { setRetryCc(value); setRetryCcError(''); }} language={language} testId={`input-retry-reminders-cc-${session.id}`} />
+        {retryCcError && <p role="alert" className="mt-2 text-[10px] text-destructive">{retryCcError}</p>}
+        <div className="mt-3 flex justify-end gap-2">
+          <button type="button" onClick={() => setShowRetryPrompt(false)} disabled={retryFailed.isPending} className="rounded-lg border border-border px-3 py-1.5 text-[10px] font-semibold">{isAr ? 'إلغاء' : 'Cancel'}</button>
+          <button type="button" onClick={sendRetry} disabled={retryFailed.isPending} className="rounded-lg bg-primary px-3 py-1.5 text-[10px] font-semibold text-primary-foreground disabled:opacity-50" data-testid={`button-confirm-retry-reminders-${session.id}`}>{retryFailed.isPending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button>
+        </div>
+      </div>}
       {retryNotice && <span role="status" className="text-[10px] text-muted-foreground" data-testid={`status-retry-reminders-${session.id}`}>{retryNotice}</span>}
     </div>}
   </div>;
 }
 
-function AnnouncementConfirm({ session, kind, language, pending, participantCount, onCancel, onConfirm }: { session: Session; kind: 'reminder' | 'recording'; language: Language; pending: boolean; participantCount: number; onCancel: () => void; onConfirm: () => void }) {
+function AnnouncementConfirm({ session, kind, language, pending, participantCount, onCancel, onConfirm }: { session: Session; kind: 'reminder' | 'recording'; language: Language; pending: boolean; participantCount: number; onCancel: () => void; onConfirm: (cc: string) => void }) {
+  const [cc, setCc] = useState('');
+  const [ccError, setCcError] = useState('');
   const isAr = language === 'ar';
+  const confirm = () => {
+    if (!isValidCcInput(cc)) {
+      setCcError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
+      return;
+    }
+    onConfirm(cc);
+  };
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
       <p className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? `سيصل هذا البريد إلى ${participantCount} مشاركًا مسجّلًا في البرنامج.` : `This email will be sent to all ${participantCount} registered program participant${participantCount === 1 ? '' : 's'}.`}</p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
+      <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
+      {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
-      <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={onConfirm} disabled={pending} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-confirm-announcement">{pending ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
+      <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-confirm-announcement">{pending ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
+    </section>
+  </div>;
+}
+
+function ParticipantAccessInviteConfirm({ person, resend, language, pending, onCancel, onConfirm }: {
+  person: Participant; resend: boolean; language: Language; pending: boolean;
+  onCancel: () => void; onConfirm: (cc: string) => void;
+}) {
+  const [cc, setCc] = useState('');
+  const [error, setError] = useState('');
+  const isAr = language === 'ar';
+  const confirm = () => {
+    if (!isValidCcInput(cc)) {
+      setError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
+      return;
+    }
+    onConfirm(cc);
+  };
+  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
+    <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="participant-invite-title">
+      <h2 id="participant-invite-title" className={`text-xl font-semibold ${isAr ? 'font-arabic' : ''}`}>{resend ? (isAr ? 'إعادة إرسال رابط المشارك؟' : 'Resend participant access link?') : (isAr ? 'الموافقة وإرسال الرابط؟' : 'Approve and send access link?')}</h2>
+      <p className="mt-3 text-sm text-muted-foreground">{person.name} · {person.email}</p>
+      <CcAddressField value={cc} onChange={(value) => { setCc(value); setError(''); }} language={language} testId="input-participant-invite-cc" className="mt-4" />
+      {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
+      <div className="mt-6 flex justify-end gap-3">
+        <button type="button" onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button>
+        <button type="button" onClick={confirm} disabled={pending} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-confirm-participant-invite">
+          {pending ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'تأكيد وإرسال' : 'Confirm and send')}
+        </button>
+      </div>
     </section>
   </div>;
 }

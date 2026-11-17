@@ -9,4 +9,6 @@
 export interface AdminInvitationInput {
   /** @maxLength 320 */
   email: string;
+  /** @maxLength 2000 */
+  cc?: string;
 }

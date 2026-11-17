@@ -326,6 +326,11 @@ paths:
       operationId: approveAdminParticipant
       tags: [admin]
       summary: Approve a participant and email an access link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ParticipantAccessInvitationInput" }
       responses:
         "400":
           description: Assign a governorate before approval
@@ -394,6 +399,11 @@ paths:
       operationId: retryAdminSessionReminders
       tags: [admin]
       summary: Retry failed reminder deliveries for a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReminderRetryInput" }
       responses:
         "200":
           description: Updated reminder delivery status
@@ -834,6 +844,7 @@ components:
         recordingPublishedAt: { type: ["string", "null"], format: date-time }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
+        reminderCc: { type: ["string", "null"], maxLength: 2000 }
         createdAt: { type: string, format: date-time }
       required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, createdAt]
     SessionInput:
@@ -855,6 +866,7 @@ components:
         zoomUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
+        reminderCc: { type: ["string", "null"], maxLength: 2000 }
       required: [titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr]
     SessionUpdate:
       type: object
@@ -875,6 +887,7 @@ components:
         zoomUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
+        reminderCc: { type: ["string", "null"], maxLength: 2000 }
     ZoomImportResult:
       type: object
       required: [updated, alreadySet, unmatched]
@@ -985,7 +998,16 @@ components:
       properties:
         sessionId: { type: integer }
         kind: { type: string, enum: [reminder, recording] }
+        cc: { type: string, maxLength: 2000 }
       required: [sessionId, kind]
+    ReminderRetryInput:
+      type: object
+      properties:
+        cc: { type: string, maxLength: 2000 }
+    ParticipantAccessInvitationInput:
+      type: object
+      properties:
+        cc: { type: string, maxLength: 2000 }
     AnnouncementResult:
       type: object
       properties:
@@ -1041,6 +1063,7 @@ components:
       type: object
       properties:
         email: { type: string, format: email, maxLength: 320 }
+        cc: { type: string, maxLength: 2000 }
       required: [email]
     EmailGroup:
       type: object
@@ -1108,6 +1131,7 @@ components:
       properties:
         subject: { type: string, minLength: 1, maxLength: 200, pattern: "^[^\\r\\n]+$" }
         body: { type: string, minLength: 1, maxLength: 20000 }
+        cc: { type: string, maxLength: 2000 }
       required: [subject, body]
     EmailGroupSendResult:
       type: object

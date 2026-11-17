@@ -4,6 +4,7 @@ import {
   getAuth,
 } from "@clerk/express";
 import {
+  ApproveAdminParticipantBody,
   ApproveAdminParticipantParams,
   ApproveAdminParticipantResponse,
   RemovePortalParticipantParams,
@@ -21,6 +22,7 @@ import {
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
   RetryAdminSessionRemindersParams,
+  RetryAdminSessionRemindersBody,
   GetSessionAnalyticsParams,
   GetSessionAnalyticsResponse,
   GetSessionParams,
@@ -87,6 +89,7 @@ import { canAccessTraining } from "../lib/governorate-access";
 import { normalizeZoomUrl } from "../lib/zoom-links";
 import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
 import { resolveParticipantGovernorateAssignments } from "../lib/participant-governorate-import";
+import { formatCcRecipients, parseCcRecipients } from "../lib/cc-recipients";
 import { requirePortalAdmin as requireAdmin } from "../middlewares/requirePortalAdmin";
 
 const router: IRouter = Router();
@@ -226,6 +229,13 @@ router.post(
     const parsed = RetryPortalAdminInvitationBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Enter a valid email address." });
+      return;
+    }
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(parsed.data.cc);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
       return;
     }
 
@@ -425,6 +435,7 @@ router.post(
         emailCredentials,
         record.email,
         invitation.url,
+        cc,
       );
     } catch (error) {
       try {
@@ -485,6 +496,13 @@ router.post(
       res.status(400).json({
         error: "Enter a valid email address.",
       });
+      return;
+    }
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(parsed.data.cc);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
       return;
     }
 
@@ -595,6 +613,7 @@ router.post(
         emailCredentials,
         record.email,
         invitation.url,
+        cc,
       );
     } catch (error) {
       try {
@@ -685,6 +704,7 @@ async function sendEmail(
   html: string,
   senderEmail: string,
   language: "en" | "ar" | "both" = "en",
+  cc: string[] = [],
 ): Promise<void> {
   await sendBrandedEmail(
     accessToken,
@@ -693,6 +713,7 @@ async function sendEmail(
     html,
     senderEmail,
     language,
+    cc,
   );
 }
 
@@ -727,6 +748,7 @@ async function sendAdminInvitationEmail(
   credentials: PortalEmailCredentials,
   email: string,
   invitationUrl: string | undefined,
+  cc: string[],
 ): Promise<void> {
   if (!invitationUrl) {
     throw new Error("Clerk did not return an administrator invitation link.");
@@ -748,6 +770,7 @@ async function sendAdminInvitationEmail(
     html,
     credentials.senderEmail,
     "both",
+    cc,
   );
 }
 
@@ -1107,6 +1130,13 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
   }
   const reminderEnabled = parsed.data.reminderEnabled ?? false;
   const reminderLeadMinutes = parsed.data.reminderLeadMinutes ?? 1440;
+  let reminderCc: string | null;
+  try {
+    reminderCc = formatCcRecipients(parsed.data.reminderCc);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
+    return;
+  }
   const startsAt = sessionDateTime(parsed.data.sessionDate, parsed.data.startTime);
   if (reminderEnabled && !startsAt) {
     res.status(400).json({
@@ -1144,6 +1174,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       startsAt,
       reminderEnabled,
       reminderLeadMinutes,
+      reminderCc,
       reminderScheduleKey: reminderEnabled
         ? getReminderScheduleKey(startsAt, reminderLeadMinutes)
         : null,
@@ -1187,6 +1218,14 @@ router.patch(
     }
 
     const update: Partial<typeof sessionsTable.$inferInsert> = { ...parsed.data };
+    if (Object.hasOwn(parsed.data, "reminderCc")) {
+      try {
+        update.reminderCc = formatCcRecipients(parsed.data.reminderCc);
+      } catch (error) {
+        res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
+        return;
+      }
+    }
     if (Object.hasOwn(parsed.data, "zoomUrl")) {
       try {
         update.zoomUrl = normalizeZoomUrl(parsed.data.zoomUrl);
@@ -1397,26 +1436,23 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
   if (participant) {
     try {
       const emailCredentials = await getPortalEmailCredentials();
-      const isArabic = participant.language === "ar";
       const verificationUrl = new URL(
         `/?verify=${encodeURIComponent(verificationToken)}`,
         getPublicOrigin(req),
       ).toString();
-      const subject = isArabic
-        ? "أكد بريدك الإلكتروني للانضمام إلى جسور"
-        : "Verify your email to join Jusoor";
+      const subject = "Verify your email / أكد بريدك الإلكتروني";
       const name = escapeHtml(participant.name);
       const safeUrl = escapeHtml(verificationUrl);
-      const html = isArabic
-        ? `<p>مرحباً ${name}،</p><p>اضغط على الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي الرابط خلال 30 دقيقة، ويمكن استخدامه مرة واحدة.</p>`
-        : `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your Jusoor program registration:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>`;
+      const html = `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your registration in the Jusoor Career Development Program:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>
+        <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
+        <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>استخدم الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور للتطوير المهني:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي هذا الرابط لمرة واحدة خلال 30 دقيقة.</p></div>`;
       await sendEmail(
         emailCredentials.accessToken,
         participant.email,
         subject,
         html,
         emailCredentials.senderEmail,
-        isArabic ? "ar" : "en",
+        "both",
       );
     } catch {
       req.log.error(
@@ -1748,8 +1784,20 @@ router.post(
   requireAdmin,
   async (req, res): Promise<void> => {
     const params = ApproveAdminParticipantParams.safeParse(req.params);
+    const parsed = ApproveAdminParticipantBody.safeParse(req.body ?? {});
     if (!params.success) {
       res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(parsed.data.cc);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
       return;
     }
 
@@ -1828,19 +1876,16 @@ router.post(
       return;
     }
 
-    const isArabic = participant.language === "ar";
     const accessUrl = new URL(
       `/?verify=${encodeURIComponent(verificationToken)}`,
       getPublicOrigin(req),
     ).toString();
-    const subject = isArabic
-      ? "تمت الموافقة على طلبك للانضمام إلى مهارات للعمل"
-      : "Your Skills to work access request was approved";
+    const subject = "Your access request was approved / تمت الموافقة على طلب الوصول";
     const name = escapeHtml(participant.name);
     const safeUrl = escapeHtml(accessUrl);
-    const html = isArabic
-      ? `<p>مرحباً ${name}،</p><p>تمت الموافقة على طلبك للانضمام إلى بوابة الجلسات.</p><p>افتح الرابط أدناه لتأكيد بريدك الإلكتروني والوصول إلى الجلسات والتسجيلات:</p><p><a href="${safeUrl}">فتح بوابة الجلسات</a></p><p>ينتهي الرابط خلال 30 دقيقة، ويمكن استخدامه مرة واحدة.</p>`
-      : `<p>Hello ${name},</p><p>Your request to join the session portal has been approved.</p><p>Open the link below to verify your email and access sessions and recordings:</p><p><a href="${safeUrl}">Open the session portal</a></p><p>This one-time link expires in 30 minutes.</p>`;
+    const html = `<p>Hello ${name},</p><p>Your request to join the Skills to work Sessions Hub has been approved.</p><p>Open the link below to verify your email and access sessions and recordings:</p><p><a href="${safeUrl}">Open the session portal</a></p><p>This one-time link expires in 30 minutes.</p>
+      <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
+      <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>تمت الموافقة على طلبك للانضمام إلى بوابة مهارات للعمل.</p><p>افتح الرابط أدناه لتأكيد بريدك الإلكتروني والوصول إلى الجلسات والتسجيلات:</p><p><a href="${safeUrl}">افتح بوابة الجلسات</a></p><p>ينتهي هذا الرابط لمرة واحدة خلال 30 دقيقة.</p></div>`;
 
     try {
       await sendEmail(
@@ -1849,7 +1894,8 @@ router.post(
         subject,
         html,
         emailCredentials.senderEmail,
-        isArabic ? "ar" : "en",
+        "both",
+        cc,
       );
     } catch (error) {
       await db
@@ -1995,8 +2041,20 @@ router.post(
   requireAdmin,
   async (req, res): Promise<void> => {
     const params = RetryAdminSessionRemindersParams.safeParse(req.params);
+    const parsed = RetryAdminSessionRemindersBody.safeParse(req.body ?? {});
     if (!params.success) {
       res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(parsed.data.cc);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
       return;
     }
     const [session] = await db
@@ -2007,7 +2065,7 @@ router.post(
       res.status(404).json({ error: "Session not found." });
       return;
     }
-    await retryFailedSessionReminderDeliveries(session);
+    await retryFailedSessionReminderDeliveries(session, cc);
     res.json(await getSessionReminderStatus(session));
   },
 );
@@ -2019,6 +2077,13 @@ router.post(
     const parsed = SendAnnouncementBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(parsed.data.cc);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
       return;
     }
     const [session] = await db
@@ -2075,24 +2140,20 @@ router.post(
     let failed = 0;
     for (const participant of participants) {
       if (!canAccessTraining(participant.governorate, session)) continue;
-      const isArabic = participant.language === "ar";
-      const title = isArabic ? session.titleAr : session.titleEn;
-      const subject =
-        parsed.data.kind === "reminder"
-          ? isArabic
-            ? `تذكير بالجلسة القادمة: ${title}`
-            : `Reminder: ${title}`
-          : isArabic
-            ? `تسجيل الجلسة أصبح متاحاً: ${title}`
-            : `Recording available: ${title}`;
-      const body =
-        parsed.data.kind === "reminder"
-          ? isArabic
-            ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>تذكير بجلستنا القادمة: <strong>${escapeHtml(title)}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p><a href="${escapeHtml(portalUrl)}">افتح بوابة الجلسات</a></p>`
-            : `<p>Hello ${escapeHtml(participant.name)},</p><p>This is a reminder for our upcoming session: <strong>${escapeHtml(title)}</strong>.</p><p>Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p><a href="${escapeHtml(portalUrl)}">Open the session portal</a></p>`
-          : isArabic
-            ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>أصبح تسجيل جلسة <strong>${escapeHtml(title)}</strong> متاحاً الآن على البوابة.</p><p><a href="${escapeHtml(portalUrl)}">شاهد التسجيل</a></p>`
-            : `<p>Hello ${escapeHtml(participant.name)},</p><p>The recording for <strong>${escapeHtml(title)}</strong> is now available in the portal.</p><p><a href="${escapeHtml(portalUrl)}">Watch the recording</a></p>`;
+      const name = escapeHtml(participant.name);
+      const titleEn = escapeHtml(session.titleEn);
+      const titleAr = escapeHtml(session.titleAr);
+      const safePortalUrl = escapeHtml(portalUrl);
+      const subject = parsed.data.kind === "reminder"
+        ? `Session reminder / تذكير بالجلسة: ${session.titleEn} | ${session.titleAr}`
+        : `Recording available / التسجيل متاح: ${session.titleEn} | ${session.titleAr}`;
+      const body = parsed.data.kind === "reminder"
+        ? `<p>Hello ${name},</p><p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p><p>Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p><a href="${safePortalUrl}">Open the session portal</a></p>
+          <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
+          <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p><a href="${safePortalUrl}">افتح بوابة الجلسات</a></p></div>`
+        : `<p>Hello ${name},</p><p>The recording for <strong>${titleEn}</strong> is now available on the portal.</p><p><a href="${safePortalUrl}">Watch the recording</a></p>
+          <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
+          <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>أصبح تسجيل جلسة <strong>${titleAr}</strong> متاحاً الآن على البوابة.</p><p><a href="${safePortalUrl}">شاهد التسجيل</a></p></div>`;
       try {
         await sendEmail(
           accessToken,
@@ -2100,7 +2161,8 @@ router.post(
           subject,
           body,
           gmailConnection.mailboxEmail,
-          isArabic ? "ar" : "en",
+          "both",
+          cc,
         );
         sent += 1;
       } catch (error) {

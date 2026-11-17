@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { sendGmailMessage } from "./gmail";
+import { parseCcRecipients } from "./cc-recipients";
 
 export type PortalEmailLanguage = "en" | "ar" | "both";
 
@@ -86,10 +87,12 @@ export function buildBrandedEmailMessage(
   contentHtml: string,
   senderEmail: string,
   language: PortalEmailLanguage = "en",
+  cc: string[] = [],
 ): string {
   const boundary = `portal_${randomBytes(12).toString("hex")}`;
   const safeRecipient = recipient.replace(/[\r\n]/g, "");
   const safeSenderEmail = senderEmail.replace(/[\r\n<>]/g, "").trim();
+  const safeCcRecipients = parseCcRecipients(cc.join(","));
   if (!safeSenderEmail) {
     throw new Error("A connected Gmail sender address is required.");
   }
@@ -111,6 +114,7 @@ export function buildBrandedEmailMessage(
   ].join("\n");
   const rawMessage = [
     `To: ${safeRecipient}`,
+    ...(safeCcRecipients.length ? [`Cc: ${safeCcRecipients.join(", ")}`] : []),
     `From: =?UTF-8?B?${encodedSenderName}?= <${safeSenderEmail}>`,
     `Subject: =?UTF-8?B?${encodedSubject}?=`,
     "MIME-Version: 1.0",
@@ -139,6 +143,7 @@ export async function sendBrandedEmail(
   contentHtml: string,
   senderEmail: string,
   language: PortalEmailLanguage = "en",
+  cc: string[] = [],
 ): Promise<void> {
   await sendGmailMessage(
     accessToken,
@@ -148,6 +153,7 @@ export async function sendBrandedEmail(
       contentHtml,
       senderEmail,
       language,
+      cc,
     ),
   );
 }

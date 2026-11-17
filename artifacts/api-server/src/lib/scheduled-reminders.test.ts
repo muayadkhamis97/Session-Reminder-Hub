@@ -57,6 +57,7 @@ import {
 } from "@workspace/db";
 import {
   deliverDueReminders,
+  buildReminderMessage,
   getReminderScheduleKey,
   getReminderScheduledFor,
   queueUpcomingParticipantReminderDeliveries,
@@ -69,6 +70,30 @@ const participant = {
   email: "participant@example.com",
   language: "en",
 };
+
+describe("bilingual scheduled reminder content", () => {
+  it.each(["en", "ar"])("includes both languages for a %s-preference participant", (language) => {
+    const raw = Buffer.from(buildReminderMessage(
+      { ...participant, language },
+      {
+        id: 7,
+        titleEn: "Career session",
+        titleAr: "جلسة مهنية",
+        startsAt: new Date("2026-11-18T14:00:00.000Z"),
+      },
+      "admin@example.com",
+    ), "base64url").toString("utf8");
+    const htmlPart = raw.match(
+      /Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--portal_[^\r\n]+/,
+    );
+    expect(htmlPart?.[1]).toBeTruthy();
+    const html = Buffer.from(htmlPart![1].replace(/\s/g, ""), "base64").toString("utf8");
+    expect(html).toContain("This is a reminder");
+    expect(html).toContain("هذا تذكير");
+    expect(html).toContain("Career session");
+    expect(html).toContain("جلسة مهنية");
+  });
+});
 
 function schedule(startsAt: Date, leadMinutes = 60) {
   const scheduleKey = getReminderScheduleKey(startsAt, leadMinutes);

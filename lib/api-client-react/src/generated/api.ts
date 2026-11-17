@@ -48,6 +48,7 @@ import type {
   HealthStatus,
   Participant,
   ParticipantAccess,
+  ParticipantAccessInvitationInput,
   ParticipantGovernorateImportInput,
   ParticipantGovernorateImportResult,
   ParticipantGovernorateInput,
@@ -55,6 +56,7 @@ import type {
   ParticipantRegistrationResult,
   ParticipantVerificationInput,
   ParticipantVerificationResendInput,
+  ReminderRetryInput,
   Session,
   SessionInput,
   SessionReminderStatus,
@@ -1612,14 +1614,29 @@ export const getApproveAdminParticipantUrl = (id: number,) => {
 /**
  * @summary Approve a participant and email an access link
  */
-export const approveAdminParticipant = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Participant> => {
+export const approveAdminParticipant = async (id: number,
+    participantAccessInvitationInput: ParticipantAccessInvitationInput, options?: Parameters<typeof customFetch>[1]): Promise<Participant> => {
 
-  return customFetch<Participant>(getApproveAdminParticipantUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Participant>(getApproveAdminParticipantUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(participantAccessInvitationInput)
   }
 );}
 
@@ -1644,9 +1661,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveAdminParticipant>>, ApproveAdminParticipantMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  approveAdminParticipant(id,requestOptions)
+          return  approveAdminParticipant(id,data,requestOptions)
         }
 
 
@@ -1657,9 +1674,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ApproveAdminParticipantMutationResult = NonNullable<Awaited<ReturnType<typeof approveAdminParticipant>>>
-
+    export type ApproveAdminParticipantMutationBody = BodyType<ParticipantAccessInvitationInput>
     export type ApproveAdminParticipantMutationError = ErrorType<void>
-    export type ApproveAdminParticipantMutationVariables = {id: number}
+    export type ApproveAdminParticipantMutationVariables = {id: number;data: BodyType<ParticipantAccessInvitationInput>}
 
     /**
  * @summary Approve a participant and email an access link
@@ -1888,14 +1905,29 @@ export const getRetryAdminSessionRemindersUrl = (id: number,) => {
 /**
  * @summary Retry failed reminder deliveries for a session
  */
-export const retryAdminSessionReminders = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<SessionReminderStatus> => {
+export const retryAdminSessionReminders = async (id: number,
+    reminderRetryInput: ReminderRetryInput, options?: Parameters<typeof customFetch>[1]): Promise<SessionReminderStatus> => {
 
-  return customFetch<SessionReminderStatus>(getRetryAdminSessionRemindersUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SessionReminderStatus>(getRetryAdminSessionRemindersUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(reminderRetryInput)
   }
 );}
 
@@ -1920,9 +1952,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryAdminSessionReminders>>, RetryAdminSessionRemindersMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  retryAdminSessionReminders(id,requestOptions)
+          return  retryAdminSessionReminders(id,data,requestOptions)
         }
 
 
@@ -1933,9 +1965,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RetryAdminSessionRemindersMutationResult = NonNullable<Awaited<ReturnType<typeof retryAdminSessionReminders>>>
-
+    export type RetryAdminSessionRemindersMutationBody = BodyType<ReminderRetryInput>
     export type RetryAdminSessionRemindersMutationError = ErrorType<void>
-    export type RetryAdminSessionRemindersMutationVariables = {id: number}
+    export type RetryAdminSessionRemindersMutationVariables = {id: number;data: BodyType<ReminderRetryInput>}
 
     /**
  * @summary Retry failed reminder deliveries for a session

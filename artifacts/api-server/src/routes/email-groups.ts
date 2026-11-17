@@ -44,6 +44,7 @@ import {
   sendGmailMessage,
 } from "../lib/gmail";
 import { requirePortalAdmin } from "../middlewares/requirePortalAdmin";
+import { parseCcRecipients } from "../lib/cc-recipients";
 
 const router: IRouter = Router();
 
@@ -82,10 +83,11 @@ function buildEmail(
   subject: string,
   body: string,
   senderEmail: string,
+  cc: string[],
 ): string {
   const html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(body)}</div>`;
   const language = /[\u0600-\u06ff]/i.test(`${subject}\n${body}`) ? "ar" : "en";
-  return buildBrandedEmailMessage(recipient, subject, html, senderEmail, language);
+  return buildBrandedEmailMessage(recipient, subject, html, senderEmail, language, cc);
 }
 
 async function getGroupSummary(id: number) {
@@ -635,6 +637,13 @@ router.post(
       res.status(400).json({ error: parsed.error.message });
       return;
     }
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(parsed.data.cc);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Invalid CC address." });
+      return;
+    }
     if (!parsed.data.subject.trim() || !parsed.data.body.trim()) {
       res.status(400).json({ error: "Enter a subject and message." });
       return;
@@ -757,6 +766,7 @@ router.post(
             parsed.data.subject.trim(),
             parsed.data.body,
             gmailConnection.mailboxEmail,
+            cc,
           ),
         );
         sent += 1;

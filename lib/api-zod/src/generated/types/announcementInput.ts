@@ -10,4 +10,6 @@ import type { AnnouncementInputKind } from './announcementInputKind';
 export interface AnnouncementInput {
   sessionId: number;
   kind: AnnouncementInputKind;
+  /** @maxLength 2000 */
+  cc?: string;
 }

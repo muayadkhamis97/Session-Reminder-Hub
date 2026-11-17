@@ -46,5 +46,10 @@ export interface Session {
   recordingPublishedAt: Date | null;
   reminderEnabled: boolean;
   reminderLeadMinutes: SessionReminderLeadMinutes;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  reminderCc?: string | null;
   createdAt: Date;
 }

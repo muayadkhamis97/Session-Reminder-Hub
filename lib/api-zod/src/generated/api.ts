@@ -23,6 +23,8 @@ export const HealthCheckResponse = zod.object({
 export const listSessionsResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const listSessionsResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listSessionsResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const listSessionsResponseReminderCcMax = 2000;
+
 
 
 export const ListSessionsResponseItem = zod.object({
@@ -45,6 +47,7 @@ export const ListSessionsResponseItem = zod.object({
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "reminderCc": zod.string().max(listSessionsResponseReminderCcMax).nullish(),
   "createdAt": zod.coerce.date()
 })
 export const ListSessionsResponse = zod.array(ListSessionsResponseItem)
@@ -59,6 +62,8 @@ export const createSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}
 export const createSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyZoomUrlMax = 2048;
+
+export const createSessionBodyReminderCcMax = 2000;
 
 
 
@@ -78,12 +83,15 @@ export const CreateSessionBody = zod.object({
   "recordingUrl": zod.string().url().nullish(),
   "zoomUrl": zod.string().url().max(createSessionBodyZoomUrlMax).nullish(),
   "reminderEnabled": zod.boolean().optional(),
-  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional()
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional(),
+  "reminderCc": zod.string().max(createSessionBodyReminderCcMax).nullish()
 })
 
 export const createSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const createSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const createSessionResponseReminderCcMax = 2000;
+
 
 
 export const CreateSessionResponse = zod.object({
@@ -106,6 +114,7 @@ export const CreateSessionResponse = zod.object({
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "reminderCc": zod.string().max(createSessionResponseReminderCcMax).nullish(),
   "createdAt": zod.coerce.date()
 })
 
@@ -120,6 +129,8 @@ export const GetSessionParams = zod.object({
 export const getSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const getSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getSessionResponseReminderCcMax = 2000;
+
 
 
 export const GetSessionResponse = zod.object({
@@ -142,6 +153,7 @@ export const GetSessionResponse = zod.object({
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "reminderCc": zod.string().max(getSessionResponseReminderCcMax).nullish(),
   "createdAt": zod.coerce.date()
 })
 
@@ -159,6 +171,8 @@ export const updateSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}
 export const updateSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionBodyZoomUrlMax = 2048;
+
+export const updateSessionBodyReminderCcMax = 2000;
 
 
 
@@ -178,12 +192,15 @@ export const UpdateSessionBody = zod.object({
   "recordingUrl": zod.string().url().nullish(),
   "zoomUrl": zod.string().url().max(updateSessionBodyZoomUrlMax).nullish(),
   "reminderEnabled": zod.boolean().optional(),
-  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional()
+  "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional(),
+  "reminderCc": zod.string().max(updateSessionBodyReminderCcMax).nullish()
 })
 
 export const updateSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const updateSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const updateSessionResponseReminderCcMax = 2000;
+
 
 
 export const UpdateSessionResponse = zod.object({
@@ -206,6 +223,7 @@ export const UpdateSessionResponse = zod.object({
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "reminderCc": zod.string().max(updateSessionResponseReminderCcMax).nullish(),
   "createdAt": zod.coerce.date()
 })
 
@@ -319,6 +337,8 @@ export const RecordViewingTimeResponse = zod.object({
 export const getAdminOverviewResponseUpcomingSessionsItemSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const getAdminOverviewResponseUpcomingSessionsItemStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getAdminOverviewResponseUpcomingSessionsItemEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+export const getAdminOverviewResponseUpcomingSessionsItemReminderCcMax = 2000;
+
 
 
 export const GetAdminOverviewResponse = zod.object({
@@ -346,6 +366,7 @@ export const GetAdminOverviewResponse = zod.object({
   "recordingPublishedAt": zod.coerce.date().nullable(),
   "reminderEnabled": zod.boolean(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
+  "reminderCc": zod.string().max(getAdminOverviewResponseUpcomingSessionsItemReminderCcMax).nullish(),
   "createdAt": zod.coerce.date()
 }))
 })
@@ -456,6 +477,14 @@ export const ApproveAdminParticipantParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const approveAdminParticipantBodyCcMax = 2000;
+
+
+
+export const ApproveAdminParticipantBody = zod.object({
+  "cc": zod.string().max(approveAdminParticipantBodyCcMax).optional()
+})
+
 export const ApproveAdminParticipantResponse = zod.object({
   "id": zod.number().int(),
   "name": zod.string(),
@@ -517,6 +546,14 @@ export const RetryAdminSessionRemindersParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const retryAdminSessionRemindersBodyCcMax = 2000;
+
+
+
+export const RetryAdminSessionRemindersBody = zod.object({
+  "cc": zod.string().max(retryAdminSessionRemindersBodyCcMax).optional()
+})
+
 export const RetryAdminSessionRemindersResponse = zod.object({
   "enabled": zod.boolean(),
   "leadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
@@ -537,9 +574,14 @@ export const RetryAdminSessionRemindersResponse = zod.object({
 /**
  * @summary Send a reminder or recording announcement
  */
+export const sendAnnouncementBodyCcMax = 2000;
+
+
+
 export const SendAnnouncementBody = zod.object({
   "sessionId": zod.number().int(),
-  "kind": zod.enum(['reminder', 'recording'])
+  "kind": zod.enum(['reminder', 'recording']),
+  "cc": zod.string().max(sendAnnouncementBodyCcMax).optional()
 })
 
 export const SendAnnouncementResponse = zod.object({
@@ -601,10 +643,13 @@ export const GetAdminTeamAccessResponse = zod.object({
  */
 export const invitePortalAdminBodyEmailMax = 320;
 
+export const invitePortalAdminBodyCcMax = 2000;
+
 
 
 export const InvitePortalAdminBody = zod.object({
-  "email": zod.string().email().max(invitePortalAdminBodyEmailMax)
+  "email": zod.string().email().max(invitePortalAdminBodyEmailMax),
+  "cc": zod.string().max(invitePortalAdminBodyCcMax).optional()
 })
 
 export const InvitePortalAdminResponse = zod.object({
@@ -789,11 +834,14 @@ export const sendAdminEmailGroupBodySubjectMax = 200;
 export const sendAdminEmailGroupBodySubjectRegExp = new RegExp('^[^\\r\\n]+$');
 export const sendAdminEmailGroupBodyBodyMax = 20000;
 
+export const sendAdminEmailGroupBodyCcMax = 2000;
+
 
 
 export const SendAdminEmailGroupBody = zod.object({
   "subject": zod.string().min(1).max(sendAdminEmailGroupBodySubjectMax).regex(sendAdminEmailGroupBodySubjectRegExp),
-  "body": zod.string().min(1).max(sendAdminEmailGroupBodyBodyMax)
+  "body": zod.string().min(1).max(sendAdminEmailGroupBodyBodyMax),
+  "cc": zod.string().max(sendAdminEmailGroupBodyCcMax).optional()
 })
 
 export const SendAdminEmailGroupResponse = zod.object({
@@ -854,10 +902,13 @@ export const GetAdminEmailGroupSendResponse = zod.object({
  */
 export const retryPortalAdminInvitationBodyEmailMax = 320;
 
+export const retryPortalAdminInvitationBodyCcMax = 2000;
+
 
 
 export const RetryPortalAdminInvitationBody = zod.object({
-  "email": zod.string().email().max(retryPortalAdminInvitationBodyEmailMax)
+  "email": zod.string().email().max(retryPortalAdminInvitationBodyEmailMax),
+  "cc": zod.string().max(retryPortalAdminInvitationBodyCcMax).optional()
 })
 
 export const RetryPortalAdminInvitationResponse = zod.object({

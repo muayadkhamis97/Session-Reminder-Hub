@@ -18,4 +18,6 @@ export interface EmailGroupSendInput {
      * @maxLength 20000
      */
   body: string;
+  /** @maxLength 2000 */
+  cc?: string;
 }

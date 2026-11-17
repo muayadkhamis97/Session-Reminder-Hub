@@ -31,6 +31,7 @@ export const sessionsTable = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }),
     reminderEnabled: boolean("reminder_enabled").notNull().default(false),
     reminderLeadMinutes: integer("reminder_lead_minutes").notNull().default(1440),
+    reminderCc: text("reminder_cc"),
     reminderScheduleKey: text("reminder_schedule_key"),
     recordingUrl: text("recording_url"),
     zoomUrl: text("zoom_url"),

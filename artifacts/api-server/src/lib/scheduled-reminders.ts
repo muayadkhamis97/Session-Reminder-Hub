@@ -15,6 +15,7 @@ import {
 } from "./gmail";
 import { buildBrandedEmailMessage } from "./branded-email";
 import { governorateMatchSql } from "./governorate-access";
+import { parseCcRecipients } from "./cc-recipients";
 
 const POLL_INTERVAL_MS = 30_000;
 const STALE_SEND_MS = 10 * 60 * 1000;
@@ -128,8 +129,9 @@ export async function queueUpcomingParticipantReminderDeliveries(
 export async function retryFailedSessionReminderDeliveries(
   session: Pick<
     typeof sessionsTable.$inferSelect,
-    "id" | "titleEn" | "titleAr" | "startsAt" | "reminderScheduleKey"
+    "id" | "titleEn" | "titleAr" | "startsAt" | "reminderScheduleKey" | "reminderCc"
   >,
+  additionalCc: string[] = [],
 ): Promise<void> {
   const { id: sessionId, reminderScheduleKey: scheduleKey, startsAt } = session;
   if (!scheduleKey || !startsAt) return;
@@ -204,7 +206,10 @@ export async function retryFailedSessionReminderDeliveries(
           titleEn: session.titleEn,
           titleAr: session.titleAr,
           startsAt,
-        }, gmailCredentials.senderEmail),
+        }, gmailCredentials.senderEmail, [
+          ...parseCcRecipients(session.reminderCc),
+          ...additionalCc,
+        ]),
       );
       await db
         .update(reminderDeliveriesTable)
@@ -250,25 +255,32 @@ function formatSessionDateTime(startsAt: Date, language: "en" | "ar"): string {
 
 type GmailCredentials = { accessToken: string; senderEmail: string };
 
-function buildReminderMessage(
+export function buildReminderMessage(
   participant: { name: string; email: string; language: string },
   session: { id: number; titleEn: string; titleAr: string; startsAt: Date },
   senderEmail: string,
+  cc: string[] = [],
 ): string {
-  const isArabic = participant.language === "ar";
-  const title = isArabic ? session.titleAr : session.titleEn;
-  const subject = isArabic
-    ? `تذكير بالجلسة القادمة: ${title}`
-    : `Reminder: ${title}`;
-  const body = isArabic
-    ? `<p>مرحباً ${escapeHtml(participant.name)}،</p><p>تذكير بجلستنا القادمة: <strong>${escapeHtml(title)}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionDateTime(session.startsAt, "ar"))}</p>`
-    : `<p>Hello ${escapeHtml(participant.name)},</p><p>This is a reminder for our upcoming session: <strong>${escapeHtml(title)}</strong>.</p><p>Session time: ${escapeHtml(formatSessionDateTime(session.startsAt, "en"))}</p>`;
+  const safeName = escapeHtml(participant.name);
+  const titleEn = escapeHtml(session.titleEn);
+  const titleAr = escapeHtml(session.titleAr);
+  const subject = `Session reminder / تذكير بالجلسة: ${session.titleEn} | ${session.titleAr}`;
+  const body = `<p>Hello ${safeName},</p>
+    <p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p>
+    <p>Session time: ${escapeHtml(formatSessionDateTime(session.startsAt, "en"))}</p>
+    <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
+    <div dir="rtl" style="text-align:right;">
+      <p>مرحباً ${safeName}،</p>
+      <p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p>
+      <p>موعد الجلسة: ${escapeHtml(formatSessionDateTime(session.startsAt, "ar"))}</p>
+    </div>`;
   return buildBrandedEmailMessage(
     participant.email,
     subject,
     body,
     senderEmail,
-    isArabic ? "ar" : "en",
+    "both",
+    cc,
   );
 }
 
@@ -392,7 +404,7 @@ export async function deliverDueReminders(): Promise<void> {
             titleEn: session.titleEn,
             titleAr: session.titleAr,
             startsAt: session.startsAt,
-          }, gmailCredentials.senderEmail),
+          }, gmailCredentials.senderEmail, parseCcRecipients(session.reminderCc)),
         );
         await db
           .update(reminderDeliveriesTable)

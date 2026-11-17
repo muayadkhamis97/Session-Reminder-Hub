@@ -25,6 +25,7 @@ import {
   useUpdateAdminEmailGroup,
   type EmailGroupMember,
 } from '@workspace/api-client-react';
+import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
 
 type Language = 'en' | 'ar';
 type Copy = {
@@ -219,6 +220,8 @@ export function AdminEmailGroups({ language }: { language: Language }) {
   const [duplicateNotice, setDuplicateNotice] = useState(false);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [cc, setCc] = useState('');
+  const [ccError, setCcError] = useState('');
   const [confirmSend, setConfirmSend] = useState(false);
   const [sendResult, setSendResult] = useState<{ total: number; sent: number; failed: number } | null>(null);
   const [selectedSendId, setSelectedSendId] = useState<number | null>(null);
@@ -391,7 +394,11 @@ export function AdminEmailGroups({ language }: { language: Language }) {
   };
   const send = () => {
     if (selectedId === null || !subject.trim() || !body.trim()) return;
-    sendGroup.mutate({ id: selectedId, data: { subject: subject.trim(), body: body.trim() } }, {
+    if (!isValidCcInput(cc)) {
+      setCcError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
+      return;
+    }
+    sendGroup.mutate({ id: selectedId, data: { subject: subject.trim(), body: body.trim(), cc } }, {
       onSuccess: (result) => {
         invalidateGroupData(selectedId);
         void client.invalidateQueries({ queryKey: getListAdminEmailGroupSendsQueryKey() });
@@ -400,6 +407,8 @@ export function AdminEmailGroups({ language }: { language: Language }) {
         setConfirmSend(false);
         setSubject('');
         setBody('');
+        setCc('');
+        setCcError('');
       },
       onError: () => {
         setConfirmSend(false);
@@ -701,6 +710,8 @@ export function AdminEmailGroups({ language }: { language: Language }) {
           <p className="mt-3 break-words text-sm font-semibold">{subject}</p>
           <p className="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{body}</p>
         </div>
+        <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-email-group-cc" className="mt-4" />
+        {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
         <p className="mt-3 text-[11px] text-muted-foreground">{t.recipients}</p>
         <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">
           <button className={secondaryButton} onClick={() => setConfirmSend(false)} data-testid="button-cancel-email-send">{t.cancelSend}</button>

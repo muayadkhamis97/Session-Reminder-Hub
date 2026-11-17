@@ -49,4 +49,28 @@ describe("branded portal email", () => {
     expect(plainText).toContain("Your session starts soon.");
     expect(plainText).toContain("مهارات للعمل");
   });
+
+  it("adds validated CC recipients without allowing injected MIME headers", () => {
+    const raw = Buffer.from(
+      buildBrandedEmailMessage(
+        "participant@example.com",
+        "Session reminder",
+        "<p>Join soon.</p>",
+        "admin@example.com",
+        "en",
+        ["lead@example.org", "coordinator@example.org"],
+      ),
+      "base64url",
+    ).toString("utf8");
+
+    expect(raw).toContain("Cc: lead@example.org, coordinator@example.org");
+    expect(() => buildBrandedEmailMessage(
+      "participant@example.com",
+      "Session reminder",
+      "<p>Join soon.</p>",
+      "admin@example.com",
+      "en",
+      ["lead@example.org\r\nBcc: attacker@example.com"],
+    )).toThrow();
+  });
 });

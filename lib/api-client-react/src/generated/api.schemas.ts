@@ -68,6 +68,11 @@ export interface Session {
   recordingPublishedAt: string | null;
   reminderEnabled: boolean;
   reminderLeadMinutes: SessionReminderLeadMinutes;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  reminderCc?: string | null;
   createdAt: string;
 }
 
@@ -130,6 +135,11 @@ export interface SessionInput {
   zoomUrl?: string | null;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionInputReminderLeadMinutes;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  reminderCc?: string | null;
 }
 
 /**
@@ -191,6 +201,11 @@ export interface SessionUpdate {
   zoomUrl?: string | null;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  reminderCc?: string | null;
 }
 
 export interface ZoomImportResult {
@@ -350,6 +365,18 @@ export const AnnouncementInputKind = {
 export interface AnnouncementInput {
   sessionId: number;
   kind: AnnouncementInputKind;
+  /** @maxLength 2000 */
+  cc?: string;
+}
+
+export interface ReminderRetryInput {
+  /** @maxLength 2000 */
+  cc?: string;
+}
+
+export interface ParticipantAccessInvitationInput {
+  /** @maxLength 2000 */
+  cc?: string;
 }
 
 export interface AnnouncementResult {
@@ -437,6 +464,8 @@ export interface AdminTeam {
 export interface AdminInvitationInput {
   /** @maxLength 320 */
   email: string;
+  /** @maxLength 2000 */
+  cc?: string;
 }
 
 export interface EmailGroup {
@@ -539,6 +568,8 @@ export interface EmailGroupSendInput {
      * @maxLength 20000
      */
   body: string;
+  /** @maxLength 2000 */
+  cc?: string;
 }
 
 export type EmailGroupSendRecipientStatus = typeof EmailGroupSendRecipientStatus[keyof typeof EmailGroupSendRecipientStatus];
