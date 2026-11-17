@@ -414,6 +414,20 @@ paths:
                 $ref: "#/components/schemas/SessionReminderStatus"
         "404":
           description: Session not found
+  /admin/reminder-failures:
+    get:
+      operationId: listAdminReminderFailures
+      tags: [admin]
+      summary: List upcoming sessions with failed scheduled reminders
+      responses:
+        "200":
+          description: Upcoming sessions with active reminder failures
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminReminderFailure"
   /admin/sessions/{id}/reminders/retry:
     parameters:
       - name: id
@@ -1069,6 +1083,15 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ReminderDeliveryStatus" }
       required: [enabled, leadMinutes, scheduledFor, pendingCount, sentCount, failedCount, deliveries]
+    AdminReminderFailure:
+      type: object
+      properties:
+        sessionId: { type: integer }
+        titleEn: { type: string }
+        titleAr: { type: string }
+        startsAt: { type: string, format: date-time }
+        failedCount: { type: integer }
+      required: [sessionId, titleEn, titleAr, startsAt, failedCount]
     GmailConnectionStatus:
       type: object
       properties:

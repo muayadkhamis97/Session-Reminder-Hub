@@ -6,9 +6,9 @@ import { shadcn } from '@clerk/themes';
 import { arSA, enUS } from '@clerk/localizations';
 import {
   Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen,
-  CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink,
   FileVideo2, Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Mail, Menu,
   Plus, Search, Send, ShieldCheck, Sparkles, Users, X,
+  AlertTriangle, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink,
 } from 'lucide-react';
 import {
   getGetAdminOverviewQueryKey,
@@ -50,6 +50,9 @@ import {
   useRetryPortalAdminInvitation,
   useRetryAdminSessionReminders,
   useResendParticipantVerification,
+  getListAdminReminderFailuresQueryKey,
+  useListAdminReminderFailures,
+  type AdminReminderFailure,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -725,6 +728,13 @@ function AdminArea({ language }: { language: Language }) {
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), enabled: adminEnabled } });
   const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey(), enabled: adminEnabled } });
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
+  const reminderFailures = useListAdminReminderFailures({
+    query: {
+      queryKey: getListAdminReminderFailuresQueryKey(),
+      enabled: adminEnabled,
+      refetchInterval: 30_000,
+    },
+  });
   const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey(), enabled: adminEnabled, refetchInterval: 30_000 } });
   const queryClient = useQueryClient();
   const analyticsId = selectedAnalytics ?? overview.data?.upcomingSessions[0]?.id ?? sessions.data?.[0]?.id ?? 0;
@@ -765,6 +775,7 @@ function AdminArea({ language }: { language: Language }) {
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetAdminGmailStatusQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListAdminReminderFailuresQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
   };
@@ -892,9 +903,10 @@ function AdminArea({ language }: { language: Language }) {
     </div>
     <div className="mt-8 flex gap-2 overflow-x-auto border-b border-border pb-3">{tabs.map(({ id: tabId, label, icon: Icon }) => <button key={tabId} onClick={() => setTab(tabId)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${tab === tabId ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} data-testid={`tab-admin-${tabId}`}><Icon size={14} />{label}</button>)}</div>
     {notice && <div className="mt-5 flex items-center justify-between rounded-xl border border-primary/20 bg-[#fff1f2] px-4 py-3 text-sm text-primary" role="status" data-testid="status-admin-notice"><span>{notice}</span><button aria-label={language === 'ar' ? 'إغلاق الإشعار' : 'Dismiss notification'} onClick={() => setNotice('')} data-testid="button-dismiss-admin-notice"><X size={15} /></button></div>}
-    {(overview.isError || sessions.isError) && <div className="mt-5"><ErrorLine language={language} onRetry={() => { void overview.refetch(); void sessions.refetch(); }} /></div>}
+    {(overview.isError || sessions.isError || reminderFailures.isError) && <div className="mt-5"><ErrorLine language={language} onRetry={() => { void overview.refetch(); void sessions.refetch(); void reminderFailures.refetch(); }} /></div>}
 
     {tab === 'overview' && <section className="page-in pt-7">
+      <ReminderFailureWarning failures={reminderFailures.data ?? []} language={language} onReview={() => setTab('sessions')} />
       {overview.isLoading && <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[1, 2, 3, 4].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}</div>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(({ label, value, icon: Icon }, i) => <div key={label} className={`rounded-2xl border border-border bg-card p-5 ${i === 0 ? 'bg-[#fff1f2]' : ''}`} data-testid={`stat-admin-${i}`}><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{label}</span><Icon size={16} className="text-primary" /></div><p className="mt-5 font-mono text-3xl font-medium tracking-[-.06em]">{value}</p></div>)}</div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
@@ -906,6 +918,7 @@ function AdminArea({ language }: { language: Language }) {
     </section>}
 
     {tab === 'sessions' && <section className="page-in pt-7">
+      <ReminderFailureWarning failures={reminderFailures.data ?? []} language={language} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
         <p className="text-xs text-muted-foreground">{language === 'ar' ? 'أضف روابط Zoom من الجدول المرفوع إلى الجلسات المطابقة، دون تغيير الروابط المحفوظة.' : 'Add Zoom links from the uploaded schedule to matching sessions without changing saved links.'}</p>
         <button type="button" disabled={importZoomLinks.isPending} data-testid="button-import-zoom-links" className="rounded-lg border border-primary px-3 py-2 text-xs font-semibold text-primary disabled:opacity-50" onClick={() => importZoomLinks.mutate(undefined, {
@@ -1276,6 +1289,36 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
   </div>;
 }
 
+function ReminderFailureWarning({ failures, language, onReview }: {
+  failures: AdminReminderFailure[];
+  language: Language;
+  onReview?: () => void;
+}) {
+  if (failures.length === 0) return null;
+  const isAr = language === 'ar';
+  return <section className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900 sm:p-5" role="alert" data-testid="admin-reminder-failures">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-start gap-3">
+        <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-700" />
+        <div>
+          <h2 className="text-sm font-semibold">{isAr ? 'توجد تذكيرات مجدولة فاشلة' : 'Scheduled reminders need attention'}</h2>
+          <p className="mt-1 text-xs text-red-800">{isAr ? `هناك ${failures.length} جلسات قادمة لديها رسائل تذكير فاشلة.` : `${failures.length} upcoming ${failures.length === 1 ? 'session has' : 'sessions have'} failed reminder deliveries.`}</p>
+        </div>
+      </div>
+      {onReview && <button type="button" onClick={onReview} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-100" data-testid="button-review-reminder-failures">{isAr ? 'عرض الجلسات' : 'Review sessions'}</button>}
+    </div>
+    <ul className="mt-3 max-h-64 divide-y divide-red-200 overflow-y-auto border-t border-red-200" data-testid="admin-reminder-failure-list">
+      {failures.map((failure) => <li key={failure.sessionId} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs" data-testid={`admin-reminder-failure-${failure.sessionId}`}>
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{isAr ? failure.titleAr : failure.titleEn}</p>
+          <p className="mt-0.5 text-red-800">{formatDate(failure.startsAt, language)}</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-white/80 px-2.5 py-1 font-semibold text-red-800">{isAr ? `${failure.failedCount} تذكير فاشل` : `${failure.failedCount} ${failure.failedCount === 1 ? 'failed reminder' : 'failed reminders'}`}</span>
+      </li>)}
+    </ul>
+  </section>;
+}
+
 function ReminderStatusPanel({ session, language }: { session: Session; language: Language }) {
   const isAr = language === 'ar';
   const queryClient = useQueryClient();
@@ -1304,6 +1347,7 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
         setRetryCc('');
         queryClient.setQueryData(getGetAdminSessionReminderStatusQueryKey(session.id), result);
         void queryClient.invalidateQueries({ queryKey: getGetAdminSessionReminderStatusQueryKey(session.id) });
+        void queryClient.invalidateQueries({ queryKey: getListAdminReminderFailuresQueryKey() });
       },
       onError: () => setRetryNotice(isAr
         ? 'تعذّرت إعادة المحاولة. يرجى المحاولة مرة أخرى.'

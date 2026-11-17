@@ -28,6 +28,7 @@ import type {
   AdminAccessEntry,
   AdminInvitationInput,
   AdminOverview,
+  AdminReminderFailure,
   AdminTeam,
   AnnouncementInput,
   AnnouncementRecipientCount,
@@ -1992,6 +1993,107 @@ export function useGetAdminSessionReminderStatus<TData = Awaited<ReturnType<type
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetAdminSessionReminderStatusQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminReminderFailuresUrl = () => {
+
+
+
+
+  return `/api/admin/reminder-failures`
+}
+
+/**
+ * @summary List upcoming sessions with failed scheduled reminders
+ */
+export const listAdminReminderFailures = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminReminderFailure[]> => {
+
+  return customFetch<AdminReminderFailure[]>(getListAdminReminderFailuresUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminReminderFailuresQueryKey = () => {
+    return [
+    `/api/admin/reminder-failures`
+    ] as const;
+    }
+
+
+export const getListAdminReminderFailuresQueryOptions = <TData = Awaited<ReturnType<typeof listAdminReminderFailures>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReminderFailures>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminReminderFailuresQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminReminderFailures>>> = ({ signal }) => listAdminReminderFailures({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminReminderFailures>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminReminderFailuresQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminReminderFailures>>>
+export type ListAdminReminderFailuresQueryError = ErrorType<unknown>
+
+
+export function useListAdminReminderFailures<TData = Awaited<ReturnType<typeof listAdminReminderFailures>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReminderFailures>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminReminderFailures>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminReminderFailures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminReminderFailures<TData = Awaited<ReturnType<typeof listAdminReminderFailures>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReminderFailures>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminReminderFailures>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminReminderFailures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminReminderFailures<TData = Awaited<ReturnType<typeof listAdminReminderFailures>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReminderFailures>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List upcoming sessions with failed scheduled reminders
+ */
+
+export function useListAdminReminderFailures<TData = Awaited<ReturnType<typeof listAdminReminderFailures>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminReminderFailures>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminReminderFailuresQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

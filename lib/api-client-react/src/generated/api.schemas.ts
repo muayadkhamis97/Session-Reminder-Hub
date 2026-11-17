@@ -431,6 +431,14 @@ export interface SessionReminderStatus {
   deliveries: ReminderDeliveryStatus[];
 }
 
+export interface AdminReminderFailure {
+  sessionId: number;
+  titleEn: string;
+  titleAr: string;
+  startsAt: string;
+  failedCount: number;
+}
+
 export interface GmailConnectionStatus {
   configured: boolean;
   connected: boolean;

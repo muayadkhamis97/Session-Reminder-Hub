@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
     participants: [] as Array<Record<string, unknown>>,
     deliveries: [] as Array<Record<string, unknown>>,
     gmailConnections: [] as Array<Record<string, unknown>>,
+    reminderFailureRows: [] as Array<Record<string, unknown>>,
     deliveryReadBarrier: false,
     deliveryReadCount: 0,
     releaseDeliveryReads: (() => {}) as () => void,
@@ -59,6 +60,7 @@ import {
   deliverDueReminders,
   buildReminderMessage,
   getSafeReminderFailureReason,
+  getUpcomingReminderFailures,
   getReminderScheduleKey,
   getReminderScheduledFor,
   queueUpcomingParticipantReminderDeliveries,
@@ -190,6 +192,7 @@ function rowsFor(table: unknown): Array<Record<string, unknown>> {
 
 function createSelectBuilder() {
   let table: unknown;
+  let hasGrouping = false;
   const builder: Record<string, (...args: any[]) => any> = {
     from(value: unknown) {
       table = value;
@@ -204,6 +207,10 @@ function createSelectBuilder() {
     orderBy() {
       return builder;
     },
+    groupBy() {
+      hasGrouping = true;
+      return builder;
+    },
     limit() {
       return Promise.resolve(rowsFor(table));
     },
@@ -211,7 +218,9 @@ function createSelectBuilder() {
       resolve: (value: unknown) => unknown,
       reject: (error: unknown) => unknown,
     ) {
-      const result = rowsFor(table);
+      const result = hasGrouping
+        ? mocks.state.reminderFailureRows
+        : rowsFor(table);
       if (
         table !== reminderDeliveriesTable ||
         !mocks.state.deliveryReadBarrier
@@ -278,6 +287,7 @@ beforeEach(() => {
   mocks.state.sessions = [];
   mocks.state.participants = [{ ...participant }];
   mocks.state.deliveries = [];
+  mocks.state.reminderFailureRows = [];
   mocks.state.gmailConnections = [
     {
       id: 1,
@@ -326,6 +336,29 @@ beforeEach(() => {
   mocks.sendGmailMessage.mockImplementation(async () => {
     mocks.state.sendStarted();
     await mocks.state.sendGate;
+  });
+});
+
+describe("upcoming reminder failure summary", () => {
+  it("returns active session failures with numeric counts", async () => {
+    const startsAt = new Date("2026-11-20T12:00:00.000Z");
+    mocks.state.reminderFailureRows = [{
+      sessionId: 7,
+      titleEn: "Career session",
+      titleAr: "جلسة مهنية",
+      startsAt,
+      failedCount: "2",
+    }];
+
+    const failures = await getUpcomingReminderFailures(now);
+
+    expect(failures).toEqual([{
+      sessionId: 7,
+      titleEn: "Career session",
+      titleAr: "جلسة مهنية",
+      startsAt,
+      failedCount: 2,
+    }]);
   });
 });
 

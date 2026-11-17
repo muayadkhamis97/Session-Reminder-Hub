@@ -5,7 +5,7 @@ import {
   reminderDeliveriesTable,
   sessionsTable,
 } from "@workspace/db";
-import { and, eq, gt, isNotNull, lte, lt } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, lte, lt } from "drizzle-orm";
 import { logger } from "./logger";
 import {
   decryptRefreshToken,
@@ -22,6 +22,54 @@ const STALE_SEND_MS = 10 * 60 * 1000;
 const SESSION_TIME_ZONE = "Asia/Amman";
 let workerStarted = false;
 let pollRunning = false;
+
+export async function getUpcomingReminderFailures(now = new Date()) {
+  const failures = await db
+    .select({
+      sessionId: sessionsTable.id,
+      titleEn: sessionsTable.titleEn,
+      titleAr: sessionsTable.titleAr,
+      startsAt: sessionsTable.startsAt,
+      failedCount: count(),
+    })
+    .from(sessionsTable)
+    .innerJoin(
+      reminderDeliveriesTable,
+      and(
+        eq(reminderDeliveriesTable.sessionId, sessionsTable.id),
+        eq(reminderDeliveriesTable.scheduleKey, sessionsTable.reminderScheduleKey),
+      ),
+    )
+    .innerJoin(
+      participantsTable,
+      eq(reminderDeliveriesTable.participantId, participantsTable.id),
+    )
+    .where(
+      and(
+        eq(sessionsTable.reminderEnabled, true),
+        isNotNull(sessionsTable.startsAt),
+        gt(sessionsTable.startsAt, now),
+        isNotNull(sessionsTable.reminderScheduleKey),
+        eq(reminderDeliveriesTable.status, "failed"),
+        eq(participantsTable.approvalStatus, "approved"),
+        isNotNull(participantsTable.verifiedAt),
+        governorateMatchSql(),
+      ),
+    )
+    .groupBy(
+      sessionsTable.id,
+      sessionsTable.titleEn,
+      sessionsTable.titleAr,
+      sessionsTable.startsAt,
+    )
+    .orderBy(asc(sessionsTable.startsAt));
+
+  return failures.flatMap((failure) =>
+    failure.startsAt
+      ? [{ ...failure, startsAt: failure.startsAt, failedCount: Number(failure.failedCount) }]
+      : [],
+  );
+}
 
 export function getSafeReminderFailureReason(error: unknown): string {
   const message =

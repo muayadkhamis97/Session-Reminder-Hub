@@ -11,6 +11,7 @@ export * from './adminAccessEntryInvitationStatus';
 export * from './adminAccessEntryStatus';
 export * from './adminInvitationInput';
 export * from './adminOverview';
+export * from './adminReminderFailure';
 export * from './adminTeam';
 export * from './announcementInput';
 export * from './announcementInputKind';

@@ -21,6 +21,7 @@ import {
   GetAdminOverviewResponse,
   GetAdminSessionAnnouncementRecipientCountQueryParams,
   GetAdminSessionAnnouncementRecipientCountResponse,
+  ListAdminReminderFailuresResponse,
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
   RetryAdminSessionRemindersParams,
@@ -85,6 +86,7 @@ import {
 import {
   getReminderScheduleKey,
   getReminderScheduledFor,
+  getUpcomingReminderFailures,
   queueUpcomingParticipantReminderDeliveries,
   queueSessionReminderDeliveries,
   retryFailedSessionReminderDeliveries,
@@ -2152,6 +2154,15 @@ async function getSessionReminderStatus(session: PortalSession) {
     deliveries,
   });
 }
+
+router.get(
+  "/admin/reminder-failures",
+  requireAdmin,
+  async (_req, res): Promise<void> => {
+    const failures = await getUpcomingReminderFailures();
+    res.json(ListAdminReminderFailuresResponse.parse(failures));
+  },
+);
 
 router.get(
   "/admin/sessions/:id/reminders",

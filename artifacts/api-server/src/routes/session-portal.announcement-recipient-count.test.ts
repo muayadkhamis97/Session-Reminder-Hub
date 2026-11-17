@@ -15,11 +15,13 @@ const mocks = vi.hoisted(() => ({
   state: {
     selectResults: [] as Array<unknown[]>,
   },
+  reminderFailures: vi.fn(async () => [] as Array<Record<string, unknown>>),
   select: vi.fn(() => {
     const result = mocks.state.selectResults.shift() ?? [];
     const query = {
       from: vi.fn(() => query),
       leftJoin: vi.fn(() => query),
+      innerJoin: vi.fn(() => query),
       where: vi.fn(() => query),
       limit: vi.fn(() => query),
       then: (resolve: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -33,6 +35,16 @@ vi.mock("@workspace/db", async () => {
   const schema = await import("@workspace/db/schema");
   return { ...schema, db: { select: mocks.select } };
 });
+
+vi.mock("../lib/scheduled-reminders", () => ({
+  getReminderScheduleKey: vi.fn(),
+  getReminderScheduledFor: vi.fn(),
+  getUpcomingReminderFailures: mocks.reminderFailures,
+  getSafeReminderFailureReason: vi.fn(),
+  queueSessionReminderDeliveries: vi.fn(),
+  queueUpcomingParticipantReminderDeliveries: vi.fn(),
+  retryFailedSessionReminderDeliveries: vi.fn(),
+}));
 
 vi.mock("../middlewares/requirePortalAdmin", () => ({
   requirePortalAdmin: (_req: unknown, _res: unknown, next: () => void) => next(),
@@ -94,6 +106,8 @@ describe("session announcement recipient count", () => {
     mocks.state.selectResults = [];
     mocks.select.mockClear();
     mocks.sendBrandedEmail.mockClear();
+    mocks.reminderFailures.mockReset();
+    mocks.reminderFailures.mockResolvedValue([]);
   });
 
   it("returns the eligible participant count for an existing session", async () => {
@@ -186,5 +200,36 @@ describe("session announcement recipient count", () => {
     expect(emailHtml).toContain("Watch the recording");
     expect(emailHtml).toContain("background:#C0212E");
     expect(emailHtml).not.toContain("drive.google.com");
+  });
+});
+
+describe("upcoming scheduled reminder failures", () => {
+  beforeEach(() => {
+    mocks.reminderFailures.mockReset();
+    mocks.reminderFailures.mockResolvedValue([]);
+  });
+
+  it("lists upcoming sessions with active reminder failures", async () => {
+    const failures = [{
+      sessionId: 12,
+      titleEn: "Career planning",
+      titleAr: "التخطيط المهني",
+      startsAt: "2026-11-20T12:00:00.000Z",
+      failedCount: 2,
+    }];
+    mocks.reminderFailures.mockResolvedValue(failures);
+
+    const response = await request("/admin/reminder-failures");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(failures);
+    expect(mocks.reminderFailures).toHaveBeenCalledOnce();
+  });
+
+  it("returns no active warnings when all deliveries have recovered", async () => {
+    const response = await request("/admin/reminder-failures");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual([]);
   });
 });

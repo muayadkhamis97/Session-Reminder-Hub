@@ -557,6 +557,19 @@ export const GetAdminSessionReminderStatusResponse = zod.object({
 
 
 /**
+ * @summary List upcoming sessions with failed scheduled reminders
+ */
+export const ListAdminReminderFailuresResponseItem = zod.object({
+  "sessionId": zod.number().int(),
+  "titleEn": zod.string(),
+  "titleAr": zod.string(),
+  "startsAt": zod.coerce.date(),
+  "failedCount": zod.number().int()
+})
+export const ListAdminReminderFailuresResponse = zod.array(ListAdminReminderFailuresResponseItem)
+
+
+/**
  * @summary Retry failed reminder deliveries for a session
  */
 export const RetryAdminSessionRemindersParams = zod.object({
