@@ -3,6 +3,15 @@ import express from "express";
 import type { Server } from "node:http";
 
 const mocks = vi.hoisted(() => ({
+  sendBrandedEmail: vi.fn(async (
+    _accessToken: string,
+    _recipient: string,
+    _subject: string,
+    _html: string,
+    _senderEmail: string,
+    _language: string,
+    _cc: string[],
+  ) => undefined),
   state: {
     selectResults: [] as Array<unknown[]>,
   },
@@ -29,10 +38,21 @@ vi.mock("../middlewares/requirePortalAdmin", () => ({
   requirePortalAdmin: (_req: unknown, _res: unknown, next: () => void) => next(),
 }));
 
+vi.mock("../lib/gmail", () => ({
+  getGmailOAuthConfig: () => ({ encryptionKey: "test-key" }),
+  decryptRefreshToken: () => "test-refresh-token",
+  refreshGmailAccessToken: async () => "test-access-token",
+}));
+
+vi.mock("../lib/branded-email", () => ({
+  sendBrandedEmail: mocks.sendBrandedEmail,
+}));
+
 import sessionPortalRouter from "./session-portal";
 
-async function request(path: string) {
+async function request(path: string, init?: RequestInit) {
   const app = express();
+  app.use(express.json());
   app.use(sessionPortalRouter);
   const server = await new Promise<Server>((resolve) => {
     const listener = app.listen(0, () => resolve(listener));
@@ -43,7 +63,7 @@ async function request(path: string) {
     if (!address || typeof address === "string") {
       throw new Error("Test server did not receive a TCP address.");
     }
-    return await fetch(`http://127.0.0.1:${address.port}${path}`);
+    return await fetch(`http://127.0.0.1:${address.port}${path}`, init);
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
@@ -73,6 +93,7 @@ describe("session announcement recipient count", () => {
   beforeEach(() => {
     mocks.state.selectResults = [];
     mocks.select.mockClear();
+    mocks.sendBrandedEmail.mockClear();
   });
 
   it("returns the eligible participant count for an existing session", async () => {
@@ -119,5 +140,51 @@ describe("session announcement recipient count", () => {
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toMatchObject({ error: "Session not found." });
     expect(mocks.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends recording announcements to the selected group plus eligible participants", async () => {
+    mocks.state.selectResults = [
+      [{
+        ...session,
+        titleEn: "Workshop",
+        titleAr: "ورشة",
+        recordingUrl: "https://drive.google.com/file/d/example/preview",
+        sessionDate: "2026-11-20",
+        startTime: null,
+        endTime: null,
+        startsAt: null,
+      }],
+      [eligibleParticipant, otherGovernorateParticipant],
+      [{ id: 8 }],
+      [
+        { participantId: 1, participantName: "Eligible participant", participantEmail: "eligible@example.com", contactEmail: null },
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "manual@example.com" },
+        { participantId: 2, participantName: "Other governorate", participantEmail: "other@example.com", contactEmail: null },
+      ],
+      [{
+        encryptedRefreshToken: "encrypted-test-token",
+        mailboxEmail: "team@example.com",
+      }],
+    ];
+
+    const response = await request("/admin/announcements", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionId: 12, kind: "recording", emailGroupId: 8 }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ sent: 3, failed: 0 });
+    expect(mocks.sendBrandedEmail).toHaveBeenCalledTimes(3);
+    expect(mocks.sendBrandedEmail.mock.calls.map((call) => call[1]).sort()).toEqual([
+      "eligible@example.com",
+      "manual@example.com",
+      "other@example.com",
+    ]);
+    const emailHtml = mocks.sendBrandedEmail.mock.calls[0][3];
+    expect(emailHtml).toContain('text-align:center');
+    expect(emailHtml).toContain("Watch the recording");
+    expect(emailHtml).toContain("background:#C0212E");
+    expect(emailHtml).not.toContain("drive.google.com");
   });
 });

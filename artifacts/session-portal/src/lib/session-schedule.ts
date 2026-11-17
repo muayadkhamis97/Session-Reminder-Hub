@@ -2,7 +2,9 @@ import type { Session } from "@workspace/api-client-react";
 
 const TIME_ZONE = "Asia/Amman";
 
-function sessionDateValue(session: Session): string | null {
+type SessionScheduleFields = Pick<Session, "sessionDate" | "startTime" | "endTime" | "startsAt">;
+
+function sessionDateValue(session: SessionScheduleFields): string | null {
   if (session.sessionDate) return session.sessionDate;
   if (!session.startsAt) return null;
 
@@ -17,7 +19,7 @@ function sessionDateValue(session: Session): string | null {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function sessionStartTime(session: Session): string | null {
+function sessionStartTime(session: SessionScheduleFields): string | null {
   if (session.startTime) return session.startTime.slice(0, 5);
   if (!session.startsAt) return null;
 
@@ -66,6 +68,33 @@ export function isSessionPast(session: Session, now = new Date()): boolean {
 
   const startTime = sessionStartTime(session);
   return startTime ? getSessionSortTime(session) < now.getTime() : false;
+}
+
+export function getZoomAvailabilityWindow(
+  session: Pick<Session, "sessionDate" | "startTime" | "endTime" | "startsAt">,
+): { opensAt: number; endsAt: number } | null {
+  const date = sessionDateValue(session);
+  const endTime = session.endTime?.slice(0, 5);
+  if (!date || !endTime) return null;
+
+  const startTime = sessionStartTime(session);
+  const startsAt = session.startsAt
+    ? Date.parse(session.startsAt)
+    : startTime
+      ? Date.parse(`${date}T${startTime}:00+03:00`)
+      : Number.NaN;
+  const endsAt = Date.parse(`${date}T${endTime}:00+03:00`);
+  if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt) {
+    return null;
+  }
+
+  return { opensAt: startsAt - 5 * 60_000, endsAt };
+}
+
+export function isZoomLinkVisible(session: Session, now = Date.now()): boolean {
+  if (!session.zoomUrl) return false;
+  const window = getZoomAvailabilityWindow(session);
+  return Boolean(window && now >= window.opensAt && now < window.endsAt);
 }
 
 export function formatSessionSchedule(session: Session, language: "en" | "ar"): string {

@@ -57,6 +57,8 @@ import {
   getSessionDeliveryType,
   getSessionSortTime,
   getSessionVenue,
+  getZoomAvailabilityWindow,
+  isZoomLinkVisible,
   isSessionPast,
 } from '@/lib/session-schedule';
 import { Link, Route, Switch, useLocation, useParams, Router as WouterRouter } from 'wouter';
@@ -329,7 +331,7 @@ function TopBar({ language, onToggle }: { language: Language; onToggle: () => vo
       </nav>
       <div className="flex items-center gap-2 md:hidden">
         <button className="rounded-full border border-border px-3 py-2 text-xs font-semibold" onClick={onToggle} data-testid="button-language-mobile">{language === 'en' ? 'عربي' : 'EN'}</button>
-        <button className="rounded-full p-2" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation" data-testid="button-mobile-menu"><Menu size={19} /></button>
+        <button className="rounded-full p-2" onClick={() => setMenuOpen(!menuOpen)} aria-label={isAr ? (menuOpen ? 'إغلاق قائمة التنقل' : 'فتح قائمة التنقل') : (menuOpen ? 'Close navigation' : 'Open navigation')} data-testid="button-mobile-menu"><Menu size={19} /></button>
       </div>
       {menuOpen && <div className="absolute left-4 right-4 top-[72px] flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-lg md:hidden">
         <Link href="/" className="text-sm text-foreground no-underline">{isAr ? 'الرئيسية' : 'Home'}</Link>
@@ -576,11 +578,41 @@ function SessionPage() {
   const { language, toggleLanguage, t, dir } = useLanguage();
   const participant = useParticipantAccess();
   const hasAccess = Boolean(participant?.accessToken);
+  const [zoomClock, setZoomClock] = useState(() => Date.now());
   const sessionQuery = useGetSession(id, {
-    query: { enabled: hasAccess && Number.isFinite(id) && id > 0, queryKey: getGetSessionQueryKey(id) },
+    query: {
+      enabled: hasAccess && Number.isFinite(id) && id > 0,
+      queryKey: getGetSessionQueryKey(id),
+      refetchInterval: 30_000,
+      refetchOnMount: 'always',
+      refetchOnWindowFocus: true,
+    },
     request: hasAccess ? { headers: { Authorization: `Bearer ${participant?.accessToken}` } } : undefined,
   });
   const session = sessionQuery.data;
+  const zoomWindow = session ? getZoomAvailabilityWindow(session) : null;
+  const zoomOpensAt = zoomWindow?.opensAt;
+  const zoomEndsAt = zoomWindow?.endsAt;
+  useEffect(() => {
+    if (zoomOpensAt === undefined || zoomEndsAt === undefined) return;
+    const now = Date.now();
+    if (now >= zoomEndsAt) {
+      setZoomClock(now);
+      if (session?.zoomUrl) void sessionQuery.refetch();
+      return;
+    }
+    const nextRefreshAt = now < zoomOpensAt
+      ? zoomOpensAt
+      : session?.zoomUrl
+        ? zoomEndsAt
+        : Math.min(now + 10_000, zoomEndsAt);
+    const timer = window.setTimeout(() => {
+      setZoomClock(Date.now());
+      void sessionQuery.refetch();
+    }, Math.max(25, nextRefreshAt - now));
+    return () => window.clearTimeout(timer);
+  }, [session?.zoomUrl, sessionQuery.refetch, zoomOpensAt, zoomEndsAt]);
+  const showZoomButton = Boolean(session && isZoomLinkVisible(session, zoomClock));
   const recordTime = useRecordViewingTime();
   const mutateRef = useRef(recordTime.mutate);
   mutateRef.current = recordTime.mutate;
@@ -624,7 +656,7 @@ function SessionPage() {
             {delivery && <p><span className="text-muted-foreground">{t.delivery}: </span><span className="font-semibold">{delivery}</span></p>}
             {venue && <p><span className="text-muted-foreground">{t.venue}: </span><span className="font-semibold">{venue}</span></p>}
           </div>}
-          {session.zoomUrl && <a href={session.zoomUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground no-underline hover:opacity-90" data-testid="button-join-zoom"><ExternalLink size={15} />{language === 'ar' ? 'الانضمام عبر Zoom' : 'Join on Zoom'}</a>}
+          {showZoomButton && session.zoomUrl && <a href={session.zoomUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground no-underline hover:opacity-90" data-testid="button-join-zoom"><ExternalLink size={15} />{language === 'ar' ? 'الانضمام عبر Zoom' : 'Join on Zoom'}</a>}
         </div>
       </div>
       <div className="mt-9 overflow-hidden rounded-[1.4rem] bg-[#111111] p-2 shadow-[0_20px_60px_-32px_hsl(0_0%_0%/.4)] sm:p-3">
@@ -641,6 +673,15 @@ function SessionPage() {
 
 function PageFrame({ children, language, onToggle, dir }: { children: ReactNode; language: Language; onToggle: () => void; dir: 'ltr' | 'rtl' }) {
   return <div className="portal-shell page-in" dir={dir}><TopBar language={language} onToggle={onToggle} />{children}<SiteFooter language={language} /></div>;
+}
+
+function NotFoundPage() {
+  const { language, toggleLanguage, dir } = useLanguage();
+  return (
+    <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
+      <NotFound language={language} />
+    </PageFrame>
+  );
 }
 
 function SignOutAction({ language }: { language: Language }) {
@@ -850,7 +891,7 @@ function AdminArea({ language }: { language: Language }) {
       <div className="flex items-center gap-2"><SignOutAction language={language} /><button onClick={() => setEditor('new')} className="portal-button inline-flex h-11 items-center justify-center gap-2 self-start rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground sm:self-auto" data-testid="button-create-session"><Plus size={16} />{language === 'ar' ? 'جلسة جديدة' : 'New session'}</button></div>
     </div>
     <div className="mt-8 flex gap-2 overflow-x-auto border-b border-border pb-3">{tabs.map(({ id: tabId, label, icon: Icon }) => <button key={tabId} onClick={() => setTab(tabId)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${tab === tabId ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} data-testid={`tab-admin-${tabId}`}><Icon size={14} />{label}</button>)}</div>
-    {notice && <div className="mt-5 flex items-center justify-between rounded-xl border border-primary/20 bg-[#fff1f2] px-4 py-3 text-sm text-primary" role="status" data-testid="status-admin-notice"><span>{notice}</span><button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15} /></button></div>}
+    {notice && <div className="mt-5 flex items-center justify-between rounded-xl border border-primary/20 bg-[#fff1f2] px-4 py-3 text-sm text-primary" role="status" data-testid="status-admin-notice"><span>{notice}</span><button aria-label={language === 'ar' ? 'إغلاق الإشعار' : 'Dismiss notification'} onClick={() => setNotice('')} data-testid="button-dismiss-admin-notice"><X size={15} /></button></div>}
     {(overview.isError || sessions.isError) && <div className="mt-5"><ErrorLine language={language} onRetry={() => { void overview.refetch(); void sessions.refetch(); }} /></div>}
 
     {tab === 'overview' && <section className="page-in pt-7">
@@ -922,7 +963,7 @@ function AdminArea({ language }: { language: Language }) {
 
     {tab === 'analytics' && <section className="page-in pt-7">
       <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'نشاط المشاهدة' : 'Active viewing time'}</h2><p className="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">{language === 'ar' ? 'وقت تقريبي لفتح صفحة التسجيل، وليس دليلًا على مشاهدة الفيديو.' : 'Approximate time with a recording page open, not proof of video playback.'}</p></div>
-        <select value={analyticsId || ''} onChange={(event) => setSelectedAnalytics(Number(event.target.value))} className="h-10 min-w-[220px] rounded-xl border border-input bg-card px-3 text-xs" aria-label="Choose a session" data-testid="select-analytics-session">{allSessions.map((session) => <option key={session.id} value={session.id}>{language === 'ar' ? session.titleAr : session.titleEn}</option>)}</select></div>
+        <select value={analyticsId || ''} onChange={(event) => setSelectedAnalytics(Number(event.target.value))} className="h-10 min-w-[220px] rounded-xl border border-input bg-card px-3 text-xs" aria-label={language === 'ar' ? 'اختر جلسة' : 'Choose a session'} data-testid="select-analytics-session">{allSessions.map((session) => <option key={session.id} value={session.id}>{language === 'ar' ? session.titleAr : session.titleEn}</option>)}</select></div>
       {analytics.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل النشاط…' : 'Loading viewing activity…'} /> : analytics.isError ? <ErrorLine language={language} onRetry={() => void analytics.refetch()} /> : (analytics.data || []).length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا يوجد نشاط مسجّل لهذه الجلسة.' : 'No viewing activity has been recorded for this session.'} /> :
         <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.2fr_1.5fr_.8fr_1fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground sm:grid"><span>{language === 'ar' ? 'المشارك' : 'Participant'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'وقت نشط تقريبي' : 'Approx. active time'}</span><span>{language === 'ar' ? 'آخر نشاط' : 'Last active'}</span></div>
           {analytics.data?.map((entry) => <div key={entry.participantId} className="grid gap-2 border-t border-border px-5 py-4 first:border-0 sm:grid-cols-[1.2fr_1.5fr_.8fr_1fr] sm:items-center sm:gap-4" data-testid={`row-viewing-${entry.participantId}`}><span className="text-sm font-semibold">{entry.name}</span><span className="text-xs text-muted-foreground">{entry.email}</span><span className="font-mono text-xs text-primary">{Math.floor(entry.watchedSeconds / 60)}m {entry.watchedSeconds % 60}s</span><span className="text-xs text-muted-foreground">{entry.lastWatchedAt ? formatDate(entry.lastWatchedAt, language) : '—'}</span></div>)}
@@ -1182,7 +1223,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
   const [reminderCc, setReminderCc] = useState(session?.reminderCc ?? '');
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
-      <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label="Close editor"><X size={18} /></button></div>
+      <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label={isAr ? 'إغلاق محرر الجلسة' : 'Close session editor'} data-testid="button-close-session-editor"><X size={18} /></button></div>
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Title · English</span><input name="titleEn" required defaultValue={session?.titleEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
@@ -1227,7 +1268,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Venue · English</span><input name="venueEn" defaultValue={session?.venueEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المكان · العربية</span><input name="venueAr" defaultValue={session?.venueAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
         </div>
-        <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط اجتماع Zoom (اختياري)' : 'Zoom meeting link (optional)'}</span><input type="url" name="zoomUrl" defaultValue={session?.zoomUrl || ''} maxLength={2048} placeholder="https://us02web.zoom.us/j/…" dir="ltr" className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-black" data-testid="input-session-zoom-url" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'يظهر زر الانضمام للمشاركين المعتمدين من المحافظة المطابقة. اتركه فارغاً لإزالة الرابط.' : 'A join button appears for approved participants in the matching governorate. Leave blank to remove the link.'}</span></label>
+        <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط اجتماع Zoom (اختياري)' : 'Zoom meeting link (optional)'}</span><input type="url" name="zoomUrl" defaultValue={session?.zoomUrl || ''} maxLength={2048} placeholder="https://us02web.zoom.us/j/…" dir="ltr" className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-black" data-testid="input-session-zoom-url" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'يظهر زر الانضمام للمشاركين المعتمدين من المحافظة المطابقة قبل 5 دقائق من البداية وحتى نهاية الجلسة. يجب تحديد وقت الانتهاء؛ وإلا سيبقى الرابط مخفيًا. اتركه فارغًا لإزالة الرابط.' : 'The join button appears for approved participants in the matching governorate from 5 minutes before start until the scheduled end. An end time is required; without one, the link stays hidden. Leave blank to remove the link.'}</span></label>
         <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط تسجيل Google Drive (اختياري)' : 'Google Drive recording URL (optional)'}</span><input type="url" name="recordingUrl" defaultValue={session?.recordingUrl || ''} placeholder="https://drive.google.com/file/d/…" className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'تأكد من إتاحة الرابط للمشاركين.' : 'Make sure participants have permission to view the file.'}</span></label>
         <div className="flex justify-end gap-3 border-t border-border pt-5"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button disabled={pending} className="portal-button rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-save-session">{pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ الجلسة' : 'Save session')}</button></div>
       </form>
@@ -1352,12 +1393,12 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
   const emailGroups = useListAdminEmailGroups({
     query: {
       queryKey: getListAdminEmailGroupsQueryKey(),
-      enabled: kind === 'reminder',
+      enabled: true,
     },
   });
   const countParams = {
     sessionId: session.id,
-    ...(kind === 'reminder' && emailGroupId !== null ? { emailGroupId } : {}),
+    ...(emailGroupId !== null ? { emailGroupId } : {}),
   };
   const recipientCountQuery = useGetAdminSessionAnnouncementRecipientCount(countParams, {
     query: { queryKey: getGetAdminSessionAnnouncementRecipientCountQueryKey(countParams) },
@@ -1365,13 +1406,13 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
   const recipientCount = recipientCountQuery.data?.recipientCount ?? null;
   const countLoading = recipientCountQuery.isLoading || recipientCountQuery.isFetching;
   const countUnavailable = recipientCountQuery.isError;
-  const hasSelectedGroup = kind === 'reminder' && emailGroupId !== null;
+  const hasSelectedGroup = emailGroupId !== null;
   const confirm = () => {
     if (!isValidCcInput(cc)) {
       setCcError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
       return;
     }
-    onConfirm(cc, hasSelectedGroup ? emailGroupId : null);
+    onConfirm(cc, emailGroupId);
   };
   const recipientMessage = countLoading
     ? (isAr ? 'جارٍ التحقق من عدد المستلمين لهذه الجلسة…' : 'Checking the recipient count for this session…')
@@ -1400,7 +1441,7 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
       <p role={countLoading || countUnavailable ? 'status' : undefined} className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{recipientMessage}</p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
-      {kind === 'reminder' && <div className="mt-4">
+      <div className="mt-4">
         <label htmlFor="announcement-email-group" className={`mb-1.5 block text-xs font-medium ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'إضافة مجموعة بريد إلكتروني (اختياري)' : 'Add an email group (optional)'}</label>
         <select
           id="announcement-email-group"
@@ -1422,7 +1463,7 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
                 ? (isAr ? 'أنشئ مجموعة من تبويب مجموعات البريد الإلكتروني أولاً.' : 'Create a group in the Email groups tab first.')
                 : (isAr ? 'ستُضاف المجموعة إلى المشاركين المؤهلين، وستُزال العناوين المكررة.' : 'Group members are added to the eligible participants; duplicate addresses are removed.')}
         </p>
-      </div>}
+      </div>
       <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
       {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
@@ -1465,7 +1506,7 @@ function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
   const { language, toggleLanguage, dir } = useLanguage();
   const isArabic = language === 'ar';
   return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto flex min-h-[70dvh] max-w-6xl items-center justify-center px-5 py-12">
-    <div className="hidden max-w-md flex-1 pr-12 md:block"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-primary">JUSOOR · TEAM</p><h1 className={`mt-4 text-5xl font-extrabold leading-tight tracking-[-.07em] ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'سعداء بعودتك.' : 'مساحة جديدة للتعلّم.' : mode === 'sign-in' ? 'Good to have you back.' : 'Make room for learning.'}</h1><p className={`mt-5 text-sm leading-7 text-muted-foreground ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? 'مساحة هادئة لفريق البرنامج لإعداد الجلسات ومساندة المشاركين.' : 'A thoughtful home for the people who make every session possible.'}</p></div>
+    <div className="hidden max-w-md flex-1 pr-12 md:block"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-primary">JUSOOR · TEAM</p><h1 className={`mt-4 text-5xl font-extrabold leading-tight tracking-[-.07em] ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'سعداء بعودتك.' : 'حسابات الفريق بالدعوة فقط.' : mode === 'sign-in' ? 'Good to have you back.' : 'Team accounts are invitation-only.'}</h1><p className={`mt-5 text-sm leading-7 text-muted-foreground ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'مساحة هادئة لفريق البرنامج لإعداد الجلسات ومساندة المشاركين.' : 'أنشئ حساب الفريق باستخدام دعوة أرسلها مسؤول البرنامج.' : mode === 'sign-in' ? 'A thoughtful home for the people who make every session possible.' : 'Create your team account using an invitation from a program administrator.'}</p></div>
     <div className="rounded-3xl border border-border bg-card p-2 shadow-xl">{mode === 'sign-in' ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />}</div>
   </div></PageFrame>;
 }
@@ -1505,7 +1546,7 @@ function ClerkRouter() {
       },
       signUp: {
         ...arSA.signUp,
-        start: { ...(arSA.signUp?.start ?? {}), title: 'الانضمام إلى جسور', subtitle: 'أنشئ حسابًا لفريق البرنامج.' },
+        start: { ...(arSA.signUp?.start ?? {}), title: 'اقبل دعوتك', subtitle: 'يتطلب إنشاء حساب للفريق دعوة من أحد مسؤولي البرنامج.' },
       },
     }
     : {
@@ -1516,7 +1557,7 @@ function ClerkRouter() {
       },
       signUp: {
         ...enUS.signUp,
-        start: { ...(enUS.signUp?.start ?? {}), title: 'Join Jusoor', subtitle: 'Create an account for the program team.' },
+        start: { ...(enUS.signUp?.start ?? {}), title: 'Accept your invitation', subtitle: 'An invitation from a program administrator is required to create a team account.' },
       },
     };
   return <ClerkProvider
@@ -1542,7 +1583,7 @@ function Router() {
     <Route path="/admin" component={AdminGate} />
     <Route path="/sign-in/*?" component={() => <AuthPage mode="sign-in" />} />
     <Route path="/sign-up/*?" component={() => <AuthPage mode="sign-up" />} />
-    <Route component={NotFound} />
+    <Route component={NotFoundPage} />
   </Switch></ErrorBoundary>;
 }
 

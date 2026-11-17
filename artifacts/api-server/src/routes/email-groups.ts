@@ -35,7 +35,10 @@ import {
 } from "@workspace/db";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
-import { buildBrandedEmailMessage } from "../lib/branded-email";
+import {
+  buildBrandedEmailMessage,
+  buildPlainTextEmailHtml,
+} from "../lib/branded-email";
 import {
   decryptRefreshToken,
   getGmailOAuthConfig,
@@ -65,19 +68,6 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[char];
-  });
-}
-
 function buildEmail(
   recipient: string,
   subject: string,
@@ -85,7 +75,7 @@ function buildEmail(
   senderEmail: string,
   cc: string[],
 ): string {
-  const html = `<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(body)}</div>`;
+  const html = buildPlainTextEmailHtml(body);
   const language = /[\u0600-\u06ff]/i.test(`${subject}\n${body}`) ? "ar" : "en";
   return buildBrandedEmailMessage(recipient, subject, html, senderEmail, language, cc);
 }

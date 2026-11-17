@@ -93,6 +93,7 @@ import {
 import { sendBrandedEmail } from "../lib/branded-email";
 import { canAccessTraining } from "../lib/governorate-access";
 import { normalizeZoomUrl } from "../lib/zoom-links";
+import { isParticipantZoomVisible } from "../lib/zoom-availability";
 import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
 import { resolveParticipantGovernorateAssignments } from "../lib/participant-governorate-import";
 import { formatCcRecipients, parseCcRecipients } from "../lib/cc-recipients";
@@ -762,13 +763,13 @@ async function sendAdminInvitationEmail(
   const safeUrl = escapeHtml(invitationUrl);
   const html = `<h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;color:#262626;">You’re invited</h1>
     <p>You have been invited to manage the Skills to work Sessions Hub as a program administrator.</p>
-    <p dir="rtl" style="text-align:right;">تمت دعوتك لإدارة بوابة مهارات للعمل بصفتك مسؤولاً عن البرنامج.</p>
+    <p dir="rtl" style="text-align:center;">تمت دعوتك لإدارة بوابة مهارات للعمل بصفتك مسؤولاً عن البرنامج.</p>
     <p style="margin:26px 0;">
       <a href="${safeUrl}" style="display:inline-block;border-radius:7px;background:#C0212E;padding:13px 20px;color:#FFFFFF;font-weight:700;text-decoration:none;">Accept invitation · قبول الدعوة</a>
     </p>
     <p style="color:#686868;font-size:13px;">This invitation expires in 30 days. If the button does not work, copy this link into your browser:</p>
     <p dir="ltr" style="overflow-wrap:anywhere;font-size:12px;"><a href="${safeUrl}" style="color:#C0212E;">${safeUrl}</a></p>
-    <p dir="rtl" style="text-align:right;color:#686868;font-size:13px;">تنتهي صلاحية الدعوة خلال 30 يوماً. إذا لم يعمل الزر، انسخ الرابط وافتحه في المتصفح.</p>`;
+    <p dir="rtl" style="text-align:center;color:#686868;font-size:13px;">تنتهي صلاحية الدعوة خلال 30 يوماً. إذا لم يعمل الزر، انسخ الرابط وافتحه في المتصفح.</p>`;
   await sendEmail(
     credentials.accessToken,
     email,
@@ -880,6 +881,13 @@ function normalizeSession<T extends PortalSession>(
       (session.startsAt ? formatTimeInTimeZone(session.startsAt) : null),
     endTime: normalizeTime(session.endTime),
   };
+}
+
+function normalizeParticipantSession(session: PortalSession) {
+  const normalized = normalizeSession(session);
+  return isParticipantZoomVisible(session)
+    ? normalized
+    : { ...normalized, zoomUrl: null };
 }
 
 function formatSessionSchedule(
@@ -1085,7 +1093,13 @@ router.get(
     const visibleRows = participant
       ? rows.filter((session) => canAccessTraining(participant.governorate, session))
       : rows;
-    res.json(ListSessionsResponse.parse(visibleRows.map(normalizeSession)));
+    res.json(
+      ListSessionsResponse.parse(
+        visibleRows.map((session) =>
+          participant ? normalizeParticipantSession(session) : normalizeSession(session),
+        ),
+      ),
+    );
   },
 );
 
@@ -1111,7 +1125,11 @@ router.get(
       res.status(404).json({ error: "Session not found." });
       return;
     }
-    res.json(GetSessionResponse.parse(normalizeSession(session)));
+    res.json(
+      GetSessionResponse.parse(
+        participant ? normalizeParticipantSession(session) : normalizeSession(session),
+      ),
+    );
   },
 );
 
@@ -1451,7 +1469,7 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
       const safeUrl = escapeHtml(verificationUrl);
       const html = `<p>Hello ${name},</p><p>Use the link below to verify your email and activate your registration in the Jusoor Career Development Program:</p><p><a href="${safeUrl}">Verify email address</a></p><p>This one-time link expires in 30 minutes.</p>
         <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-        <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>استخدم الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور للتطوير المهني:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي هذا الرابط لمرة واحدة خلال 30 دقيقة.</p></div>`;
+        <div dir="rtl" style="text-align:center;"><p>مرحباً ${name}،</p><p>استخدم الرابط أدناه لتأكيد بريدك الإلكتروني وتفعيل تسجيلك في برنامج جسور للتطوير المهني:</p><p><a href="${safeUrl}">تأكيد البريد الإلكتروني</a></p><p>ينتهي هذا الرابط لمرة واحدة خلال 30 دقيقة.</p></div>`;
       await sendEmail(
         emailCredentials.accessToken,
         participant.email,
@@ -1891,7 +1909,7 @@ router.post(
     const safeUrl = escapeHtml(accessUrl);
     const html = `<p>Hello ${name},</p><p>Your request to join the Skills to work Sessions Hub has been approved.</p><p>Open the link below to verify your email and access sessions and recordings:</p><p><a href="${safeUrl}">Open the session portal</a></p><p>This one-time link expires in 30 minutes.</p>
       <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-      <div dir="rtl" style="text-align:right;"><p>مرحباً ${name}،</p><p>تمت الموافقة على طلبك للانضمام إلى بوابة مهارات للعمل.</p><p>افتح الرابط أدناه لتأكيد بريدك الإلكتروني والوصول إلى الجلسات والتسجيلات:</p><p><a href="${safeUrl}">افتح بوابة الجلسات</a></p><p>ينتهي هذا الرابط لمرة واحدة خلال 30 دقيقة.</p></div>`;
+      <div dir="rtl" style="text-align:center;"><p>مرحباً ${name}،</p><p>تمت الموافقة على طلبك للانضمام إلى بوابة مهارات للعمل.</p><p>افتح الرابط أدناه لتأكيد بريدك الإلكتروني والوصول إلى الجلسات والتسجيلات:</p><p><a href="${safeUrl}">افتح بوابة الجلسات</a></p><p>ينتهي هذا الرابط لمرة واحدة خلال 30 دقيقة.</p></div>`;
 
     try {
       await sendEmail(
@@ -2218,10 +2236,6 @@ router.post(
       res.status(400).json({ error: "Add a recording link before announcing it." });
       return;
     }
-    if (parsed.data.kind === "recording" && parsed.data.emailGroupId !== undefined) {
-      res.status(400).json({ error: "Email groups can only be selected for reminders." });
-      return;
-    }
     const recipients = await getAnnouncementRecipients(session, parsed.data.emailGroupId);
     if (!recipients) {
       res.status(404).json({ error: "Email group not found." });
@@ -2252,10 +2266,8 @@ router.post(
       return;
     }
 
-    const origin = req.get("origin");
-    const portalUrl = origin
-      ? `${origin.replace(/\/$/, "")}/sessions/${session.id}`
-      : `/sessions/${session.id}`;
+    const portalOrigin = getPublicOrigin(req);
+    const portalUrl = new URL(`/sessions/${session.id}`, portalOrigin).toString();
     let sent = 0;
     let failed = 0;
     for (const recipient of recipients) {
@@ -2268,16 +2280,17 @@ router.post(
       const titleEn = escapeHtml(session.titleEn);
       const titleAr = escapeHtml(session.titleAr);
       const safePortalUrl = escapeHtml(portalUrl);
+      const buttonStyle = "display:inline-block;border-radius:7px;background:#C0212E;padding:13px 22px;color:#FFFFFF;font-weight:700;text-decoration:none;";
       const subject = parsed.data.kind === "reminder"
         ? `Session reminder / تذكير بالجلسة: ${session.titleEn} | ${session.titleAr}`
         : `Recording available / التسجيل متاح: ${session.titleEn} | ${session.titleAr}`;
       const body = parsed.data.kind === "reminder"
-        ? `<p>${greetingEn}</p><p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p><p>Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p><a href="${safePortalUrl}">Open the session portal</a></p>
+        ? `<p style="margin:0 0 14px;text-align:center;">${greetingEn}</p><p style="margin:0 0 14px;text-align:center;">This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p><p style="margin:0 0 14px;text-align:center;">Session time: ${escapeHtml(formatSessionSchedule(session, "en"))}</p><p style="margin:22px 0;text-align:center;"><a href="${safePortalUrl}" style="${buttonStyle}">Open the session portal</a></p>
           <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-          <div dir="rtl" style="text-align:right;"><p>${greetingAr}</p><p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p><p>موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p><a href="${safePortalUrl}">افتح بوابة الجلسات</a></p></div>`
-        : `<p>${greetingEn}</p><p>The recording for <strong>${titleEn}</strong> is now available on the portal.</p><p><a href="${safePortalUrl}">Watch the recording</a></p>
+          <div dir="rtl" style="text-align:center;"><p style="margin:0 0 14px;">${greetingAr}</p><p style="margin:0 0 14px;">هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p><p style="margin:0 0 14px;">موعد الجلسة: ${escapeHtml(formatSessionSchedule(session, "ar"))}</p><p style="margin:22px 0;text-align:center;"><a href="${safePortalUrl}" style="${buttonStyle}">افتح بوابة الجلسات</a></p></div>`
+        : `<p style="margin:0 0 14px;text-align:center;">${greetingEn}</p><p style="margin:0 0 14px;text-align:center;">The recording for <strong>${titleEn}</strong> is now available on the portal.</p><p style="margin:22px 0;text-align:center;"><a href="${safePortalUrl}" style="${buttonStyle}">Watch the recording</a></p>
           <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-          <div dir="rtl" style="text-align:right;"><p>${greetingAr}</p><p>أصبح تسجيل جلسة <strong>${titleAr}</strong> متاحاً الآن على البوابة.</p><p><a href="${safePortalUrl}">شاهد التسجيل</a></p></div>`;
+          <div dir="rtl" style="text-align:center;"><p style="margin:0 0 14px;">${greetingAr}</p><p style="margin:0 0 14px;">أصبح تسجيل جلسة <strong>${titleAr}</strong> متاحاً الآن على البوابة.</p><p style="margin:22px 0;text-align:center;"><a href="${safePortalUrl}" style="${buttonStyle}">شاهد التسجيل</a></p></div>`;
       try {
         await sendEmail(
           accessToken,

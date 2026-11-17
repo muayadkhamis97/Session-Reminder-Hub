@@ -298,7 +298,7 @@ export function buildReminderMessage(
     <p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p>
     <p>Session time: ${escapeHtml(formatSessionDateTime(session.startsAt, "en"))}</p>
     <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
-    <div dir="rtl" style="text-align:right;">
+    <div dir="rtl" style="text-align:center;">
       <p>مرحباً ${safeName}،</p>
       <p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p>
       <p>موعد الجلسة: ${escapeHtml(formatSessionDateTime(session.startsAt, "ar"))}</p>

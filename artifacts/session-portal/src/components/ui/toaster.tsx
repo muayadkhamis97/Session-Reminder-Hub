@@ -7,9 +7,11 @@ import {
   ToastViewport,
 } from '@/components/ui/toast';
 import { useToast } from '@/hooks/use-toast';
+import { usePortalLanguage } from '@/hooks/use-portal-language';
 
 export function Toaster() {
   const { toasts } = useToast();
+  const language = usePortalLanguage();
 
   return (
     <ToastProvider>
@@ -23,7 +25,7 @@ export function Toaster() {
               )}
             </div>
             {action}
-            <ToastClose />
+            <ToastClose aria-label={language === 'ar' ? 'إغلاق الإشعار' : 'Dismiss notification'} />
           </Toast>
         );
       })}

@@ -177,7 +177,8 @@ describe("participant verification and viewing access", () => {
       descriptionEn: "", descriptionAr: "", sessionDate: "2026-12-01",
       startTime: null, endTime: null, cityEn: "Aleppo", cityAr: "حلب",
       deliveryType: "online", venueEn: null, venueAr: null, startsAt: null,
-      recordingUrl: null, recordingPublishedAt: null, reminderEnabled: false,
+      recordingUrl: null, zoomUrl: "https://us02web.zoom.us/j/example",
+      recordingPublishedAt: null, reminderEnabled: false,
       reminderLeadMinutes: 1440, createdAt: new Date("2026-01-01"),
     }];
     mocks.state.viewingRows = [];
@@ -440,6 +441,29 @@ describe("participant verification and viewing access", () => {
     expect(((await response.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
   });
 
+  it("hides Zoom links from participants when the session has no end time", async () => {
+    const accessToken = makeToken("zoom-window-access");
+    mocks.state.participants = [
+      makeParticipant({ accessTokenHash: tokenHash(accessToken) }),
+    ];
+
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const detailResponse = await request(
+      "GET",
+      "/sessions/7",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+
+    expect(((await listResponse.json()) as Array<{ zoomUrl: string | null }>)[0].zoomUrl).toBeNull();
+    expect(((await detailResponse.json()) as { zoomUrl: string | null }).zoomUrl).toBeNull();
+  });
+
   it("does not expose trainings to participants without a governorate", async () => {
     const accessToken = makeToken("unassigned-access");
     mocks.state.participants = [makeParticipant({ governorate: null, accessTokenHash: tokenHash(accessToken) })];
@@ -469,9 +493,13 @@ describe("participant verification and viewing access", () => {
       { governorate: "Homs" }, { "x-test-admin": "true" });
     expect(response.status).toBe(200);
     expect(((await response.json()) as { governorate: string }).governorate).toBe("Homs");
-    const list = await request("GET", "/sessions", undefined, { "x-test-admin": "true" });
-    expect(list.status).toBe(200);
-    expect(((await list.json()) as unknown[]).length).toBe(1);
+    const adminList = await request("GET", "/sessions", undefined, { "x-test-admin": "true" });
+    expect(adminList.status).toBe(200);
+    const adminSessions = (await adminList.json()) as Array<{ zoomUrl: string }>;
+    expect(adminSessions).toHaveLength(1);
+    expect(adminSessions[0].zoomUrl).toBe(
+      "https://us02web.zoom.us/j/example",
+    );
   });
 
   it("prevents approval until the administrator assigns a governorate", async () => {
