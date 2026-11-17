@@ -40,6 +40,7 @@ import {
   useUpdateSession,
   type AdminAccessEntry,
   type Session,
+  type SessionInput,
   useRetryPortalAdminInvitation,
   useRetryAdminSessionReminders,
 } from '@workspace/api-client-react';
@@ -57,6 +58,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AdminEmailGroups } from '@/components/admin-email-groups';
+import { workshopScheduleImport } from '@/lib/workshop-schedule-import';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 20_000 } },
@@ -521,6 +523,14 @@ function SignOutAction({ language }: { language: Language }) {
 
 type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics' | 'email' | 'email-groups' | 'team';
 
+function scheduleImportKey(session: Pick<SessionInput, 'sessionDate' | 'cityEn' | 'titleEn'>) {
+  return [
+    session.sessionDate,
+    session.cityEn?.trim().toLowerCase() ?? '',
+    session.titleEn.trim().toLowerCase(),
+  ].join('|');
+}
+
 function AdminGate() {
   const { language, toggleLanguage, dir } = useLanguage();
   return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
@@ -536,6 +546,8 @@ function AdminArea({ language }: { language: Language }) {
   const [editor, setEditor] = useState<Session | 'new' | null>(null);
   const [announcement, setAnnouncement] = useState<{ session: Session; kind: 'reminder' | 'recording' } | null>(null);
   const [notice, setNotice] = useState('');
+  const [isImportingSchedule, setIsImportingSchedule] = useState(false);
+  const [scheduleImportResult, setScheduleImportResult] = useState<{ added: number; skipped: number; failed: number } | null>(null);
   const { isLoaded, user } = useUser();
   const teamAccess = useGetAdminTeamAccess({ query: { queryKey: getGetAdminTeamAccessQueryKey(), enabled: isLoaded } });
   const adminEnabled = teamAccess.isSuccess;
@@ -555,6 +567,8 @@ function AdminArea({ language }: { language: Language }) {
   const [, setLocation] = useLocation();
   const allSessions = sessions.data || [];
   const allParticipants = participants.data || [];
+  const existingScheduleKeys = new Set(allSessions.map(scheduleImportKey));
+  const missingScheduleCount = workshopScheduleImport.filter((session) => !existingScheduleKeys.has(scheduleImportKey(session))).length;
   const filteredParticipants = allParticipants.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(search.toLowerCase()));
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get('gmail');
@@ -580,6 +594,50 @@ function AdminArea({ language }: { language: Language }) {
     void queryClient.invalidateQueries({ queryKey: getGetAdminGmailStatusQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListParticipantsQueryKey() });
+  };
+  const importWorkshopSchedule = async () => {
+    if (isImportingSchedule || sessions.isLoading || sessions.isError) return;
+    if (missingScheduleCount === 0) {
+      setNotice(language === 'ar' ? 'كل جلسات هذا الجدول موجودة بالفعل.' : 'All sessions in this schedule are already listed.');
+      return;
+    }
+    const confirmation = language === 'ar'
+      ? `إضافة ${missingScheduleCount} جلسة؟ ستُضاف الجلسات غير الموجودة فقط، وستبقى الجلسات الحالية كما هي. لن تُضاف روابط Zoom، وستُعامل الفترات الزمنية التي لا تحدد صباحًا أو مساءً على أنها مسائية. سيبقى الإرشاد المهني في دمشق بلا وقت لأنه غير مذكور في الملف. لن تُحذف أي بيانات أخرى.`
+      : `Add ${missingScheduleCount} sessions? Only missing entries will be added; existing sessions will stay unchanged. Zoom links are excluded. Ranges without AM/PM are treated as PM; Damascus mentorship remains date-only because no time was provided. No other data will be deleted.`;
+    if (!window.confirm(confirmation)) return;
+
+    setIsImportingSchedule(true);
+    setScheduleImportResult(null);
+    const knownKeys = new Set(existingScheduleKeys);
+    let added = 0;
+    let skipped = 0;
+    let failed = 0;
+    try {
+      for (const session of workshopScheduleImport) {
+        const key = scheduleImportKey(session);
+        if (knownKeys.has(key)) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          await createSession.mutateAsync({ data: session });
+          knownKeys.add(key);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListSessionsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() }),
+      ]);
+      setScheduleImportResult({ added, skipped, failed });
+      setNotice(language === 'ar'
+        ? `أُضيفت ${added} جلسة، وتُركت ${skipped} موجودة، وتعذّرت إضافة ${failed}.`
+        : `Added ${added} sessions, skipped ${skipped} already listed, and ${failed} failed.`);
+    } finally {
+      setIsImportingSchedule(false);
+    }
   };
   const submitEditor = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -654,7 +712,8 @@ function AdminArea({ language }: { language: Language }) {
     </section>}
 
     {tab === 'sessions' && <section className="page-in pt-7">
-      <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span></div>
+      <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span><button type="button" onClick={() => void importWorkshopSchedule()} disabled={isImportingSchedule || sessions.isLoading || sessions.isError || missingScheduleCount === 0} className="rounded-xl border border-border px-3.5 py-2.5 text-xs font-semibold text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50" data-testid="button-import-workshop-schedule">{isImportingSchedule ? (language === 'ar' ? 'جارٍ استيراد الجدول…' : 'Importing schedule…') : missingScheduleCount === 0 ? (language === 'ar' ? 'الجدول مضاف' : 'Schedule added') : (language === 'ar' ? `إضافة جدول الورش (${missingScheduleCount})` : `Import workshop schedule (${missingScheduleCount})`)}</button></div></div>
+      {scheduleImportResult && <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" role="status">{language === 'ar' ? `نتيجة الاستيراد: ${scheduleImportResult.added} أُضيفت، ${scheduleImportResult.skipped} موجودة، ${scheduleImportResult.failed} تعذّرت.` : `Import result: ${scheduleImportResult.added} added, ${scheduleImportResult.skipped} already listed, ${scheduleImportResult.failed} failed.`}</p>}
       {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> :
         <div className="space-y-3">{allSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p>{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} />}</div>
