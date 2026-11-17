@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap');
 @layer theme, base, clerk, components, utilities;
 @import 'tailwindcss';
 @import '@clerk/themes/shadcn.css';
@@ -435,93 +435,93 @@
   }
 }
 
-/* Session Portal: warm editorial palette, inspired by a learning studio. */
+/* Jusoor identity: presentation red, black-and-white contrast, and Manrope. */
 :root {
-  --background: 42 38% 96%;
-  --foreground: 165 25% 17%;
-  --border: 38 24% 85%;
-  --card: 42 35% 99%;
-  --card-foreground: 165 25% 17%;
-  --card-border: 38 24% 85%;
-  --sidebar: 42 35% 99%;
-  --sidebar-foreground: 165 25% 17%;
-  --sidebar-border: 38 24% 85%;
-  --sidebar-primary: 165 34% 27%;
-  --sidebar-primary-foreground: 42 38% 96%;
-  --sidebar-accent: 40 45% 91%;
-  --sidebar-accent-foreground: 165 25% 17%;
-  --sidebar-ring: 165 34% 27%;
-  --popover: 42 35% 99%;
-  --popover-foreground: 165 25% 17%;
-  --popover-border: 38 24% 85%;
-  --primary: 165 34% 27%;
-  --primary-foreground: 42 38% 96%;
-  --secondary: 40 45% 91%;
-  --secondary-foreground: 165 25% 17%;
-  --muted: 40 30% 92%;
-  --muted-foreground: 160 10% 43%;
-  --accent: 15 55% 62%;
-  --accent-foreground: 42 38% 96%;
-  --destructive: 4 58% 49%;
-  --destructive-foreground: 42 38% 96%;
-  --input: 38 24% 82%;
-  --ring: 165 34% 27%;
-  --chart-1: 165 34% 27%;
-  --chart-2: 15 55% 62%;
-  --chart-3: 43 58% 57%;
-  --chart-4: 199 27% 52%;
-  --chart-5: 335 29% 58%;
-  --app-font-sans: 'DM Sans', 'Noto Sans Arabic', sans-serif;
+  --background: 0 0% 100%;
+  --foreground: 0 0% 7%;
+  --border: 0 0% 87%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 7%;
+  --card-border: 0 0% 87%;
+  --sidebar: 0 0% 100%;
+  --sidebar-foreground: 0 0% 7%;
+  --sidebar-border: 0 0% 87%;
+  --sidebar-primary: 355 71% 44%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 0 0% 95%;
+  --sidebar-accent-foreground: 0 0% 7%;
+  --sidebar-ring: 355 71% 44%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 7%;
+  --popover-border: 0 0% 87%;
+  --primary: 355 71% 44%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 95%;
+  --secondary-foreground: 0 0% 7%;
+  --muted: 0 0% 95%;
+  --muted-foreground: 0 0% 38%;
+  --accent: 355 71% 44%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 355 71% 44%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 0 0% 82%;
+  --ring: 355 71% 44%;
+  --chart-1: 355 71% 44%;
+  --chart-2: 0 0% 8%;
+  --chart-3: 0 0% 35%;
+  --chart-4: 0 0% 65%;
+  --chart-5: 355 45% 67%;
+  --app-font-sans: 'Manrope', 'Noto Sans Arabic', sans-serif;
   --app-font-serif: Georgia, serif;
   --app-font-mono: 'IBM Plex Mono', monospace;
-  --radius: 0.85rem;
+  --radius: 0.7rem;
 }
 .dark {
-  --background: 164 22% 12%;
-  --foreground: 42 28% 92%;
-  --border: 163 14% 27%;
-  --card: 164 19% 15%;
-  --card-foreground: 42 28% 92%;
-  --card-border: 163 14% 27%;
-  --sidebar: 164 22% 12%;
-  --sidebar-foreground: 42 28% 92%;
-  --sidebar-border: 163 14% 27%;
-  --sidebar-primary: 42 55% 68%;
-  --sidebar-primary-foreground: 164 22% 12%;
-  --sidebar-accent: 163 16% 21%;
-  --sidebar-accent-foreground: 42 28% 92%;
-  --sidebar-ring: 42 55% 68%;
-  --popover: 164 19% 15%;
-  --popover-foreground: 42 28% 92%;
-  --popover-border: 163 14% 27%;
-  --primary: 42 55% 68%;
-  --primary-foreground: 164 22% 12%;
-  --secondary: 163 16% 21%;
-  --secondary-foreground: 42 28% 92%;
-  --muted: 163 14% 22%;
-  --muted-foreground: 160 11% 66%;
-  --accent: 15 55% 62%;
-  --accent-foreground: 164 22% 12%;
-  --destructive: 4 60% 58%;
-  --destructive-foreground: 164 22% 12%;
-  --input: 163 14% 27%;
-  --ring: 42 55% 68%;
-  --chart-1: 42 55% 68%;
-  --chart-2: 15 55% 62%;
-  --chart-3: 165 34% 46%;
-  --chart-4: 199 39% 63%;
-  --chart-5: 335 40% 68%;
+  --background: 0 0% 7%;
+  --foreground: 0 0% 96%;
+  --border: 0 0% 25%;
+  --card: 0 0% 10%;
+  --card-foreground: 0 0% 96%;
+  --card-border: 0 0% 25%;
+  --sidebar: 0 0% 7%;
+  --sidebar-foreground: 0 0% 96%;
+  --sidebar-border: 0 0% 25%;
+  --sidebar-primary: 355 71% 53%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 0 0% 17%;
+  --sidebar-accent-foreground: 0 0% 96%;
+  --sidebar-ring: 355 71% 53%;
+  --popover: 0 0% 10%;
+  --popover-foreground: 0 0% 96%;
+  --popover-border: 0 0% 25%;
+  --primary: 355 71% 53%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 17%;
+  --secondary-foreground: 0 0% 96%;
+  --muted: 0 0% 17%;
+  --muted-foreground: 0 0% 68%;
+  --accent: 355 71% 53%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 355 71% 53%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 0 0% 25%;
+  --ring: 355 71% 53%;
+  --chart-1: 355 71% 53%;
+  --chart-2: 0 0% 96%;
+  --chart-3: 0 0% 68%;
+  --chart-4: 0 0% 43%;
+  --chart-5: 355 45% 67%;
 }
 
 html { scroll-behavior: smooth; }
 body { background: hsl(var(--background)); }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
-.font-arabic { font-family: 'Noto Sans Arabic', 'DM Sans', sans-serif; }
+.font-arabic { font-family: 'Noto Sans Arabic', 'Manrope', sans-serif; }
 .portal-shell { min-height: 100dvh; overflow: hidden; }
 .page-in { animation: page-in .42s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-.grain::after { content: ''; position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: .13; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E"); }
+.grain::after { content: ''; position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: .06; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E"); }
 .portal-button { transition: transform .2s ease, opacity .2s ease, background-color .2s ease; }
 .portal-button:hover:not(:disabled) { transform: translateY(-2px); }
 .portal-button:disabled { opacity: .5; cursor: not-allowed; }

@@ -53,46 +53,46 @@ const clerkAppearance = {
   options: {
     logoPlacement: 'inside' as const,
     logoLinkUrl: basePath || '/',
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+    logoImageUrl: `${window.location.origin}${basePath}/jusoor-mark.png`,
   },
   variables: {
-    colorPrimary: '#36594d',
-    colorForeground: '#26362f',
-    colorMutedForeground: '#6c7c73',
-    colorDanger: '#a4473f',
-    colorBackground: '#fbfaf6',
+    colorPrimary: '#C0212E',
+    colorForeground: '#111111',
+    colorMutedForeground: '#626262',
+    colorDanger: '#C0212E',
+    colorBackground: '#ffffff',
     colorInput: '#ffffff',
-    colorInputForeground: '#26362f',
-    colorNeutral: '#26362f',
-    fontFamily: '"DM Sans", "Noto Sans Arabic", sans-serif',
-    borderRadius: '0.9rem',
+    colorInputForeground: '#111111',
+    colorNeutral: '#111111',
+    fontFamily: '"Manrope", "Noto Sans Arabic", sans-serif',
+    borderRadius: '0.65rem',
   },
   elements: {
     rootBox: 'w-full flex justify-center',
-    cardBox: 'bg-[#fbfaf6] rounded-2xl w-[440px] max-w-full overflow-hidden',
+    cardBox: 'bg-white rounded-2xl w-[440px] max-w-full overflow-hidden',
     card: '!shadow-none !border-0 !bg-transparent !rounded-none',
     footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    headerTitle: 'text-[#26362f] font-semibold',
-    headerSubtitle: 'text-[#6c7c73]',
-    socialButtonsBlockButtonText: 'text-[#26362f]',
-    formFieldLabel: 'text-[#26362f]',
-    footerActionLink: 'text-[#36594d]',
-    footerActionText: 'text-[#6c7c73]',
-    dividerText: 'text-[#6c7c73]',
-    identityPreviewEditButton: 'text-[#36594d]',
-    formFieldSuccessText: 'text-[#36594d]',
-    alertText: 'text-[#26362f]',
-    logoBox: 'rounded-xl overflow-hidden',
-    logoImage: 'object-contain',
-    socialButtonsBlockButton: 'border border-[#dfe5dc] rounded-xl',
-    formButtonPrimary: 'bg-[#36594d] text-white rounded-xl',
-    formFieldInput: 'bg-white border-[#dfe5dc] text-[#26362f] rounded-xl',
-    footerAction: 'text-[#26362f]',
-    dividerLine: 'bg-[#dfe5dc]',
-    alert: 'bg-[#f4ebe8] border-[#e5cbc3] rounded-xl',
-    otpCodeFieldInput: 'bg-white border-[#dfe5dc] text-[#26362f] rounded-lg',
-    formFieldRow: 'text-[#26362f]',
-    main: 'text-[#26362f]',
+    headerTitle: 'text-[#111111] font-semibold',
+    headerSubtitle: 'text-[#626262]',
+    socialButtonsBlockButtonText: 'text-[#111111]',
+    formFieldLabel: 'text-[#111111]',
+    footerActionLink: 'text-[#C0212E]',
+    footerActionText: 'text-[#626262]',
+    dividerText: 'text-[#626262]',
+    identityPreviewEditButton: 'text-[#C0212E]',
+    formFieldSuccessText: 'text-[#C0212E]',
+    alertText: 'text-[#111111]',
+    logoBox: '!h-10 !w-10 rounded-lg overflow-hidden bg-[#C0212E]',
+    logoImage: '!h-full !w-full object-contain',
+    socialButtonsBlockButton: 'border border-[#dedede] rounded-lg',
+    formButtonPrimary: 'bg-[#C0212E] text-white rounded-lg',
+    formFieldInput: 'bg-white border-[#dedede] text-[#111111] rounded-lg',
+    footerAction: 'text-[#111111]',
+    dividerLine: 'bg-[#dedede]',
+    alert: 'bg-[#fff1f2] border-[#edc1c5] rounded-lg',
+    otpCodeFieldInput: 'bg-white border-[#dedede] text-[#111111] rounded-lg',
+    formFieldRow: 'text-[#111111]',
+    main: 'text-[#111111]',
   },
 };
 
@@ -197,9 +197,11 @@ function TopBar({ language, onToggle }: { language: Language; onToggle: () => vo
   return (
     <header className="relative z-30 mx-auto flex w-full max-w-[1320px] items-center justify-between px-5 py-5 md:px-10">
       <Link href="/" className="group flex items-center gap-3 text-foreground no-underline" data-testid="link-home">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground"><BookOpen size={18} strokeWidth={1.7} /></span>
+        <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-primary p-1.5">
+          <img src={`${basePath}/jusoor-mark.png`} alt="Jusoor" className="h-full w-full object-contain" />
+        </span>
         <span className="leading-tight">
-          <span className="block text-[15px] font-semibold tracking-[-.03em]">Open Room</span>
+          <span className="block text-[15px] font-extrabold tracking-[.04em]">JUSOOR</span>
           <span className="text-[10px] uppercase tracking-[.2em] text-muted-foreground">Learning together</span>
         </span>
       </Link>
@@ -225,7 +227,7 @@ function TopBar({ language, onToggle }: { language: Language; onToggle: () => vo
 function SiteFooter({ language }: { language: Language }) {
   return <footer className="mx-auto flex max-w-[1320px] flex-col gap-2 border-t border-border px-5 py-7 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between md:px-10">
     <span>{language === 'ar' ? 'نتعلّم معًا، خطوة بخطوة.' : 'Learning together, one session at a time.'}</span>
-    <span className="font-mono text-[10px] tracking-[.13em]">OPEN ROOM · {new Date().getFullYear()}</span>
+    <span className="font-mono text-[10px] font-semibold tracking-[.13em]">JUSOOR · {new Date().getFullYear()}</span>
   </footer>;
 }
 
@@ -271,7 +273,7 @@ function RegistrationCard({ language }: { language: Language }) {
       </div>
     </div>
   </div>;
-  return <div className="rounded-[1.5rem] border border-border bg-card p-6 shadow-[0_16px_45px_-35px_hsl(165_25%_17%/.35)] sm:p-8">
+  return <div className="rounded-[1.5rem] border border-border bg-card p-6 shadow-[0_16px_45px_-35px_hsl(0_0%_0%/.22)] sm:p-8">
     <div className="mb-6 flex items-center justify-between gap-4">
       <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-accent">{language === 'ar' ? 'ابدأ من هنا' : 'Start here'}</p><h2 className={`mt-2 text-xl font-semibold tracking-[-.04em] ${language === 'ar' ? 'font-arabic' : ''}`}>{t.register}</h2></div>
       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-primary"><ArrowDownLeft size={19} /></span>
@@ -293,7 +295,7 @@ function SessionCard({ session, language, index = 0 }: { session: Session; langu
   const title = isAr ? session.titleAr : session.titleEn;
   const hasRecording = Boolean(session.recordingUrl);
   return <Link href={`/sessions/${session.id}`} className={`group block no-underline ${index === 0 ? 'md:col-span-2' : ''}`} data-testid={`card-session-${session.id}`}>
-    <article className={`relative flex h-full min-h-[218px] flex-col justify-between overflow-hidden rounded-[1.35rem] border border-border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_55px_-35px_hsl(165_25%_17%/.4)] sm:p-7 ${index === 0 ? 'min-h-[254px] bg-[#e8ede5]' : ''}`}>
+    <article className={`relative flex h-full min-h-[218px] flex-col justify-between overflow-hidden rounded-[1.35rem] border border-border bg-card p-6 transition duration-300 hover:-translate-y-1 hover:shadow-[0_20px_55px_-35px_hsl(0_0%_0%/.22)] sm:p-7 ${index === 0 ? 'min-h-[254px] bg-[#f2f2f2]' : ''}`}>
       {index === 0 && <div className="pointer-events-none absolute -right-14 -top-12 h-64 w-64 rounded-full border border-primary/10"><div className="absolute inset-7 rounded-full border border-primary/10"><div className="absolute inset-7 rounded-full border border-primary/10" /></div></div>}
       <div className="relative flex items-start justify-between gap-4">
         <span className="inline-flex items-center gap-2 rounded-full bg-background/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[.14em] text-primary">
@@ -319,27 +321,30 @@ function HomePage() {
   const recordings = useMemo(() => sessionList.filter((item) => Boolean(item.recordingUrl)).sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt)), [sessionList]);
   return <main className="portal-shell grain page-in" dir={dir}>
     <TopBar language={language} onToggle={toggleLanguage} />
-    <section className="mx-auto grid max-w-[1320px] items-center gap-12 px-5 pb-16 pt-7 md:grid-cols-[1.05fr_.8fr] md:gap-16 md:px-10 md:pb-24 md:pt-12">
+    <section className="relative isolate overflow-hidden bg-primary text-primary-foreground">
+      <div className="pointer-events-none absolute -right-16 -top-24 -z-10 h-[28rem] w-[28rem] rounded-full border border-white/15 sm:-right-20">
+        <div className="absolute inset-8 rounded-full border border-white/15"><div className="absolute inset-8 rounded-full border border-white/15" /></div>
+      </div>
+      <div className="mx-auto grid max-w-[1320px] items-center gap-12 px-5 pb-16 pt-7 md:grid-cols-[1.05fr_.8fr] md:gap-16 md:px-10 md:pb-24 md:pt-12">
       <div className="relative">
-        <div className="mb-7 flex items-center gap-3"><span className="h-px w-8 bg-accent" /><p className="text-[10px] font-semibold uppercase tracking-[.23em] text-primary">{t.eyebrow}</p></div>
-        <h1 className={`max-w-[730px] whitespace-pre-line text-[clamp(3.2rem,8vw,6.4rem)] font-semibold leading-[.99] tracking-[-.075em] text-foreground ${language === 'ar' ? 'font-arabic leading-[1.3] tracking-[-.05em]' : ''}`} data-testid="text-hero-title">{t.title}</h1>
-        <p className={`mt-7 max-w-[490px] text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8 ${language === 'ar' ? 'font-arabic' : ''}`}>{t.intro}</p>
-        <div className="mt-8 flex flex-wrap items-center gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-2"><Sparkles size={14} className="text-accent" /> {language === 'ar' ? 'لقاءات حيّة وتعلّم مشترك' : 'Live gatherings, shared learning'}</span><span className="hidden h-1 w-1 rounded-full bg-accent sm:block" /><span>{language === 'ar' ? 'للجميع، دون حساب' : 'Open to all, no account needed'}</span></div>
+        <div className="mb-7 flex items-center gap-3"><span className="h-px w-8 bg-white/80" /><p className="text-[10px] font-semibold uppercase tracking-[.23em] text-white">{t.eyebrow}</p></div>
+        <h1 className={`max-w-[730px] whitespace-pre-line text-[clamp(3rem,6vw,5.4rem)] font-extrabold leading-[.99] tracking-[-.075em] text-white ${language === 'ar' ? 'font-arabic leading-[1.3] tracking-[-.05em]' : ''}`} data-testid="text-hero-title">{t.title}</h1>
+        <p className={`mt-7 max-w-[490px] text-base leading-7 text-white/85 sm:text-lg sm:leading-8 ${language === 'ar' ? 'font-arabic' : ''}`}>{t.intro}</p>
+        <div className="mt-8 flex flex-wrap items-center gap-4 text-xs text-white/85"><span className="flex items-center gap-2"><Sparkles size={14} className="text-white" /> {language === 'ar' ? 'لقاءات حيّة وتعلّم مشترك' : 'Live gatherings, shared learning'}</span><span className="hidden h-1 w-1 rounded-full bg-white/80 sm:block" /><span>{language === 'ar' ? 'للجميع، دون حساب' : 'Open to all, no account needed'}</span></div>
       </div>
       <div className="relative mx-auto w-full max-w-[480px] md:ml-auto">
-        <div className="absolute -right-5 -top-5 h-28 w-28 rounded-full bg-[#e7c49d]/45 blur-2xl" />
-        <div className="absolute -bottom-6 -left-4 h-36 w-36 rounded-full bg-[#aac0ad]/50 blur-2xl" />
         <div className="relative">
           <RegistrationCard language={language} />
           <div className="absolute -bottom-5 -right-3 hidden items-center gap-3 rounded-2xl border border-border bg-background/95 px-4 py-3 shadow-lg sm:flex">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d8e4d7] text-primary"><Users size={16} /></span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-primary"><Users size={16} /></span>
             <span><span className="block text-xs font-semibold">{language === 'ar' ? 'مجتمع يتعلّم' : 'A learning community'}</span><span className="text-[10px] text-muted-foreground">{language === 'ar' ? 'خطوة بخطوة' : 'Growing together'}</span></span>
           </div>
         </div>
       </div>
+      </div>
     </section>
 
-    <section className="relative bg-[#e9e6dc] py-16 md:py-20" id="sessions">
+    <section className="relative bg-[#f3f3f3] py-16 md:py-20" id="sessions">
       <div className="mx-auto max-w-[1320px] px-5 md:px-10">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div><p className="text-[10px] font-semibold uppercase tracking-[.21em] text-accent">{language === 'ar' ? 'على طاولتنا' : 'On the table'}</p><h2 className={`mt-2 text-3xl font-semibold tracking-[-.06em] sm:text-4xl ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessions}</h2><p className={`mt-2 text-sm text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessionsIntro}</p></div>
@@ -395,10 +400,10 @@ function SessionPage() {
         <div><p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.2em] text-accent"><span className="h-px w-6 bg-accent" />{t.details}</p><h1 className={`mt-3 text-4xl font-semibold leading-tight tracking-[-.06em] sm:text-5xl ${language === 'ar' ? 'font-arabic leading-[1.5]' : ''}`}>{title}</h1><p className={`mt-4 max-w-2xl text-base leading-7 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{description}</p></div>
         <div className="rounded-2xl border border-border bg-card p-5"><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-muted-foreground">{t.date}</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold"><CalendarDays size={15} className="text-primary" />{formatDate(session.startsAt, language)}</p></div>
       </div>
-      <div className="mt-9 overflow-hidden rounded-[1.4rem] bg-[#213831] p-2 shadow-[0_20px_60px_-32px_hsl(165_30%_15%/.45)] sm:p-3">
-        {session.recordingUrl ? <div className="aspect-video overflow-hidden rounded-[1rem] bg-[#172a24]">
+      <div className="mt-9 overflow-hidden rounded-[1.4rem] bg-[#111111] p-2 shadow-[0_20px_60px_-32px_hsl(0_0%_0%/.4)] sm:p-3">
+        {session.recordingUrl ? <div className="aspect-video overflow-hidden rounded-[1rem] bg-[#050505]">
           <iframe title={title} src={embedUrl} className="h-full w-full border-0" allow="autoplay; encrypted-media" allowFullScreen />
-        </div> : <div className="flex aspect-video flex-col items-center justify-center rounded-[1rem] bg-[#dce5db] px-5 text-center text-primary">
+        </div> : <div className="flex aspect-video flex-col items-center justify-center rounded-[1rem] bg-[#f3f3f3] px-5 text-center text-primary">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-background/75"><FileVideo2 size={23} /></span><p className={`mt-4 text-lg font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.unavailable}</p><p className="mt-2 text-sm text-muted-foreground">{language === 'ar' ? 'سنشارك التسجيل هنا بعد انتهاء الجلسة.' : 'We’ll share the recording here after the session.'}</p>
         </div>}
       </div>
@@ -505,12 +510,12 @@ function AdminArea({ language }: { language: Language }) {
       <div className="flex items-center gap-2"><SignOutAction language={language} /><button onClick={() => setEditor('new')} className="portal-button inline-flex h-11 items-center justify-center gap-2 self-start rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground sm:self-auto" data-testid="button-create-session"><Plus size={16} />{language === 'ar' ? 'جلسة جديدة' : 'New session'}</button></div>
     </div>
     <div className="mt-8 flex gap-2 overflow-x-auto border-b border-border pb-3">{tabs.map(({ id: tabId, label, icon: Icon }) => <button key={tabId} onClick={() => setTab(tabId)} className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition ${tab === tabId ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`} data-testid={`tab-admin-${tabId}`}><Icon size={14} />{label}</button>)}</div>
-    {notice && <div className="mt-5 flex items-center justify-between rounded-xl border border-primary/15 bg-[#e7ede5] px-4 py-3 text-sm text-primary" role="status" data-testid="status-admin-notice"><span>{notice}</span><button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15} /></button></div>}
+    {notice && <div className="mt-5 flex items-center justify-between rounded-xl border border-primary/20 bg-[#fff1f2] px-4 py-3 text-sm text-primary" role="status" data-testid="status-admin-notice"><span>{notice}</span><button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15} /></button></div>}
     {(overview.isError || sessions.isError) && <div className="mt-5"><ErrorLine language={language} onRetry={() => { void overview.refetch(); void sessions.refetch(); }} /></div>}
 
     {tab === 'overview' && <section className="page-in pt-7">
       {overview.isLoading && <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[1, 2, 3, 4].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}</div>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(({ label, value, icon: Icon }, i) => <div key={label} className={`rounded-2xl border border-border bg-card p-5 ${i === 0 ? 'bg-[#e5ebe1]' : ''}`} data-testid={`stat-admin-${i}`}><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{label}</span><Icon size={16} className="text-primary" /></div><p className="mt-5 font-mono text-3xl font-medium tracking-[-.06em]">{value}</p></div>)}</div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{stats.map(({ label, value, icon: Icon }, i) => <div key={label} className={`rounded-2xl border border-border bg-card p-5 ${i === 0 ? 'bg-[#fff1f2]' : ''}`} data-testid={`stat-admin-${i}`}><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{label}</span><Icon size={16} className="text-primary" /></div><p className="mt-5 font-mono text-3xl font-medium tracking-[-.06em]">{value}</p></div>)}</div>
       <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.17em] text-accent">{language === 'ar' ? 'على التقويم' : 'ON THE CALENDAR'}</p><h2 className="mt-1 text-lg font-semibold">{language === 'ar' ? 'الجلسات القادمة' : 'Coming up next'}</h2></div><button onClick={() => setTab('sessions')} className="text-xs font-semibold text-primary">{language === 'ar' ? 'كل الجلسات' : 'All sessions'} <ChevronRight size={13} className="inline" /></button></div>
           {(overview.data?.upcomingSessions || []).length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات قادمة بعد.' : 'No sessions on the calendar yet.'} /> : <div className="mt-5 divide-y divide-border">{overview.data?.upcomingSessions.slice(0, 4).map((s) => <div key={s.id} className="flex items-center justify-between gap-3 py-4 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-semibold">{language === 'ar' ? s.titleAr : s.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatDate(s.startsAt, language)}</p></div><button className="rounded-full border border-border p-2 text-primary hover:bg-secondary" onClick={() => setAnnouncement({ session: s, kind: 'reminder' })} title={language === 'ar' ? 'إرسال تذكير' : 'Send reminder'} data-testid={`button-reminder-${s.id}`}><Bell size={15} /></button></div>)}</div>}
@@ -523,7 +528,7 @@ function AdminArea({ language }: { language: Language }) {
       <div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span></div>
       {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> :
         <div className="space-y-3">{allSessions.slice().sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#e7ede5] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatDate(session.startsAt, language)}</p></div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatDate(session.startsAt, language)}</p></div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
@@ -590,7 +595,7 @@ function AnnouncementConfirm({ session, kind, language, pending, participantCoun
   const isAr = language === 'ar';
   return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e7ede5] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
+      <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
       <p className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? `سيصل هذا البريد إلى ${participantCount} مشاركًا مسجّلًا في البرنامج.` : `This email will be sent to all ${participantCount} registered program participant${participantCount === 1 ? '' : 's'}.`}</p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatDate(session.startsAt, language)}</p></div>
@@ -604,7 +609,7 @@ function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
   const { language, toggleLanguage, dir } = useLanguage();
   const isArabic = language === 'ar';
   return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto flex min-h-[70dvh] max-w-6xl items-center justify-center px-5 py-12">
-    <div className="hidden max-w-md flex-1 pr-12 md:block"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-accent">OPEN ROOM · TEAM</p><h1 className={`mt-4 text-5xl font-semibold leading-tight tracking-[-.07em] ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'سعداء بعودتك.' : 'مساحة جديدة للتعلّم.' : mode === 'sign-in' ? 'Good to have you back.' : 'Make room for learning.'}</h1><p className={`mt-5 text-sm leading-7 text-muted-foreground ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? 'مساحة هادئة لفريق البرنامج لإعداد الجلسات ومساندة المشاركين.' : 'A thoughtful home for the people who make every session possible.'}</p></div>
+    <div className="hidden max-w-md flex-1 pr-12 md:block"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-primary">JUSOOR · TEAM</p><h1 className={`mt-4 text-5xl font-extrabold leading-tight tracking-[-.07em] ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'سعداء بعودتك.' : 'مساحة جديدة للتعلّم.' : mode === 'sign-in' ? 'Good to have you back.' : 'Make room for learning.'}</h1><p className={`mt-5 text-sm leading-7 text-muted-foreground ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? 'مساحة هادئة لفريق البرنامج لإعداد الجلسات ومساندة المشاركين.' : 'A thoughtful home for the people who make every session possible.'}</p></div>
     <div className="rounded-3xl border border-border bg-card p-2 shadow-xl">{mode === 'sign-in' ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />}</div>
   </div></PageFrame>;
 }
@@ -635,7 +640,29 @@ function ClerkRouter() {
   const stripBase = (path: string) => basePath && path.startsWith(basePath)
     ? path.slice(basePath.length) || '/'
     : path;
-  const localization = language === 'ar' ? arSA : enUS;
+  const localization = language === 'ar'
+    ? {
+      ...arSA,
+      signIn: {
+        ...arSA.signIn,
+        start: { ...(arSA.signIn?.start ?? {}), title: 'دخول فريق جسور', subtitle: 'سجّل الدخول لمتابعة جلسات البرنامج.' },
+      },
+      signUp: {
+        ...arSA.signUp,
+        start: { ...(arSA.signUp?.start ?? {}), title: 'الانضمام إلى جسور', subtitle: 'أنشئ حسابًا لفريق البرنامج.' },
+      },
+    }
+    : {
+      ...enUS,
+      signIn: {
+        ...enUS.signIn,
+        start: { ...(enUS.signIn?.start ?? {}), title: 'Sign in to Jusoor', subtitle: 'Sign in to manage program sessions.' },
+      },
+      signUp: {
+        ...enUS.signUp,
+        start: { ...(enUS.signUp?.start ?? {}), title: 'Join Jusoor', subtitle: 'Create an account for the program team.' },
+      },
+    };
   return <ClerkProvider
     publishableKey={clerkPubKey}
     proxyUrl={clerkProxyUrl}
