@@ -170,7 +170,6 @@ const copy = {
     details: 'Session details',
     watch: 'Watch the recording',
     unavailable: 'Recording not published yet',
-    activeTime: 'Active viewing time is an approximate measure of time this page is open. It does not verify playback.',
     admin: 'Program team',
     signIn: 'Team sign in',
     language: 'العربية',
@@ -221,7 +220,6 @@ const copy = {
     details: 'تفاصيل الجلسة',
     watch: 'مشاهدة التسجيل',
     unavailable: 'لم يُنشر التسجيل بعد',
-    activeTime: 'وقت المشاهدة النشط تقدير تقريبي للوقت الذي تبقى فيه الصفحة مفتوحة، ولا يؤكد تشغيل الفيديو.',
     admin: 'فريق البرنامج',
     signIn: 'دخول الفريق',
     language: 'English',
@@ -625,11 +623,6 @@ function SessionPage() {
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-background/75"><FileVideo2 size={23} /></span><p className={`mt-4 text-lg font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.unavailable}</p><p className="mt-2 text-sm text-muted-foreground">{language === 'ar' ? 'سنشارك التسجيل هنا بعد انتهاء الجلسة.' : 'We’ll share the recording here after the session.'}</p>
         </div>}
       </div>
-      {session.recordingUrl && <div className="mt-4 flex flex-col gap-3 rounded-xl bg-secondary/65 p-4 sm:flex-row sm:items-start">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-card text-primary"><Clock3 size={15} /></span>
-        <p className={`text-xs leading-5 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`} data-testid="text-active-time-disclaimer">{t.activeTime}</p>
-        <a href={session.recordingUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary no-underline">{language === 'ar' ? 'فتح في Drive' : 'Open in Drive'} <ExternalLink size={13} /></a>
-      </div>}
       {session.recordingUrl && !participant && <p className={`mt-5 text-xs text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'للانضمام إلى البرنامج، سجّل بياناتك من الصفحة الرئيسية.' : 'To join the program, register from the home page.'} <Link href="/" className="font-semibold text-primary underline underline-offset-4">{language === 'ar' ? 'العودة للرئيسية' : 'Go to the portal'}</Link></p>}
     </main>
   </PageFrame>;
