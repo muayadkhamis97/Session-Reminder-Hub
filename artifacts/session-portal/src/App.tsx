@@ -8,11 +8,12 @@ import {
   Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen,
   CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink,
   FileVideo2, Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Mail, Menu,
-  Plus, Search, Send, Sparkles, Users, X,
+  Plus, Search, Send, ShieldCheck, Sparkles, Users, X,
 } from 'lucide-react';
 import {
   getGetAdminOverviewQueryKey,
   getGetAdminGmailStatusQueryKey,
+  getGetAdminTeamAccessQueryKey,
   getGetSessionAnalyticsQueryKey,
   getGetSessionQueryKey,
   getHealthCheckQueryKey,
@@ -23,6 +24,7 @@ import {
   useDeleteSession,
   useGetAdminGmailStatus,
   useGetAdminOverview,
+  useGetAdminTeamAccess,
   useGetSession,
   useGetSessionAnalytics,
   useHealthCheck,
@@ -31,7 +33,9 @@ import {
   useRecordViewingTime,
   useRegisterParticipant,
   useSendAnnouncement,
+  useInvitePortalAdmin,
   useUpdateSession,
+  type AdminAccessEntry,
   type Session,
 } from '@workspace/api-client-react';
 import {
@@ -57,7 +61,6 @@ const clerkPubKey = publishableKeyFromHost(
 );
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-const adminEmail = (import.meta.env.VITE_PORTAL_ADMIN_EMAIL as string | undefined)?.toLowerCase();
 const clerkAppearance = {
   theme: shadcn,
   cssLayerName: 'clerk',
@@ -484,7 +487,7 @@ function SignOutAction({ language }: { language: Language }) {
   </button>;
 }
 
-type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics' | 'email';
+type AdminTab = 'overview' | 'sessions' | 'participants' | 'analytics' | 'email' | 'team';
 
 function AdminGate() {
   const { language, toggleLanguage, dir } = useLanguage();
@@ -502,15 +505,16 @@ function AdminArea({ language }: { language: Language }) {
   const [announcement, setAnnouncement] = useState<{ session: Session; kind: 'reminder' | 'recording' } | null>(null);
   const [notice, setNotice] = useState('');
   const { isLoaded, user } = useUser();
-  const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey() } });
-  const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey() } });
+  const teamAccess = useGetAdminTeamAccess({ query: { queryKey: getGetAdminTeamAccessQueryKey(), enabled: isLoaded } });
+  const adminEnabled = teamAccess.isSuccess;
+  const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), enabled: adminEnabled } });
+  const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey(), enabled: adminEnabled } });
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
-  const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey() } });
+  const participants = useListParticipants({ query: { queryKey: getListParticipantsQueryKey(), enabled: adminEnabled } });
   const queryClient = useQueryClient();
   const analyticsId = selectedAnalytics ?? overview.data?.upcomingSessions[0]?.id ?? sessions.data?.[0]?.id ?? 0;
-  const analytics = useGetSessionAnalytics(analyticsId, { query: { enabled: tab === 'analytics' && analyticsId > 0, queryKey: getGetSessionAnalyticsQueryKey(analyticsId) } });
-  const signedInEmail = user?.primaryEmailAddress?.emailAddress?.toLowerCase();
-  const isAdmin = Boolean(adminEmail && signedInEmail === adminEmail);
+  const analytics = useGetSessionAnalytics(analyticsId, { query: { enabled: adminEnabled && tab === 'analytics' && analyticsId > 0, queryKey: getGetSessionAnalyticsQueryKey(analyticsId) } });
+  const isAdmin = teamAccess.isSuccess;
   const createSession = useCreateSession();
   const updateSession = useUpdateSession();
   const deleteSession = useDeleteSession();
@@ -586,9 +590,14 @@ function AdminArea({ language }: { language: Language }) {
     { id: 'participants', label: language === 'ar' ? 'المشاركون' : 'Participants', icon: Users },
     { id: 'analytics', label: language === 'ar' ? 'المشاهدة' : 'Viewing', icon: Activity },
     { id: 'email', label: language === 'ar' ? 'البريد الإلكتروني' : 'Email', icon: Mail },
+    { id: 'team', label: language === 'ar' ? 'إدارة الفريق' : 'Team access', icon: ShieldCheck },
   ];
-  if (!isLoaded) return <div className="mx-auto max-w-6xl px-5 py-16"><div className="h-12 w-1/3 animate-pulse rounded bg-secondary" /><div className="mt-8 grid gap-4 sm:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}</div></div>;
-  if (!isAdmin) return <div className="mx-auto max-w-6xl px-5 py-16"><div className="mx-auto max-w-xl rounded-3xl border border-border bg-card p-8 text-center"><LockKeyhole className="mx-auto text-accent" /><h1 className="mt-4 text-2xl font-semibold">{language === 'ar' ? 'لا تملك صلاحية الوصول' : 'Administrator access required'}</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{language === 'ar' ? 'هذه اللوحة متاحة لحساب الإدارة المحدد فقط.' : 'This workspace is reserved for the configured administrator account.'}</p><button onClick={() => setLocation('/')} className="mt-5 text-sm font-semibold text-primary">{language === 'ar' ? 'العودة إلى البوابة' : 'Return to the portal'}</button><div className="mt-5"><SignOutAction language={language} /></div></div></div>;
+  if (!isLoaded || teamAccess.isLoading) return <div className="mx-auto max-w-6xl px-5 py-16"><div className="h-12 w-1/3 animate-pulse rounded bg-secondary" /><div className="mt-8 grid gap-4 sm:grid-cols-4">{[1, 2, 3, 4].map((item) => <div key={item} className="h-28 animate-pulse rounded-2xl bg-secondary" />)}</div></div>;
+  if (!isAdmin) {
+    const status = (teamAccess.error as { status?: number } | null)?.status;
+    if (status !== 401 && status !== 403) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorLine language={language} onRetry={() => void teamAccess.refetch()} /></div>;
+    return <div className="mx-auto max-w-6xl px-5 py-16"><div className="mx-auto max-w-xl rounded-3xl border border-border bg-card p-8 text-center"><LockKeyhole className="mx-auto text-accent" /><h1 className="mt-4 text-2xl font-semibold">{language === 'ar' ? 'لا تملك صلاحية الوصول' : 'Administrator access required'}</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{language === 'ar' ? 'هذه المساحة متاحة للمسؤولين المدعوين فقط.' : 'This workspace is available to invited administrators only.'}</p><button onClick={() => setLocation('/')} className="mt-5 text-sm font-semibold text-primary">{language === 'ar' ? 'العودة إلى البوابة' : 'Return to the portal'}</button><div className="mt-5"><SignOutAction language={language} /></div></div></div>;
+  }
   return <main className="mx-auto max-w-[1320px] px-5 pb-16 pt-5 md:px-10 md:pt-10" dir={language === 'ar' ? 'rtl' : 'ltr'}>
     <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
       <div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-accent">{language === 'ar' ? 'مساحة الفريق' : 'TEAM WORKSPACE'}</p><h1 className={`mt-2 text-4xl font-semibold tracking-[-.06em] ${language === 'ar' ? 'font-arabic' : ''}`}>{language === 'ar' ? 'صباح الخير،' : 'Good morning,'} {user?.firstName || (language === 'ar' ? 'فريق البرنامج' : 'program team')}</h1><p className="mt-2 text-sm text-muted-foreground">{language === 'ar' ? 'إدارة جلسات البرنامج ومتابعة المجتمع.' : 'The sessions, people, and small details that keep the program moving.'}</p></div>
@@ -680,6 +689,15 @@ function AdminArea({ language }: { language: Language }) {
       </div>
     </section>}
 
+    {tab === 'team' && <TeamAccessPanel
+      language={language}
+      admins={teamAccess.data.admins}
+      onInviteSuccess={() => {
+        void queryClient.invalidateQueries({ queryKey: getGetAdminTeamAccessQueryKey() });
+        setNotice(language === 'ar' ? 'تم إرسال دعوة المسؤول.' : 'Administrator invitation sent.');
+      }}
+    />}
+
     {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}
     {announcement && <AnnouncementConfirm session={announcement.session} kind={announcement.kind} language={language} pending={sendAnnouncement.isPending} onCancel={() => setAnnouncement(null)} onConfirm={confirmAnnouncement} participantCount={overview.data?.participantCount ?? allParticipants.length} />}
   </main>;
@@ -687,6 +705,118 @@ function AdminArea({ language }: { language: Language }) {
 
 function EmptyPanel({ language, text, action }: { language: Language; text: string; action?: ReactNode }) {
   return <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-background/45 px-6 py-12 text-center"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-primary"><BookOpen size={18} /></span><p className={`mt-4 max-w-sm text-sm text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{text}</p>{action}</div>;
+}
+
+function TeamAccessPanel({
+  language,
+  admins,
+  onInviteSuccess,
+}: {
+  language: Language;
+  admins: AdminAccessEntry[];
+  onInviteSuccess: () => void;
+}) {
+  const isAr = language === 'ar';
+  const invite = useInvitePortalAdmin();
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 320) {
+      setError(isAr ? 'أدخل عنوان بريد إلكتروني صحيحًا.' : 'Enter a valid email address.');
+      return;
+    }
+    invite.mutate(
+      { data: { email: normalizedEmail } },
+      {
+        onSuccess: () => {
+          setEmail('');
+          onInviteSuccess();
+        },
+        onError: (cause) => {
+          const status = (cause as { status?: number }).status;
+          if (status === 400) {
+            setError(isAr ? 'أدخل عنوان بريد إلكتروني صحيحًا.' : 'Enter a valid email address.');
+          } else if (status === 409) {
+            setError(isAr ? 'هذا البريد لديه صلاحية مسؤول أو دعوة قائمة بالفعل.' : 'This address already has administrator access or a pending invitation.');
+          } else {
+            setError(isAr ? 'تعذّر إرسال الدعوة. تحقق من الإعدادات وحاول مرة أخرى.' : 'The invitation could not be delivered. Check the setup and try again.');
+          }
+        },
+      },
+    );
+  };
+
+  return <section className="page-in max-w-3xl pt-7" data-testid="panel-admin-team-access">
+    <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+      <div className="flex items-start gap-4">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><ShieldCheck size={19} /></span>
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[.17em] text-accent">{isAr ? 'صلاحيات الفريق' : 'TEAM PERMISSIONS'}</p>
+          <h2 className={`mt-1 text-xl font-semibold ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'إدارة وصول المسؤولين' : 'Manage administrator access'}</h2>
+          <p className={`mt-2 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'أرسل دعوة بالبريد الإلكتروني لمن يحتاج إلى إدارة جلسات البرنامج. تُمنح الصلاحية بعد قبول الدعوة وتأكيد البريد نفسه.' : 'Invite teammates who need to manage program sessions. Access is granted after they accept and verify the invited email address.'}</p>
+        </div>
+      </div>
+
+      <form onSubmit={submit} className="mt-6 flex flex-col gap-3 sm:flex-row" noValidate>
+        <label className="min-w-0 flex-1">
+          <span className="mb-1.5 block text-xs font-medium">{isAr ? 'البريد الإلكتروني للمسؤول' : 'Administrator email'}</span>
+          <input
+            type="email"
+            name="email"
+            autoComplete="email"
+            maxLength={320}
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder={isAr ? 'name@example.com' : 'name@example.com'}
+            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
+            data-testid="input-admin-invite-email"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={invite.isPending}
+          className="portal-button inline-flex h-11 shrink-0 items-center justify-center gap-2 self-end rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+          data-testid="button-admin-invite"
+        >
+          {invite.isPending ? <LoaderCircle size={15} className="animate-spin" /> : <Plus size={15} />}
+          {invite.isPending ? (isAr ? 'جارٍ إرسال الدعوة…' : 'Sending invitation…') : (isAr ? 'إرسال دعوة' : 'Send invitation')}
+        </button>
+      </form>
+      {error && <p className="mt-3 text-xs text-destructive" role="alert" data-testid="status-admin-invite-error">{error}</p>}
+
+      <div className="mt-8 border-t border-border pt-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className={`text-sm font-semibold ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'المسؤولون' : 'Administrators'}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">{isAr ? 'لا يمكن إزالة وصول المسؤولين النشطين من هذه الصفحة.' : 'Active administrator access cannot be removed from this page.'}</p>
+          </div>
+          <span className="rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] text-muted-foreground">{admins.length}</span>
+        </div>
+        {admins.length === 0
+          ? <div className="mt-5 rounded-xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">{isAr ? 'لا يوجد مسؤولون لعرضهم.' : 'No administrators to show.'}</div>
+          : <ul className="mt-4 divide-y divide-border" data-testid="list-admin-team">
+            {admins.map((admin) => <li key={admin.email} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"><Mail size={15} /></span>
+                <div className="min-w-0">
+                  <p className="break-all text-sm font-medium">{admin.email}</p>
+                  {admin.bootstrapOwner && <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{isAr ? 'المسؤول الأساسي المحمي' : 'Protected bootstrap owner'}</p>}
+                </div>
+              </div>
+              <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${admin.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-admin-${admin.status}`}>
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                {admin.status === 'active' ? (isAr ? 'نشط' : 'Active') : (isAr ? 'بانتظار القبول' : 'Invitation pending')}
+              </span>
+            </li>)}
+          </ul>}
+      </div>
+    </div>
+  </section>;
 }
 
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {

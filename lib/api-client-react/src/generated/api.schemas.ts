@@ -235,6 +235,31 @@ export interface GmailConnectionStatus {
   mailboxEmail: string | null;
 }
 
+export type AdminAccessEntryStatus = typeof AdminAccessEntryStatus[keyof typeof AdminAccessEntryStatus];
+
+
+export const AdminAccessEntryStatus = {
+  pending: 'pending',
+  active: 'active',
+} as const;
+
+export interface AdminAccessEntry {
+  email: string;
+  status: AdminAccessEntryStatus;
+  bootstrapOwner: boolean;
+  /** @nullable */
+  createdAt: string | null;
+}
+
+export interface AdminTeam {
+  admins: AdminAccessEntry[];
+}
+
+export interface AdminInvitationInput {
+  /** @maxLength 320 */
+  email: string;
+}
+
 export type HandleAdminGmailCallbackParams = {
 code?: string;
 state?: string;

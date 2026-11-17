@@ -356,3 +356,35 @@ export const HandleAdminGmailCallbackResponse = zod.void()
 export const DisconnectAdminGmailResponse = zod.void()
 
 
+/**
+ * @summary List portal administrators
+ */
+export const GetAdminTeamAccessResponse = zod.object({
+  "admins": zod.array(zod.object({
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'active']),
+  "bootstrapOwner": zod.boolean(),
+  "createdAt": zod.coerce.date().nullable()
+}))
+})
+
+
+/**
+ * @summary Invite an administrator by email
+ */
+export const invitePortalAdminBodyEmailMax = 320;
+
+
+
+export const InvitePortalAdminBody = zod.object({
+  "email": zod.string().email().max(invitePortalAdminBodyEmailMax)
+})
+
+export const InvitePortalAdminResponse = zod.object({
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'active']),
+  "bootstrapOwner": zod.boolean(),
+  "createdAt": zod.coerce.date().nullable()
+})
+
+

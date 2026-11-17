@@ -98,6 +98,23 @@ export const gmailOAuthStatesTable = pgTable("portal_gmail_oauth_states", {
     .defaultNow(),
 });
 
+export const portalAdminAccessTable = pgTable(
+  "portal_admin_access",
+  {
+    email: text("email").primaryKey(),
+    clerkInvitationId: text("clerk_invitation_id").notNull(),
+    invitedByUserId: text("invited_by_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("portal_admin_access_invitation_idx").on(
+      table.clerkInvitationId,
+    ),
+  ],
+);
+
 export const insertSessionSchema = createInsertSchema(sessionsTable).omit({
   id: true,
   createdAt: true,

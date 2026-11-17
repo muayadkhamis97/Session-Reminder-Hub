@@ -266,6 +266,50 @@ paths:
       responses:
         "204":
           description: Gmail connection and pending authorization states removed
+  /admin/team:
+    get:
+      operationId: getAdminTeamAccess
+      tags: [admin]
+      summary: List portal administrators
+      responses:
+        "200":
+          description: Administrators and invitation status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTeam"
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+  /admin/team/invitations:
+    post:
+      operationId: invitePortalAdmin
+      tags: [admin]
+      summary: Invite an administrator by email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminInvitationInput"
+      responses:
+        "201":
+          description: Administrator invitation sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccessEntry"
+        "400":
+          description: Invalid email address
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "409":
+          description: This address is already an administrator or has an invitation
+        "502":
+          description: Clerk could not send the invitation
 components:
   schemas:
     HealthStatus:
@@ -395,4 +439,24 @@ components:
         connected: { type: boolean }
         mailboxEmail: { type: ["string", "null"], format: email }
       required: [configured, connected, mailboxEmail]
+    AdminAccessEntry:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, active] }
+        bootstrapOwner: { type: boolean }
+        createdAt: { type: ["string", "null"], format: date-time }
+      required: [email, status, bootstrapOwner, createdAt]
+    AdminTeam:
+      type: object
+      properties:
+        admins:
+          type: array
+          items: { $ref: "#/components/schemas/AdminAccessEntry" }
+      required: [admins]
+    AdminInvitationInput:
+      type: object
+      properties:
+        email: { type: string, format: email, maxLength: 320 }
+      required: [email]
 

@@ -25,7 +25,10 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminAccessEntry,
+  AdminInvitationInput,
   AdminOverview,
+  AdminTeam,
   AnnouncementInput,
   AnnouncementResult,
   GmailConnectionStatus,
@@ -1573,5 +1576,194 @@ export const useDisconnectAdminGmail = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDisconnectAdminGmailMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminTeamAccessUrl = () => {
+
+
+
+
+  return `/api/admin/team`
+}
+
+/**
+ * @summary List portal administrators
+ */
+export const getAdminTeamAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminTeam> => {
+
+  return customFetch<AdminTeam>(getGetAdminTeamAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminTeamAccessQueryKey = () => {
+    return [
+    `/api/admin/team`
+    ] as const;
+    }
+
+
+export const getGetAdminTeamAccessQueryOptions = <TData = Awaited<ReturnType<typeof getAdminTeamAccess>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTeamAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminTeamAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminTeamAccess>>> = ({ signal }) => getAdminTeamAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminTeamAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminTeamAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminTeamAccess>>>
+export type GetAdminTeamAccessQueryError = ErrorType<void>
+
+
+export function useGetAdminTeamAccess<TData = Awaited<ReturnType<typeof getAdminTeamAccess>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTeamAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminTeamAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminTeamAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminTeamAccess<TData = Awaited<ReturnType<typeof getAdminTeamAccess>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTeamAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminTeamAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminTeamAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminTeamAccess<TData = Awaited<ReturnType<typeof getAdminTeamAccess>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTeamAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List portal administrators
+ */
+
+export function useGetAdminTeamAccess<TData = Awaited<ReturnType<typeof getAdminTeamAccess>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminTeamAccess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminTeamAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getInvitePortalAdminUrl = () => {
+
+
+
+
+  return `/api/admin/team/invitations`
+}
+
+/**
+ * @summary Invite an administrator by email
+ */
+export const invitePortalAdmin = async (adminInvitationInput: AdminInvitationInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminAccessEntry> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminAccessEntry>(getInvitePortalAdminUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminInvitationInput)
+  }
+);}
+
+
+
+
+
+export const getInvitePortalAdminMutationKey = () => ['invitePortalAdmin'] as const;
+
+export const getInvitePortalAdminMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitePortalAdmin>>, TError,InvitePortalAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof invitePortalAdmin>>, TError,InvitePortalAdminMutationVariables, TContext> => {
+
+const mutationKey = getInvitePortalAdminMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof invitePortalAdmin>>, InvitePortalAdminMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  invitePortalAdmin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InvitePortalAdminMutationResult = NonNullable<Awaited<ReturnType<typeof invitePortalAdmin>>>
+    export type InvitePortalAdminMutationBody = BodyType<AdminInvitationInput>
+    export type InvitePortalAdminMutationError = ErrorType<void>
+    export type InvitePortalAdminMutationVariables = {data: BodyType<AdminInvitationInput>}
+
+    /**
+ * @summary Invite an administrator by email
+ */
+export const useInvitePortalAdmin = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof invitePortalAdmin>>, TError,InvitePortalAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof invitePortalAdmin>>,
+        TError,
+        InvitePortalAdminMutationVariables,
+        TContext
+      > => {
+      return useMutation(getInvitePortalAdminMutationOptions(options), queryClient);
     }
 

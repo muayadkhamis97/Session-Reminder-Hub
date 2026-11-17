@@ -6,11 +6,14 @@ import {
   CreateSessionBody,
   CreateSessionResponse,
   DeleteSessionParams,
+  GetAdminTeamAccessResponse,
   GetAdminOverviewResponse,
   GetSessionAnalyticsParams,
   GetSessionAnalyticsResponse,
   GetSessionParams,
   GetSessionResponse,
+  InvitePortalAdminBody,
+  InvitePortalAdminResponse,
   ListParticipantsResponse,
   ListSessionsResponse,
   RecordViewingTimeBody,
@@ -28,6 +31,7 @@ import {
   db,
   gmailConnectionsTable,
   gmailOAuthStatesTable,
+  portalAdminAccessTable,
   participantsTable,
   type Session as PortalSession,
   sessionsTable,
@@ -64,20 +68,224 @@ const requireAdmin: RequestHandler = async (req, res, next) => {
     res.status(401).json({ error: "Sign in is required." });
     return;
   }
-  if (!configuredEmail) {
-    res.status(503).json({ error: "Administrator access is not configured." });
-    return;
-  }
 
   const user = await clerkClient.users.getUser(userId);
-  const email = user.primaryEmailAddress?.emailAddress?.toLowerCase();
-  if (email !== configuredEmail) {
+  const email = user.primaryEmailAddress
+    ? normalizeEmail(user.primaryEmailAddress.emailAddress)
+    : null;
+  if (
+    email &&
+    isVerifiedEmail(user, email) &&
+    configuredEmail &&
+    email === configuredEmail
+  ) {
+    next();
+    return;
+  }
+  const [access] = email && isVerifiedEmail(user, email)
+    ? await db
+        .select({ email: portalAdminAccessTable.email })
+        .from(portalAdminAccessTable)
+        .where(eq(portalAdminAccessTable.email, email))
+        .limit(1)
+    : [];
+  if (!access) {
     res.status(403).json({ error: "Administrator access is required." });
     return;
   }
 
   next();
 };
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function isVerifiedEmail(user: Awaited<ReturnType<typeof clerkClient.users.getUser>>, email: string): boolean {
+  return user.emailAddresses.some(
+    (address) =>
+      normalizeEmail(address.emailAddress) === email &&
+      address.verification?.status === "verified",
+  );
+}
+
+function getClerkErrorCode(error: unknown): string | null {
+  if (!error || typeof error !== "object" || !("errors" in error)) return null;
+  const errors = (error as { errors?: Array<{ code?: string }> }).errors;
+  return errors?.[0]?.code ?? null;
+}
+
+router.get("/admin/team", requireAdmin, async (_req, res): Promise<void> => {
+  const records = await db
+    .select()
+    .from(portalAdminAccessTable)
+    .orderBy(asc(portalAdminAccessTable.email));
+  const bootstrapEmail = process.env.PORTAL_ADMIN_EMAIL
+    ? normalizeEmail(process.env.PORTAL_ADMIN_EMAIL)
+    : null;
+  const invitedEmails = records
+    .map((record) => record.email)
+    .filter((email) => email !== bootstrapEmail);
+  const activeEmails = new Set<string>();
+
+  for (let index = 0; index < invitedEmails.length; index += 100) {
+    const emailBatch = invitedEmails.slice(index, index + 100);
+    const users = await clerkClient.users.getUserList({
+      emailAddress: emailBatch,
+      limit: 500,
+    });
+    for (const user of users.data) {
+      const primaryEmail = user.primaryEmailAddress
+        ? normalizeEmail(user.primaryEmailAddress.emailAddress)
+        : null;
+      if (
+        primaryEmail &&
+        emailBatch.includes(primaryEmail) &&
+        isVerifiedEmail(user, primaryEmail)
+      ) {
+        activeEmails.add(primaryEmail);
+      }
+    }
+  }
+
+  const admins = [
+    ...(bootstrapEmail
+      ? [
+          {
+            email: bootstrapEmail,
+            status: "active" as const,
+            bootstrapOwner: true,
+            createdAt: null,
+          },
+        ]
+      : []),
+    ...records
+      .filter((record) => record.email !== bootstrapEmail)
+      .map((record) => ({
+        email: record.email,
+        status: activeEmails.has(record.email) ? "active" as const : "pending" as const,
+        bootstrapOwner: false,
+        createdAt: record.createdAt,
+      })),
+  ];
+
+  res.json(GetAdminTeamAccessResponse.parse({ admins }));
+});
+
+router.post(
+  "/admin/team/invitations",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const parsed = InvitePortalAdminBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: "Enter a valid email address.",
+      });
+      return;
+    }
+
+    const email = normalizeEmail(parsed.data.email);
+    const bootstrapEmail = process.env.PORTAL_ADMIN_EMAIL
+      ? normalizeEmail(process.env.PORTAL_ADMIN_EMAIL)
+      : null;
+    if (email === bootstrapEmail) {
+      res.status(409).json({
+        error: "This address already belongs to the protected bootstrap administrator.",
+      });
+      return;
+    }
+    const [existing] = await db
+      .select({ email: portalAdminAccessTable.email })
+      .from(portalAdminAccessTable)
+      .where(eq(portalAdminAccessTable.email, email))
+      .limit(1);
+    if (existing) {
+      res.status(409).json({
+        error: "This address already has portal administrator access or an invitation.",
+      });
+      return;
+    }
+
+    const { userId } = getAuth(req);
+    if (!userId) {
+      res.status(401).json({ error: "Sign in is required." });
+      return;
+    }
+
+    let invitation: Awaited<
+      ReturnType<typeof clerkClient.invitations.createInvitation>
+    >;
+    try {
+      invitation = await clerkClient.invitations.createInvitation({
+        emailAddress: email,
+        redirectUrl: new URL("/sign-up", getPublicOrigin(req)).toString(),
+      });
+    } catch (error) {
+      const code = getClerkErrorCode(error);
+      const status =
+        error && typeof error === "object" && "status" in error
+          ? Number((error as { status?: unknown }).status)
+          : 0;
+      if (status === 409 || status === 422 || code?.includes("exists")) {
+        res.status(409).json({
+          error: "This email already has a Clerk account or pending invitation.",
+        });
+        return;
+      }
+      req.log.error({ status, code }, "Clerk could not send the portal admin invitation");
+      res.status(502).json({
+        error: "Clerk could not deliver the invitation. Please try again.",
+      });
+      return;
+    }
+
+    let [record]: (typeof portalAdminAccessTable.$inferSelect)[] = [];
+    try {
+      [record] = await db
+        .insert(portalAdminAccessTable)
+        .values({
+          email,
+          clerkInvitationId: invitation.id,
+          invitedByUserId: userId,
+        })
+        .onConflictDoNothing()
+        .returning();
+    } catch (error) {
+      try {
+        await clerkClient.invitations.revokeInvitation(invitation.id);
+      } catch (revokeError) {
+        req.log.error("Could not revoke an invitation after saving access failed");
+      }
+      req.log.error("Could not save the portal admin invitation");
+      res.status(502).json({
+        error: "The invitation could not be saved. Please try again.",
+      });
+      return;
+    }
+    if (!record) {
+      try {
+        await clerkClient.invitations.revokeInvitation(invitation.id);
+      } catch {
+        req.log.error("Could not revoke a duplicate portal admin invitation");
+      }
+      res.status(409).json({
+        error: "This address already has portal administrator access or an invitation.",
+      });
+      return;
+    }
+
+    res
+      .status(201)
+      .json(
+        InvitePortalAdminResponse.parse({
+          email: record.email,
+          status: "pending",
+          bootstrapOwner: false,
+          createdAt: record.createdAt,
+        }),
+      );
+  },
+);
 
 function getDriveEmbedUrl(input: string | null | undefined): string | null {
   if (!input) return null;
