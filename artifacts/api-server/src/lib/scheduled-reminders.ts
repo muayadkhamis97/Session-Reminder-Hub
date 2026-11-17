@@ -23,6 +23,39 @@ const SESSION_TIME_ZONE = "Asia/Amman";
 let workerStarted = false;
 let pollRunning = false;
 
+export function getSafeReminderFailureReason(error: unknown): string {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes("server restart") || normalized.includes("did not finish")) {
+    return "Delivery was interrupted by a server restart. You can retry it.";
+  }
+  if (normalized.includes("not configured")) {
+    return "Gmail email is not configured. Ask a project owner to check the setup.";
+  }
+  if (normalized.includes("connect a gmail mailbox")) {
+    return "Connect a Gmail mailbox before retrying.";
+  }
+  if (
+    normalized.includes("reconnect") ||
+    normalized.includes("saved gmail connection") ||
+    normalized.includes("authorize") ||
+    normalized.includes("refresh mailbox") ||
+    normalized.includes("mailbox access")
+  ) {
+    return "Gmail access may have expired. Reconnect the mailbox and retry.";
+  }
+  if (normalized.includes("could not send")) {
+    return "Gmail could not send this reminder. Check the connected mailbox and retry.";
+  }
+  return "Gmail could not send this reminder. Check the Gmail connection and retry.";
+}
+
 export function getReminderScheduleKey(
   startsAt: Date | null,
   leadMinutes: number,
@@ -166,8 +199,7 @@ export async function retryFailedSessionReminderDeliveries(
   try {
     gmailCredentials = await getGmailCredentials();
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Gmail access is unavailable.";
+    const message = getSafeReminderFailureReason(error);
     await db
       .update(reminderDeliveriesTable)
       .set({ errorMessage: message })
@@ -216,10 +248,7 @@ export async function retryFailedSessionReminderDeliveries(
         .set({ status: "sent", sentAt: new Date(), errorMessage: null })
         .where(eq(reminderDeliveriesTable.id, delivery.id));
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Gmail could not send this reminder.";
+      const message = getSafeReminderFailureReason(error);
       await db
         .update(reminderDeliveriesTable)
         .set({ status: "failed", errorMessage: message })
@@ -325,8 +354,7 @@ export async function deliverDueReminders(): Promise<void> {
   try {
     gmailCredentials = await getGmailCredentials();
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Gmail access is unavailable.";
+    const message = getSafeReminderFailureReason(error);
     for (const { session } of dueSchedules) {
       await db
         .update(reminderDeliveriesTable)
@@ -411,10 +439,7 @@ export async function deliverDueReminders(): Promise<void> {
           .set({ status: "sent", sentAt: new Date(), errorMessage: null })
           .where(eq(reminderDeliveriesTable.id, delivery.id));
       } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Gmail could not send this reminder.";
+        const message = getSafeReminderFailureReason(error);
         await db
           .update(reminderDeliveriesTable)
           .set({ status: "failed", errorMessage: message })
@@ -458,7 +483,9 @@ export function startScheduledReminderWorker(): void {
     .update(reminderDeliveriesTable)
     .set({
       status: "failed",
-      errorMessage: "Delivery did not finish before the server restarted.",
+      errorMessage: getSafeReminderFailureReason(
+        "Delivery did not finish before the server restarted.",
+      ),
     })
     .where(
       and(

@@ -546,7 +546,8 @@ export const GetAdminSessionReminderStatusResponse = zod.object({
   "name": zod.string(),
   "email": zod.string().email(),
   "status": zod.enum(['pending', 'sent', 'failed']),
-  "sentAt": zod.coerce.date().nullable()
+  "sentAt": zod.coerce.date().nullable(),
+  "failureReason": zod.string().nullable()
 }))
 })
 
@@ -578,7 +579,8 @@ export const RetryAdminSessionRemindersResponse = zod.object({
   "name": zod.string(),
   "email": zod.string().email(),
   "status": zod.enum(['pending', 'sent', 'failed']),
-  "sentAt": zod.coerce.date().nullable()
+  "sentAt": zod.coerce.date().nullable(),
+  "failureReason": zod.string().nullable()
 }))
 })
 

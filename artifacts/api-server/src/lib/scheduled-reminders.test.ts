@@ -58,6 +58,7 @@ import {
 import {
   deliverDueReminders,
   buildReminderMessage,
+  getSafeReminderFailureReason,
   getReminderScheduleKey,
   getReminderScheduledFor,
   queueUpcomingParticipantReminderDeliveries,
@@ -92,6 +93,31 @@ describe("bilingual scheduled reminder content", () => {
     expect(html).toContain("هذا تذكير");
     expect(html).toContain("Career session");
     expect(html).toContain("جلسة مهنية");
+  });
+});
+
+describe("safe scheduled reminder failure reasons", () => {
+  it("maps mailbox access errors to a readable reason without exposing details", () => {
+    const reason = getSafeReminderFailureReason(
+      new Error("Google could not refresh mailbox access. token=private-token"),
+    );
+
+    expect(reason).toBe(
+      "Gmail access may have expired. Reconnect the mailbox and retry.",
+    );
+    expect(reason).not.toContain("private-token");
+  });
+
+  it("uses a generic safe reason for unrecognized provider errors", () => {
+    const reason = getSafeReminderFailureReason(
+      "https://provider.example/?secret=private-value",
+    );
+
+    expect(reason).toBe(
+      "Gmail could not send this reminder. Check the Gmail connection and retry.",
+    );
+    expect(reason).not.toContain("provider.example");
+    expect(reason).not.toContain("private-value");
   });
 });
 

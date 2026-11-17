@@ -85,6 +85,7 @@ import {
   queueUpcomingParticipantReminderDeliveries,
   queueSessionReminderDeliveries,
   retryFailedSessionReminderDeliveries,
+  getSafeReminderFailureReason,
 } from "../lib/scheduled-reminders";
 import { sendBrandedEmail } from "../lib/branded-email";
 import { canAccessTraining, governorateMatchSql } from "../lib/governorate-access";
@@ -2006,6 +2007,7 @@ async function getSessionReminderStatus(session: PortalSession) {
             email: participantsTable.email,
             status: reminderDeliveriesTable.status,
             sentAt: reminderDeliveriesTable.sentAt,
+            errorMessage: reminderDeliveriesTable.errorMessage,
           })
           .from(reminderDeliveriesTable)
           .innerJoin(
@@ -2034,6 +2036,10 @@ async function getSessionReminderStatus(session: PortalSession) {
         ? row.status
         : ("pending" as const),
     sentAt: row.sentAt,
+    failureReason:
+      row.status === "failed"
+        ? getSafeReminderFailureReason(row.errorMessage)
+        : null,
   }));
   const scheduledFor =
     session.reminderEnabled && session.startsAt

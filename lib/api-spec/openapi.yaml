@@ -1047,7 +1047,8 @@ components:
         email: { type: string, format: email }
         status: { type: string, enum: [pending, sent, failed] }
         sentAt: { type: ["string", "null"], format: date-time }
-      required: [participantId, name, email, status, sentAt]
+        failureReason: { type: ["string", "null"] }
+      required: [participantId, name, email, status, sentAt, failureReason]
     SessionReminderStatus:
       type: object
       properties:

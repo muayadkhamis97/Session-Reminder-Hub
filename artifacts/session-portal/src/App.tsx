@@ -1285,6 +1285,18 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
     sent: 'bg-emerald-50 text-emerald-700',
     failed: 'bg-red-50 text-red-700',
   };
+  const localizedFailureReason = (reason: string | null) => {
+    if (!reason || !isAr) return reason;
+    const translations: Record<string, string> = {
+      'Delivery was interrupted by a server restart. You can retry it.': 'توقف الإرسال بسبب إعادة تشغيل الخادم. يمكنك إعادة المحاولة.',
+      'Gmail email is not configured. Ask a project owner to check the setup.': 'إعداد Gmail غير مكتمل. اطلب من مالك المشروع مراجعة الإعدادات.',
+      'Connect a Gmail mailbox before retrying.': 'اربط صندوق بريد Gmail قبل إعادة المحاولة.',
+      'Gmail access may have expired. Reconnect the mailbox and retry.': 'قد يكون الوصول إلى Gmail قد انتهى. أعد ربط صندوق البريد ثم حاول مجددًا.',
+      'Gmail could not send this reminder. Check the connected mailbox and retry.': 'تعذّر على Gmail إرسال التذكير. تحقق من صندوق البريد المرتبط ثم حاول مجددًا.',
+      'Gmail could not send this reminder. Check the Gmail connection and retry.': 'تعذّر على Gmail إرسال التذكير. تحقق من اتصال Gmail ثم حاول مجددًا.',
+    };
+    return translations[reason] ?? reason;
+  };
   const dueText = data.scheduledFor
     ? formatDate(String(data.scheduledFor), language)
     : (isAr ? 'غير محدد' : 'Not set');
@@ -1295,8 +1307,11 @@ function ReminderStatusPanel({ session, language }: { session: Session; language
       {(['pending', 'sent', 'failed'] as const).map((key) => <span key={key} className={`rounded-full px-2 py-1 text-[10px] font-semibold ${countStyles[key]}`} data-testid={`reminder-count-${key}-${session.id}`}>{statusLabels[key]}: {data[`${key}Count`]}</span>)}
     </div>
     {data.deliveries.length > 0 && <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t border-border pt-2">
-      {data.deliveries.map((delivery) => <li key={delivery.participantId} className="flex items-center justify-between gap-3 text-[10px]">
-        <span className="min-w-0 truncate text-muted-foreground">{delivery.name} · {delivery.email}</span>
+      {data.deliveries.map((delivery) => <li key={delivery.participantId} className="flex items-start justify-between gap-3 text-[10px]">
+        <div className="min-w-0">
+          <p className="truncate text-muted-foreground">{delivery.name} · {delivery.email}</p>
+          {delivery.status === 'failed' && delivery.failureReason && <p className={`mt-0.5 text-red-700 ${isAr ? 'font-arabic' : ''}`} data-testid={`reminder-failure-reason-${delivery.participantId}`}>{localizedFailureReason(delivery.failureReason)}</p>}
+        </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${countStyles[delivery.status]}`}>{statusLabels[delivery.status]}</span>
       </li>)}
     </ul>}

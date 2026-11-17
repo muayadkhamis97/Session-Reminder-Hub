@@ -14,4 +14,6 @@ export interface ReminderDeliveryStatus {
   status: ReminderDeliveryStatusStatus;
   /** @nullable */
   sentAt: Date | null;
+  /** @nullable */
+  failureReason: string | null;
 }

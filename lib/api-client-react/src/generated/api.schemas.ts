@@ -404,6 +404,8 @@ export interface ReminderDeliveryStatus {
   status: ReminderDeliveryStatusStatus;
   /** @nullable */
   sentAt: string | null;
+  /** @nullable */
+  failureReason: string | null;
 }
 
 export type SessionReminderStatusLeadMinutes = typeof SessionReminderStatusLeadMinutes[keyof typeof SessionReminderStatusLeadMinutes];
