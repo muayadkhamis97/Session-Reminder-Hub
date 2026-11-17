@@ -150,7 +150,7 @@ function makeAccessRecord(email: string) {
 }
 
 async function request(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   userId?: string,
   body?: unknown,
@@ -390,30 +390,99 @@ describe("portal administrator access", () => {
     expect(mocks.sendGmailMessage).not.toHaveBeenCalled();
   });
 
-  it("blocks non-admin requests from listing the team or sending invitations", async () => {
+  it("blocks non-admin requests from every administrator-only endpoint", async () => {
     mocks.state.users.set(
       "non-admin",
       makeVerifiedUser("non-admin@example.com"),
     );
 
-    const listResponse = await request("GET", "/admin/team", "non-admin");
-    const inviteResponse = await request(
-      "POST",
-      "/admin/team/invitations",
-      "non-admin",
-      { email: "new-admin@example.com" },
-    );
-    const reminderRetryResponse = await request(
-      "POST",
-      "/admin/sessions/1/reminders/retry",
-      "non-admin",
+    const protectedRequests: Array<{
+      method: "GET" | "POST" | "PATCH" | "DELETE";
+      path: string;
+      body?: unknown;
+    }> = [
+      { method: "GET", path: "/admin/team" },
+      {
+        method: "POST",
+        path: "/admin/team/invitations/retry",
+        body: {},
+      },
+      {
+        method: "POST",
+        path: "/admin/team/invitations",
+        body: {},
+      },
+      { method: "GET", path: "/admin/gmail/status" },
+      { method: "GET", path: "/admin/gmail/connect" },
+      {
+        method: "GET",
+        path: "/admin/gmail/callback?state=test&code=test",
+      },
+      { method: "DELETE", path: "/admin/gmail/disconnect" },
+      {
+        method: "POST",
+        path: "/admin/sessions/import-zoom-links",
+        body: {},
+      },
+      { method: "POST", path: "/sessions", body: {} },
+      { method: "PATCH", path: "/sessions/not-a-number", body: {} },
+      { method: "DELETE", path: "/sessions/not-a-number" },
+      { method: "GET", path: "/admin/overview" },
+      { method: "GET", path: "/admin/participants" },
+      {
+        method: "DELETE",
+        path: "/admin/team/members/not-an-email",
+      },
+      { method: "DELETE", path: "/admin/participants/not-a-number" },
+      {
+        method: "PATCH",
+        path: "/admin/participants/not-a-number/governorate",
+        body: {},
+      },
+      {
+        method: "POST",
+        path: "/admin/participants/governorates/import",
+        body: {},
+      },
+      {
+        method: "POST",
+        path: "/admin/participants/not-a-number/approve",
+        body: {},
+      },
+      {
+        method: "GET",
+        path: "/admin/sessions/not-a-number/analytics",
+      },
+      {
+        method: "GET",
+        path: "/admin/sessions/not-a-number/reminders",
+      },
+      {
+        method: "POST",
+        path: "/admin/sessions/not-a-number/reminders/retry",
+      },
+      { method: "POST", path: "/admin/announcements", body: {} },
+    ];
+    mocks.select.mockClear();
+
+    const responses = await Promise.all(
+      protectedRequests.map(({ method, path, body }) =>
+        request(method, path, "non-admin", body),
+      ),
     );
 
-    expect(listResponse.status).toBe(403);
-    expect(inviteResponse.status).toBe(403);
-    expect(reminderRetryResponse.status).toBe(403);
+    expect(responses.map((response) => response.status)).toEqual(
+      protectedRequests.map(() => 403),
+    );
+    // Each request performs only the administrator lookup in the middleware;
+    // no endpoint handler proceeds to its own database queries.
+    expect(mocks.select).toHaveBeenCalledTimes(protectedRequests.length);
     expect(mocks.listTeamRecords).not.toHaveBeenCalled();
     expect(mocks.createInvitation).not.toHaveBeenCalled();
+    expect(mocks.delete).not.toHaveBeenCalled();
+    expect(mocks.sendGmailMessage).not.toHaveBeenCalled();
+    expect(mocks.getGmailOAuthConfig).not.toHaveBeenCalled();
+    expect(mocks.getUserList).not.toHaveBeenCalled();
   });
 
   it("protects the primary administrator from removal", async () => {
