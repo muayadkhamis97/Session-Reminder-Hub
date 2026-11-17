@@ -1,0 +1,413 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import express from "express";
+import type { Server } from "node:http";
+import { createHash } from "node:crypto";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+
+const mocks = vi.hoisted(() => {
+  const state = {
+    participants: [] as Array<Record<string, unknown>>,
+    sessions: [] as Array<Record<string, unknown>>,
+    viewingRows: [] as Array<Record<string, unknown>>,
+    insertedViewingValues: [] as Array<Record<string, unknown>>,
+  };
+
+  return {
+    state,
+    select: vi.fn(),
+    update: vi.fn(),
+    insert: vi.fn(),
+    queueUpcomingParticipantReminderDeliveries: vi.fn(async () => {}),
+  };
+});
+
+vi.mock("@workspace/db", async () => {
+  const schema = await import("@workspace/db/schema");
+  return {
+    ...schema,
+    db: {
+      select: mocks.select,
+      update: mocks.update,
+      insert: mocks.insert,
+    },
+  };
+});
+
+vi.mock("../lib/scheduled-reminders", () => ({
+  queueUpcomingParticipantReminderDeliveries:
+    mocks.queueUpcomingParticipantReminderDeliveries,
+  getReminderScheduleKey: vi.fn(),
+  getReminderScheduledFor: vi.fn(),
+  queueSessionReminderDeliveries: vi.fn(),
+  retryFailedSessionReminderDeliveries: vi.fn(),
+}));
+
+import {
+  participantsTable,
+  sessionsTable,
+  viewingTable,
+} from "@workspace/db/schema";
+import sessionPortalRouter from "./session-portal";
+
+const dialect = new PgDialect();
+
+function tokenHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function makeToken(prefix: string): string {
+  return prefix.padEnd(43, "x");
+}
+
+function compileWhere(condition: unknown) {
+  return dialect.sqlToQuery(condition as SQL);
+}
+
+function matchesWhere(
+  row: Record<string, unknown>,
+  table: unknown,
+  condition: unknown,
+): boolean {
+  if (!condition) return true;
+  const query = compileWhere(condition);
+  const sql = query.sql;
+  const params = query.params;
+
+  if (table === participantsTable) {
+    if (
+      sql.includes("verification_token_hash") &&
+      row.verificationTokenHash !== params[0]
+    ) {
+      return false;
+    }
+    if (
+      sql.includes("verification_expires_at") &&
+      (!(row.verificationExpiresAt instanceof Date) ||
+        row.verificationExpiresAt <= new Date(String(params[1])))
+    ) {
+      return false;
+    }
+    if (
+      sql.includes("access_token_hash") &&
+      row.accessTokenHash !== params[0]
+    ) {
+      return false;
+    }
+    if (
+      sql.includes("approval_status") &&
+      row.approvalStatus !== params[params.length - 1]
+    ) {
+      return false;
+    }
+    if (sql.includes("verified_at") && row.verifiedAt == null) {
+      return false;
+    }
+  }
+
+  if (table === sessionsTable && sql.includes("id") && row.id !== params[0]) {
+    return false;
+  }
+
+  return true;
+}
+
+function makeParticipant(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: 41,
+    name: "Test Participant",
+    email: "participant@example.com",
+    language: "en",
+    approvalStatus: "approved",
+    verificationTokenHash: null,
+    verificationExpiresAt: null,
+    verificationRequestedAt: null,
+    verifiedAt: new Date("2026-11-17T11:00:00.000Z"),
+    accessTokenHash: null,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    ...overrides,
+  };
+}
+
+async function request(
+  method: "POST",
+  path: string,
+  body: unknown,
+): Promise<Response> {
+  const app = express();
+  app.use(express.json());
+  app.use(sessionPortalRouter);
+  const server = await new Promise<Server>((resolve) => {
+    const listener = app.listen(0, () => resolve(listener));
+  });
+
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Test server did not receive a TCP address.");
+    }
+    return await fetch(`http://127.0.0.1:${address.port}${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+}
+
+describe("participant verification and viewing access", () => {
+  beforeEach(() => {
+    mocks.state.participants = [];
+    mocks.state.sessions = [{ id: 7 }];
+    mocks.state.viewingRows = [];
+    mocks.state.insertedViewingValues = [];
+    mocks.queueUpcomingParticipantReminderDeliveries.mockClear();
+
+    mocks.select.mockImplementation(() => {
+      let table: unknown;
+      let condition: unknown;
+      const rows = () => {
+        const source =
+          table === participantsTable
+            ? mocks.state.participants
+            : table === sessionsTable
+              ? mocks.state.sessions
+              : [];
+        return source.filter((row) => matchesWhere(row, table, condition));
+      };
+      const query: {
+        from: (selectedTable: unknown) => typeof query;
+        where: (whereCondition: unknown) => typeof query;
+        limit: (count: number) => Promise<Array<Record<string, unknown>>>;
+        then: (
+          resolve: (value: Array<Record<string, unknown>>) => unknown,
+          reject?: (reason: unknown) => unknown,
+        ) => Promise<unknown>;
+      } = {
+        from(selectedTable) {
+          table = selectedTable;
+          return query;
+        },
+        where(whereCondition) {
+          condition = whereCondition;
+          return query;
+        },
+        limit(count) {
+          return Promise.resolve(rows().slice(0, count));
+        },
+        then(resolve, reject) {
+          return Promise.resolve(rows()).then(resolve, reject);
+        },
+      };
+      return query;
+    });
+
+    mocks.update.mockImplementation(() => {
+      let values: Record<string, unknown> = {};
+      let condition: unknown;
+      const query = {
+        set(nextValues: Record<string, unknown>) {
+          values = nextValues;
+          return query;
+        },
+        where(whereCondition: unknown) {
+          condition = whereCondition;
+          return query;
+        },
+        async returning() {
+          const updated = mocks.state.participants.filter((participant) =>
+            matchesWhere(participant, participantsTable, condition),
+          );
+          for (const participant of updated) {
+            Object.assign(participant, values);
+          }
+          return updated.map((participant) => ({ ...participant }));
+        },
+      };
+      return query;
+    });
+
+    mocks.insert.mockImplementation(() => {
+      let values: Record<string, unknown> = {};
+      const query = {
+        values(nextValues: Record<string, unknown>) {
+          values = nextValues;
+          mocks.state.insertedViewingValues.push({ ...values });
+          return query;
+        },
+        onConflictDoUpdate() {
+          return query;
+        },
+        async returning() {
+          const existing = mocks.state.viewingRows.find(
+            (row) =>
+              row.sessionId === values.sessionId &&
+              row.participantId === values.participantId,
+          );
+          const totalSeconds =
+            Number(existing?.watchedSeconds ?? 0) +
+            Number(values.watchedSeconds ?? 0);
+          const result = { ...values, watchedSeconds: totalSeconds };
+          if (existing) Object.assign(existing, result);
+          else mocks.state.viewingRows.push(result);
+          return [{ totalSeconds }];
+        },
+      };
+      return query;
+    });
+  });
+
+  afterEach(() => {
+    mocks.select.mockReset();
+    mocks.update.mockReset();
+    mocks.insert.mockReset();
+  });
+
+  it("rejects an invalid verification token", async () => {
+    const validToken = makeToken("valid-verification-token");
+    mocks.state.participants = [
+      makeParticipant({
+        verificationTokenHash: tokenHash(validToken),
+        verificationExpiresAt: new Date(Date.now() + 60_000),
+      }),
+    ];
+
+    const response = await request("POST", "/participants/verify-access", {
+      token: makeToken("invalid-verification-token"),
+    });
+
+    expect(response.status).toBe(400);
+    expect(mocks.state.participants[0].verifiedAt).toBeInstanceOf(Date);
+    expect(mocks.state.participants[0].accessTokenHash).toBeNull();
+  });
+
+  it("rejects an expired verification token", async () => {
+    const token = makeToken("expired-verification-token");
+    mocks.state.participants = [
+      makeParticipant({
+        verifiedAt: null,
+        verificationTokenHash: tokenHash(token),
+        verificationExpiresAt: new Date(Date.now() - 1),
+      }),
+    ];
+
+    const response = await request("POST", "/participants/verify-access", {
+      token,
+    });
+
+    expect(response.status).toBe(400);
+    expect(mocks.state.participants[0].verifiedAt).toBeNull();
+    expect(mocks.state.participants[0].verificationTokenHash).toBe(
+      tokenHash(token),
+    );
+  });
+
+  it("consumes a valid verification link so it cannot be reused", async () => {
+    const token = makeToken("single-use-verification-token");
+    mocks.state.participants = [
+      makeParticipant({
+        verifiedAt: null,
+        verificationTokenHash: tokenHash(token),
+        verificationExpiresAt: new Date(Date.now() + 60_000),
+      }),
+    ];
+
+    const firstResponse = await request("POST", "/participants/verify-access", {
+      token,
+    });
+    const firstBody = (await firstResponse.json()) as {
+      accessToken: string;
+      participant: { id: number };
+    };
+    const secondResponse = await request(
+      "POST",
+      "/participants/verify-access",
+      { token },
+    );
+
+    expect(firstResponse.status).toBe(200);
+    expect(firstBody.participant.id).toBe(41);
+    expect(firstBody.accessToken).toHaveLength(43);
+    expect(secondResponse.status).toBe(400);
+    expect(mocks.state.participants[0].verificationTokenHash).toBeNull();
+  });
+
+  it("rejects viewing activity from an unverified participant token", async () => {
+    const accessToken = makeToken("unverified-access-token");
+    mocks.state.participants = [
+      makeParticipant({
+        verifiedAt: null,
+        accessTokenHash: tokenHash(accessToken),
+      }),
+    ];
+
+    const response = await request("POST", "/sessions/7/viewing", {
+      accessToken,
+      seconds: 10,
+    });
+
+    expect(response.status).toBe(401);
+    expect(mocks.state.insertedViewingValues).toEqual([]);
+  });
+
+  it("rejects a token that does not belong to an approved participant", async () => {
+    const knownToken = makeToken("another-participants-token");
+    mocks.state.participants = [
+      makeParticipant({
+        accessTokenHash: tokenHash(knownToken),
+      }),
+    ];
+
+    const response = await request("POST", "/sessions/7/viewing", {
+      accessToken: makeToken("mismatched-access-token"),
+      seconds: 10,
+    });
+
+    expect(response.status).toBe(401);
+    expect(mocks.state.insertedViewingValues).toEqual([]);
+  });
+
+  it("records viewing time only for the participant bound to the token", async () => {
+    const accessToken = makeToken("bound-participant-access-token");
+    mocks.state.participants = [
+      makeParticipant({
+        id: 41,
+        accessTokenHash: tokenHash(accessToken),
+      }),
+      makeParticipant({
+        id: 99,
+        email: "other@example.com",
+        accessTokenHash: tokenHash(makeToken("other-participant-token")),
+      }),
+    ];
+
+    const response = await request("POST", "/sessions/7/viewing", {
+      accessToken,
+      seconds: 12,
+      participantId: 99,
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ totalSeconds: 12 });
+    expect(mocks.state.insertedViewingValues).toEqual([
+      {
+        sessionId: 7,
+        participantId: 41,
+        watchedSeconds: 12,
+        lastWatchedAt: expect.any(Date),
+      },
+    ]);
+    expect(mocks.state.viewingRows).toHaveLength(1);
+    expect(mocks.state.viewingRows[0]).toMatchObject({
+      sessionId: 7,
+      participantId: 41,
+      watchedSeconds: 12,
+    });
+    expect(mocks.state.viewingRows[0]).not.toMatchObject({ participantId: 99 });
+  });
+});
