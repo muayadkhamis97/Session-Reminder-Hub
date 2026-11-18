@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   const state = {
     participants: [] as Array<Record<string, unknown>>,
     sessions: [] as Array<Record<string, unknown>>,
+    portalAdmins: [] as Array<Record<string, unknown>>,
     gmailConnections: [] as Array<Record<string, unknown>>,
     viewingRows: [] as Array<Record<string, unknown>>,
     insertedViewingValues: [] as Array<Record<string, unknown>>,
@@ -80,6 +81,7 @@ import {
   participantsTable,
   sessionsTable,
   viewingTable,
+  portalAdminAccessTable,
 } from "@workspace/db/schema";
 import sessionPortalRouter from "./session-portal";
 
@@ -136,6 +138,14 @@ function matchesWhere(
     if (sql.includes('"verified_at" is not null') && row.verifiedAt == null) {
       return false;
     }
+  }
+
+  if (
+    table === portalAdminAccessTable &&
+    sql.includes("email") &&
+    row.email !== params[0]
+  ) {
+    return false;
   }
 
   if (table === sessionsTable && sql.includes("id") && row.id !== params[0]) {
@@ -198,6 +208,7 @@ async function request(
 describe("participant verification and viewing access", () => {
   beforeEach(() => {
     mocks.state.participants = [];
+    mocks.state.portalAdmins = [];
     mocks.state.sessions = [{
       id: 7, titleEn: "Aleppo training", titleAr: "تدريب حلب",
       descriptionEn: "", descriptionAr: "", sessionDate: "2026-12-01",
@@ -223,6 +234,8 @@ describe("participant verification and viewing access", () => {
         const source =
           table === participantsTable
             ? mocks.state.participants
+            : table === portalAdminAccessTable
+              ? mocks.state.portalAdmins
             : table === sessionsTable
               ? mocks.state.sessions
               : table === gmailConnectionsTable
@@ -523,6 +536,39 @@ describe("participant verification and viewing access", () => {
     const response = await request("GET", "/sessions", undefined, { authorization: `Bearer ${accessToken}` });
     expect(response.status).toBe(200);
     expect(((await response.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
+  });
+
+  it("lets an admin who is also a participant access sessions across governorates", async () => {
+    const accessToken = makeToken("admin-participant-all-governorates");
+    const adminEmail = "participant@example.com";
+    mocks.state.participants = [
+      makeParticipant({ email: adminEmail, accessTokenHash: tokenHash(accessToken) }),
+    ];
+    mocks.state.portalAdmins = [{ email: adminEmail }];
+    mocks.state.sessions.push({
+      ...mocks.state.sessions[0],
+      id: 8,
+      cityEn: "Homs",
+      cityAr: "حمص",
+    });
+
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const detailResponse = await request(
+      "GET",
+      "/sessions/8",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+
+    expect(listResponse.status).toBe(200);
+    expect(((await listResponse.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7, 8]);
+    expect(detailResponse.status).toBe(200);
+    expect(((await detailResponse.json()) as { id: number }).id).toBe(8);
   });
 
   it("hides Zoom links from participants when the session has no end time", async () => {

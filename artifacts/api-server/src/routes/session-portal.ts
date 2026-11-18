@@ -816,13 +816,17 @@ function errorMessage(error: unknown): string {
 
 async function getApprovedParticipantFromRequest(
   req: Parameters<RequestHandler>[0],
-): Promise<{ id: number; governorate: string | null } | null> {
+): Promise<{ id: number; email: string; governorate: string | null } | null> {
   const authorization = req.get("authorization");
   const match = authorization?.match(/^Bearer ([A-Za-z0-9_-]{40,64})$/);
   if (!match) return null;
 
   const [participant] = await db
-    .select({ id: participantsTable.id, governorate: participantsTable.governorate })
+    .select({
+      id: participantsTable.id,
+      email: participantsTable.email,
+      governorate: participantsTable.governorate,
+    })
     .from(participantsTable)
     .where(
       and(
@@ -835,10 +839,27 @@ async function getApprovedParticipantFromRequest(
   return participant ?? null;
 }
 
+async function hasPortalAdminAccess(email: string): Promise<boolean> {
+  const normalizedEmail = normalizeEmail(email);
+  const configuredEmail = process.env.PORTAL_ADMIN_EMAIL?.trim().toLowerCase();
+  if (normalizedEmail && normalizedEmail === configuredEmail) return true;
+  if (!normalizedEmail) return false;
+
+  const [access] = await db
+    .select({ email: portalAdminAccessTable.email })
+    .from(portalAdminAccessTable)
+    .where(eq(portalAdminAccessTable.email, normalizedEmail))
+    .limit(1);
+  return Boolean(access);
+}
+
 const requireParticipantOrAdmin: RequestHandler = async (req, res, next) => {
   const participant = await getApprovedParticipantFromRequest(req);
   if (participant) {
-    res.locals.participant = participant;
+    res.locals.participant = {
+      ...participant,
+      isPortalAdmin: await hasPortalAdminAccess(participant.email),
+    };
     next();
     return;
   }
@@ -1139,14 +1160,19 @@ router.get(
       .select()
       .from(sessionsTable)
       .orderBy(asc(scheduledDateExpression), asc(sessionsTable.startTime));
-    const participant = res.locals.participant as { governorate: string | null } | undefined;
-    const visibleRows = participant
+    const participant = res.locals.participant as
+      | { governorate: string | null; isPortalAdmin?: boolean }
+      | undefined;
+    const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
+    const visibleRows = isRestrictedParticipant
       ? rows.filter((session) => canAccessTraining(participant.governorate, session))
       : rows;
     res.json(
       ListSessionsResponse.parse(
         visibleRows.map((session) =>
-          participant ? normalizeParticipantSession(session) : normalizeSession(session),
+          isRestrictedParticipant
+            ? normalizeParticipantSession(session)
+            : normalizeSession(session),
         ),
       ),
     );
@@ -1170,14 +1196,19 @@ router.get(
       res.status(404).json({ error: "Session not found." });
       return;
     }
-    const participant = res.locals.participant as { governorate: string | null } | undefined;
-    if (participant && !canAccessTraining(participant.governorate, session)) {
+    const participant = res.locals.participant as
+      | { governorate: string | null; isPortalAdmin?: boolean }
+      | undefined;
+    const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
+    if (isRestrictedParticipant && !canAccessTraining(participant.governorate, session)) {
       res.status(404).json({ error: "Session not found." });
       return;
     }
     res.json(
       GetSessionResponse.parse(
-        participant ? normalizeParticipantSession(session) : normalizeSession(session),
+        isRestrictedParticipant
+          ? normalizeParticipantSession(session)
+          : normalizeSession(session),
       ),
     );
   },
@@ -1640,7 +1671,11 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
   }
 
   const [participant] = await db
-    .select({ id: participantsTable.id, governorate: participantsTable.governorate })
+    .select({
+      id: participantsTable.id,
+      email: participantsTable.email,
+      governorate: participantsTable.governorate,
+    })
     .from(participantsTable)
     .where(
       and(
@@ -1660,7 +1695,8 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
     .select({ id: sessionsTable.id, cityEn: sessionsTable.cityEn, cityAr: sessionsTable.cityAr })
     .from(sessionsTable)
     .where(eq(sessionsTable.id, params.data.id));
-  if (!session || !canAccessTraining(participant.governorate, session)) {
+  const isPortalAdmin = await hasPortalAdminAccess(participant.email);
+  if (!session || (!isPortalAdmin && !canAccessTraining(participant.governorate, session))) {
     res.status(404).json({ error: "Session not found." });
     return;
   }
