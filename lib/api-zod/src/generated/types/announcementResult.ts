@@ -5,8 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AnnouncementDeliveryStatus } from './announcementDeliveryStatus';
+import type { AnnouncementResultKind } from './announcementResultKind';
 
 export interface AnnouncementResult {
+  sendId: number;
+  kind: AnnouncementResultKind;
+  sentAt: Date;
   sent: number;
   failed: number;
+  pending: number;
+  deliveries: AnnouncementDeliveryStatus[];
 }

@@ -16,6 +16,7 @@ import {
   getGetAdminGmailStatusQueryKey,
   getGetAdminSharedCcQueryKey,
   getGetAdminSessionAnnouncementRecipientCountQueryKey,
+  getGetAdminSessionAnnouncementStatusQueryKey,
   getGetAdminSessionReminderStatusQueryKey,
   getGetAdminTeamAccessQueryKey,
   getGetSessionAnalyticsQueryKey,
@@ -31,6 +32,7 @@ import {
   useGetAdminSharedCc,
   useGetAdminOverview,
   useGetAdminSessionAnnouncementRecipientCount,
+  useGetAdminSessionAnnouncementStatus,
   useGetAdminSessionReminderStatus,
   useGetAdminTeamAccess,
   useGetSession,
@@ -57,6 +59,7 @@ import {
   getListAdminReminderFailuresQueryKey,
   useListAdminReminderFailures,
   type AdminReminderFailure,
+  type AnnouncementResult,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -724,6 +727,7 @@ function AdminArea({ language }: { language: Language }) {
   const [analyticsGovernorateFilter, setAnalyticsGovernorateFilter] = useState('');
   const [editor, setEditor] = useState<Session | 'new' | null>(null);
   const [announcement, setAnnouncement] = useState<{ session: Session; kind: 'reminder' | 'recording' } | null>(null);
+  const [announcementStatusSessionId, setAnnouncementStatusSessionId] = useState<number | null>(null);
   const [participantInvite, setParticipantInvite] = useState<{ person: Participant; resend: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const [isImportingSchedule, setIsImportingSchedule] = useState(false);
@@ -948,6 +952,14 @@ function AdminArea({ language }: { language: Language }) {
     } }, {
       onSuccess: (result) => {
         setNotice(language === 'ar' ? `تم الإرسال إلى ${result.sent} مشاركًا.` : `Sent to ${result.sent} participants${result.failed ? `; ${result.failed} failed` : ''}.`);
+        const queryKey = getGetAdminSessionAnnouncementStatusQueryKey(announcement.session.id);
+        queryClient.setQueryData<AnnouncementResult[]>(queryKey, (previous) => [
+          result,
+          ...(previous ?? []).filter((item) => item.kind !== result.kind),
+        ]);
+        setAnnouncementStatusSessionId(announcement.session.id);
+        setTab('sessions');
+        void queryClient.invalidateQueries({ queryKey });
         setAnnouncement(null);
       },
       onError: () => setNotice(language === 'ar' ? 'تعذّر إرسال الرسالة. حاول مرة أخرى.' : 'Announcement could not be sent. Please try again.'),
@@ -1002,7 +1014,7 @@ function AdminArea({ language }: { language: Language }) {
       {scheduleImportResult && <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" role="status">{language === 'ar' ? `نتيجة الاستيراد: ${scheduleImportResult.added} أُضيفت، ${scheduleImportResult.skipped} موجودة، ${scheduleImportResult.failed} تعذّرت.` : `Import result: ${scheduleImportResult.added} added, ${scheduleImportResult.skipped} already listed, ${scheduleImportResult.failed} failed.`}</p>}
        {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> : filteredSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات لهذه المحافظة.' : 'No sessions for this governorate.'} /> :
          <div className="space-y-3">{filteredSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p>{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} sharedCc={sharedCc} />}</div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p><AnnouncementStatusPanel session={session} language={language} expanded={announcementStatusSessionId === session.id} onToggle={() => setAnnouncementStatusSessionId((current) => current === session.id ? null : session.id)} />{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} sharedCc={sharedCc} />}</div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
@@ -1517,6 +1529,77 @@ function ReminderFailureWarning({ failures, language, onReview }: {
       </li>)}
     </ul>
   </section>;
+}
+
+function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
+  session: Session;
+  language: Language;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const isAr = language === 'ar';
+  const status = useGetAdminSessionAnnouncementStatus(session.id, {
+    query: {
+      queryKey: getGetAdminSessionAnnouncementStatusQueryKey(session.id),
+      enabled: expanded,
+    },
+  });
+  const statusLabel = (value: AnnouncementResult['deliveries'][number]['status']) =>
+    value === 'sent'
+      ? (isAr ? 'تم الإرسال' : 'Sent')
+      : value === 'failed'
+        ? (isAr ? 'فشل الإرسال' : 'Failed')
+        : (isAr ? 'قيد الإرسال' : 'Pending');
+  const statusStyle = {
+    pending: 'bg-amber-50 text-amber-800',
+    sent: 'bg-emerald-50 text-emerald-700',
+    failed: 'bg-red-50 text-red-700',
+  };
+  return <div className="mt-3">
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground hover:bg-secondary"
+      data-testid={`button-announcement-status-${session.id}`}
+    >
+      <Mail size={12} />
+      {isAr ? 'نتائج الإعلانات' : 'Announcement results'}
+      {expanded ? <ChevronRight size={12} className="rotate-90" /> : <ChevronRight size={12} />}
+    </button>
+    {expanded && <div className="mt-2 space-y-2" data-testid={`panel-announcement-status-${session.id}`}>
+      {status.isLoading
+        ? <p className="text-[10px] text-muted-foreground">{isAr ? 'جارٍ تحميل نتائج الإعلانات…' : 'Loading announcement results…'}</p>
+        : status.isError
+          ? <div className="flex items-center gap-2 text-[10px] text-destructive"><span>{isAr ? 'تعذّر تحميل نتائج الإعلانات.' : 'Announcement results could not be loaded.'}</span><button type="button" onClick={() => void status.refetch()} className="font-semibold underline">{isAr ? 'إعادة المحاولة' : 'Retry'}</button></div>
+          : !status.data?.length
+            ? <p className="text-[10px] text-muted-foreground">{isAr ? 'لم تُرسل إعلانات لهذه الجلسة بعد.' : 'No announcements have been sent for this session yet.'}</p>
+            : status.data.map((send) => <section key={send.sendId} className="rounded-xl border border-border bg-background/70 p-3" data-testid={`announcement-send-${send.sendId}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[.1em]">{send.kind === 'reminder' ? (isAr ? 'تذكير' : 'Reminder') : (isAr ? 'إعلان التسجيل' : 'Recording announcement')}</p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">{formatDate(String(send.sentAt), language)}</p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-semibold text-emerald-700">{isAr ? `تم الإرسال: ${send.sent}` : `Sent: ${send.sent}`}</span>
+                  <span className="rounded-full bg-red-50 px-2 py-1 text-[9px] font-semibold text-red-700">{isAr ? `فشل: ${send.failed}` : `Failed: ${send.failed}`}</span>
+                  {send.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-semibold text-amber-800">{isAr ? `قيد الإرسال: ${send.pending}` : `Pending: ${send.pending}`}</span>}
+                </div>
+              </div>
+              {send.deliveries.length > 0
+                ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto border-t border-border pt-2" data-testid={`announcement-recipient-list-${send.sendId}`}>
+                    {send.deliveries.map((delivery, index) => <li key={`${delivery.email}-${index}`} className="flex items-start justify-between gap-3 text-[10px]">
+                      <div className="min-w-0">
+                        <p className="truncate text-muted-foreground">{delivery.name || delivery.email}{delivery.name ? ` · ${delivery.email}` : ''}</p>
+                        {delivery.status === 'failed' && delivery.failureReason && <p className="mt-0.5 text-red-700">{delivery.failureReason}</p>}
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${statusStyle[delivery.status]}`}>{statusLabel(delivery.status)}</span>
+                    </li>)}
+                  </ul>
+                : <p className="mt-2 border-t border-border pt-2 text-[10px] text-muted-foreground">{isAr ? 'لم يكن هناك مستلمون.' : 'There were no recipients.'}</p>}
+            </section>)}
+    </div>}
+  </div>;
 }
 
 function ReminderStatusPanel({ session, language, sharedCc }: { session: Session; language: Language; sharedCc: string }) {

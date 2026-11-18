@@ -21,6 +21,8 @@ import {
   GetAdminOverviewResponse,
   GetAdminSessionAnnouncementRecipientCountQueryParams,
   GetAdminSessionAnnouncementRecipientCountResponse,
+  GetAdminSessionAnnouncementStatusParams,
+  GetAdminSessionAnnouncementStatusResponse,
   GetAdminSharedCcResponse,
   ListAdminReminderFailuresResponse,
   GetAdminSessionReminderStatusParams,
@@ -65,11 +67,13 @@ import {
   portalAdminEmailSettingsTable,
   participantsTable,
   reminderDeliveriesTable,
+  announcementDeliveriesTable,
+  announcementSendsTable,
   type Session as PortalSession,
   sessionsTable,
   viewingTable,
 } from "@workspace/db";
-import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
   Router,
   type IRouter,
@@ -2293,6 +2297,86 @@ router.post(
   },
 );
 
+function getAnnouncementDeliveryStatus(status: string) {
+  return status === "sent" || status === "failed" ? status : "pending";
+}
+
+router.get(
+  "/admin/sessions/:id/announcements",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = GetAdminSessionAnnouncementStatusParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [session] = await db
+      .select({ id: sessionsTable.id })
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, params.data.id));
+    if (!session) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+
+    const sends = await db
+      .select()
+      .from(announcementSendsTable)
+      .where(eq(announcementSendsTable.sessionId, session.id))
+      .orderBy(
+        desc(announcementSendsTable.createdAt),
+        desc(announcementSendsTable.id),
+      );
+    const latestByKind = new Map<string, (typeof sends)[number]>();
+    for (const send of sends) {
+      if (!latestByKind.has(send.kind)) latestByKind.set(send.kind, send);
+    }
+    const latestSends = [...latestByKind.values()];
+    if (latestSends.length === 0) {
+      res.json(GetAdminSessionAnnouncementStatusResponse.parse([]));
+      return;
+    }
+
+    const deliveryRows = await db
+      .select()
+      .from(announcementDeliveriesTable)
+      .where(inArray(
+        announcementDeliveriesTable.sendId,
+        latestSends.map((send) => send.id),
+      ))
+      .orderBy(asc(announcementDeliveriesTable.id));
+    const deliveriesBySend = new Map<number, typeof deliveryRows>();
+    for (const row of deliveryRows) {
+      const rows = deliveriesBySend.get(row.sendId) ?? [];
+      rows.push(row);
+      deliveriesBySend.set(row.sendId, rows);
+    }
+
+    const results = latestSends.map((send) => {
+      const deliveries = (deliveriesBySend.get(send.id) ?? []).map((row) => ({
+        participantId: row.participantId,
+        name: row.name,
+        email: row.email,
+        status: getAnnouncementDeliveryStatus(row.status),
+        failureReason:
+          row.status === "failed"
+            ? row.errorMessage ?? "Gmail could not send this announcement."
+            : null,
+      }));
+      return {
+        sendId: send.id,
+        kind: send.kind,
+        sentAt: send.createdAt,
+        sent: deliveries.filter((delivery) => delivery.status === "sent").length,
+        failed: deliveries.filter((delivery) => delivery.status === "failed").length,
+        pending: deliveries.filter((delivery) => delivery.status === "pending").length,
+        deliveries,
+      };
+    });
+    res.json(GetAdminSessionAnnouncementStatusResponse.parse(results));
+  },
+);
+
 router.post(
   "/admin/announcements",
   requireAdmin,
@@ -2353,9 +2437,40 @@ router.post(
 
     const portalOrigin = getPublicOrigin(req);
     const portalUrl = new URL(`/sessions/${session.id}`, portalOrigin).toString();
+    const [send] = await db
+      .insert(announcementSendsTable)
+      .values({
+        sessionId: session.id,
+        kind: parsed.data.kind,
+      })
+      .returning();
+    if (!send) {
+      res.status(500).json({ error: "Could not record the announcement send." });
+      return;
+    }
+
+    const pendingDeliveries = recipients.length > 0
+      ? await db
+          .insert(announcementDeliveriesTable)
+          .values(recipients.map((recipient) => ({
+            sendId: send.id,
+            participantId: recipient.participantId,
+            name: recipient.name,
+            email: recipient.email,
+            status: "pending",
+          })))
+          .returning()
+      : [];
+    if (pendingDeliveries.length !== recipients.length) {
+      res.status(500).json({ error: "Could not record announcement recipients." });
+      return;
+    }
+
     let sent = 0;
     let failed = 0;
-    for (const recipient of recipients) {
+    const deliveries = [];
+    for (const [index, recipient] of recipients.entries()) {
+      const delivery = pendingDeliveries[index];
       const greetingEn = recipient.name
         ? `Hello ${escapeHtml(recipient.name)},`
         : "Hello,";
@@ -2376,6 +2491,8 @@ router.post(
         : `<p style="margin:0 0 14px;text-align:center;">${greetingEn}</p><p style="margin:0 0 14px;text-align:center;">The recording for <strong>${titleEn}</strong> is now available on the portal.</p><p style="margin:22px 0;text-align:center;"><a href="${safePortalUrl}" style="${buttonStyle}">Watch the recording</a></p>
           <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
           <div dir="rtl" style="text-align:center;"><p style="margin:0 0 14px;">${greetingAr}</p><p style="margin:0 0 14px;">أصبح تسجيل جلسة <strong>${titleAr}</strong> متاحاً الآن على البوابة.</p><p style="margin:22px 0;text-align:center;"><a href="${safePortalUrl}" style="${buttonStyle}">شاهد التسجيل</a></p></div>`;
+      let deliveryStatus: "sent" | "failed";
+      let failureReason: string | null = null;
       try {
         await sendEmail(
           accessToken,
@@ -2386,10 +2503,13 @@ router.post(
           "both",
           cc,
         );
+        deliveryStatus = "sent";
         sent += 1;
       } catch (error) {
+        deliveryStatus = "failed";
+        failureReason = "Gmail could not send this announcement. Check the connected mailbox and retry.";
         failed += 1;
-        req.log.warn(
+        req.log?.warn(
           {
             error: error instanceof Error ? error.message : "Unknown Gmail error",
             participantId: recipient.participantId,
@@ -2398,9 +2518,32 @@ router.post(
           "Could not send session announcement",
         );
       }
+      await db
+        .update(announcementDeliveriesTable)
+        .set({
+          status: deliveryStatus,
+          errorMessage: failureReason,
+        })
+        .where(eq(announcementDeliveriesTable.id, delivery.id));
+      deliveries.push({
+        participantId: recipient.participantId,
+        name: recipient.name,
+        email: recipient.email,
+        status: deliveryStatus,
+        failureReason,
+      });
     }
 
-    res.json(SendAnnouncementResponse.parse({ sent, failed }));
+    const result = SendAnnouncementResponse.parse({
+      sendId: send.id,
+      kind: parsed.data.kind,
+      sentAt: send.createdAt,
+      sent,
+      failed,
+      pending: 0,
+      deliveries,
+    });
+    res.json(result);
   },
 );
 

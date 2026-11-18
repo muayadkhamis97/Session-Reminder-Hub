@@ -398,9 +398,42 @@ export interface ParticipantAccessInvitationInput {
   cc?: string;
 }
 
+export type AnnouncementResultKind = typeof AnnouncementResultKind[keyof typeof AnnouncementResultKind];
+
+
+export const AnnouncementResultKind = {
+  reminder: 'reminder',
+  recording: 'recording',
+} as const;
+
+export type AnnouncementDeliveryStatusStatus = typeof AnnouncementDeliveryStatusStatus[keyof typeof AnnouncementDeliveryStatusStatus];
+
+
+export const AnnouncementDeliveryStatusStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  failed: 'failed',
+} as const;
+
+export interface AnnouncementDeliveryStatus {
+  /** @nullable */
+  participantId: number | null;
+  /** @nullable */
+  name: string | null;
+  email: string;
+  status: AnnouncementDeliveryStatusStatus;
+  /** @nullable */
+  failureReason: string | null;
+}
+
 export interface AnnouncementResult {
+  sendId: number;
+  kind: AnnouncementResultKind;
+  sentAt: string;
   sent: number;
   failed: number;
+  pending: number;
+  deliveries: AnnouncementDeliveryStatus[];
 }
 
 export interface AnnouncementRecipientCount {

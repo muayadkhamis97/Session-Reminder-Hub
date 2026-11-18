@@ -453,6 +453,28 @@ paths:
                 $ref: "#/components/schemas/SessionReminderStatus"
         "404":
           description: Session not found
+  /admin/sessions/{id}/announcements:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getAdminSessionAnnouncementStatus
+      tags: [admin]
+      summary: Get the latest announcement delivery status for a session
+      responses:
+        "200":
+          description: Latest reminder and recording announcement delivery results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AnnouncementResult"
+        "404":
+          description: Session not found
   /admin/announcements:
     post:
       operationId: sendAnnouncement
@@ -1119,9 +1141,25 @@ components:
     AnnouncementResult:
       type: object
       properties:
+        sendId: { type: integer }
+        kind: { type: string, enum: [reminder, recording] }
+        sentAt: { type: string, format: date-time }
         sent: { type: integer }
         failed: { type: integer }
-      required: [sent, failed]
+        pending: { type: integer }
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/AnnouncementDeliveryStatus" }
+      required: [sendId, kind, sentAt, sent, failed, pending, deliveries]
+    AnnouncementDeliveryStatus:
+      type: object
+      properties:
+        participantId: { type: ["integer", "null"] }
+        name: { type: ["string", "null"] }
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, sent, failed] }
+        failureReason: { type: ["string", "null"] }
+      required: [participantId, name, email, status, failureReason]
     AnnouncementRecipientCount:
       type: object
       properties:

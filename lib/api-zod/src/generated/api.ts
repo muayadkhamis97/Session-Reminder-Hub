@@ -618,6 +618,31 @@ export const RetryAdminSessionRemindersResponse = zod.object({
 
 
 /**
+ * @summary Get the latest announcement delivery status for a session
+ */
+export const GetAdminSessionAnnouncementStatusParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetAdminSessionAnnouncementStatusResponseItem = zod.object({
+  "sendId": zod.number().int(),
+  "kind": zod.enum(['reminder', 'recording']),
+  "sentAt": zod.coerce.date(),
+  "sent": zod.number().int(),
+  "failed": zod.number().int(),
+  "pending": zod.number().int(),
+  "deliveries": zod.array(zod.object({
+  "participantId": zod.number().int().nullable(),
+  "name": zod.string().nullable(),
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed']),
+  "failureReason": zod.string().nullable()
+}))
+})
+export const GetAdminSessionAnnouncementStatusResponse = zod.array(GetAdminSessionAnnouncementStatusResponseItem)
+
+
+/**
  * @summary Send a reminder or recording announcement
  */
 export const sendAnnouncementBodyCcMax = 2000;
@@ -633,8 +658,19 @@ export const SendAnnouncementBody = zod.object({
 })
 
 export const SendAnnouncementResponse = zod.object({
+  "sendId": zod.number().int(),
+  "kind": zod.enum(['reminder', 'recording']),
+  "sentAt": zod.coerce.date(),
   "sent": zod.number().int(),
-  "failed": zod.number().int()
+  "failed": zod.number().int(),
+  "pending": zod.number().int(),
+  "deliveries": zod.array(zod.object({
+  "participantId": zod.number().int().nullable(),
+  "name": zod.string().nullable(),
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed']),
+  "failureReason": zod.string().nullable()
+}))
 })
 
 

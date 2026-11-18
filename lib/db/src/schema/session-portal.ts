@@ -119,6 +119,39 @@ export const reminderDeliveriesTable = pgTable(
   ],
 );
 
+export const announcementSendsTable = pgTable("portal_announcement_sends", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id")
+    .notNull()
+    .references(() => sessionsTable.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const announcementDeliveriesTable = pgTable(
+  "portal_announcement_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    sendId: integer("send_id")
+      .notNull()
+      .references(() => announcementSendsTable.id, { onDelete: "cascade" }),
+    participantId: integer("participant_id").references(
+      () => participantsTable.id,
+      { onDelete: "set null" },
+    ),
+    name: text("name"),
+    email: text("email").notNull(),
+    status: text("status").notNull().default("pending"),
+    errorMessage: text("error_message"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+);
+
 export const viewingTable = pgTable(
   "portal_viewing",
   {

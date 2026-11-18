@@ -2197,6 +2197,107 @@ export const useRetryAdminSessionReminders = <TError = ErrorType<void>,
       return useMutation(getRetryAdminSessionRemindersMutationOptions(options), queryClient);
     }
 
+export const getGetAdminSessionAnnouncementStatusUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/sessions/${id}/announcements`
+}
+
+/**
+ * @summary Get the latest announcement delivery status for a session
+ */
+export const getAdminSessionAnnouncementStatus = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<AnnouncementResult[]> => {
+
+  return customFetch<AnnouncementResult[]>(getGetAdminSessionAnnouncementStatusUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSessionAnnouncementStatusQueryKey = (id: number,) => {
+    return [
+    `/api/admin/sessions/${id}/announcements`
+    ] as const;
+    }
+
+
+export const getGetAdminSessionAnnouncementStatusQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError = ErrorType<void>>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSessionAnnouncementStatusQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>> = ({ signal }) => getAdminSessionAnnouncementStatus(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminSessionAnnouncementStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>>
+export type GetAdminSessionAnnouncementStatusQueryError = ErrorType<void>
+
+
+export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError = ErrorType<void>>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the latest announcement delivery status for a session
+ */
+
+export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminSessionAnnouncementStatusQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getSendAnnouncementUrl = () => {
 
 

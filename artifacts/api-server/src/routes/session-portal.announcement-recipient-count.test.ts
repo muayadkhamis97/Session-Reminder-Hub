@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   ) => undefined),
   state: {
     selectResults: [] as Array<unknown[]>,
+    insertResults: [] as Array<unknown[]>,
+    insertValues: [] as unknown[],
+    updateValues: [] as unknown[],
   },
   reminderFailures: vi.fn(async () => [] as Array<Record<string, unknown>>),
   retryFailedSessionReminderDeliveries: vi.fn(async (..._args: unknown[]) => {}),
@@ -25,8 +28,40 @@ const mocks = vi.hoisted(() => ({
       innerJoin: vi.fn(() => query),
       where: vi.fn(() => query),
       limit: vi.fn(() => query),
+      orderBy: vi.fn(() => query),
       then: (resolve: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
         Promise.resolve(result).then(resolve, reject),
+    };
+    return query;
+  }),
+  insert: vi.fn(() => {
+    let inserted: unknown;
+    const query: {
+      values: (value: unknown) => typeof query;
+      returning: () => Promise<unknown[]>;
+    } = {
+      values: vi.fn((value: unknown) => {
+        inserted = value;
+        mocks.state.insertValues.push(value);
+        return query;
+      }),
+      returning: vi.fn(async () => {
+        void inserted;
+        return mocks.state.insertResults.shift() ?? [];
+      }),
+    };
+    return query;
+  }),
+  update: vi.fn(() => {
+    const query: {
+      set: (value: unknown) => typeof query;
+      where: () => Promise<unknown[]>;
+    } = {
+      set: vi.fn((value: unknown) => {
+        mocks.state.updateValues.push(value);
+        return query;
+      }),
+      where: vi.fn(async () => []),
     };
     return query;
   }),
@@ -34,7 +69,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@workspace/db", async () => {
   const schema = await import("@workspace/db/schema");
-  return { ...schema, db: { select: mocks.select } };
+  return { ...schema, db: { select: mocks.select, insert: mocks.insert, update: mocks.update } };
 });
 
 vi.mock("../lib/scheduled-reminders", () => ({
@@ -105,7 +140,12 @@ describe("session announcement recipient count", () => {
 
   beforeEach(() => {
     mocks.state.selectResults = [];
+    mocks.state.insertResults = [];
+    mocks.state.insertValues = [];
+    mocks.state.updateValues = [];
     mocks.select.mockClear();
+    mocks.insert.mockClear();
+    mocks.update.mockClear();
     mocks.sendBrandedEmail.mockClear();
     mocks.reminderFailures.mockReset();
     mocks.reminderFailures.mockResolvedValue([]);
@@ -183,7 +223,8 @@ describe("session announcement recipient count", () => {
     );
   });
 
-  it("sends recording announcements to the selected group plus eligible participants", async () => {
+  it("saves recipient outcomes for recording announcements to eligible participants and the selected group", async () => {
+    mocks.sendBrandedEmail.mockRejectedValueOnce(new Error("private provider details"));
     mocks.state.selectResults = [
       [{
         ...session,
@@ -207,6 +248,10 @@ describe("session announcement recipient count", () => {
         mailboxEmail: "team@example.com",
       }],
     ];
+    mocks.state.insertResults = [
+      [{ id: 51, createdAt: new Date("2026-11-18T10:00:00.000Z") }],
+      [{ id: 61 }, { id: 62 }, { id: 63 }],
+    ];
 
     const response = await request("/admin/announcements", {
       method: "POST",
@@ -219,8 +264,40 @@ describe("session announcement recipient count", () => {
       }),
     });
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ sent: 3, failed: 0 });
+    const responseText = await response.text();
+    expect(response.status, responseText).toBe(200);
+    const responseBody = JSON.parse(responseText);
+    expect(responseBody).toEqual({
+      sendId: 51,
+      kind: "recording",
+      sentAt: "2026-11-18T10:00:00.000Z",
+      sent: 2,
+      failed: 1,
+      pending: 0,
+      deliveries: [
+        {
+          participantId: 1,
+          name: "Eligible participant",
+          email: "eligible@example.com",
+          status: "failed",
+          failureReason: "Gmail could not send this announcement. Check the connected mailbox and retry.",
+        },
+        {
+          participantId: null,
+          name: null,
+          email: "manual@example.com",
+          status: "sent",
+          failureReason: null,
+        },
+        {
+          participantId: 2,
+          name: "Other governorate",
+          email: "other@example.com",
+          status: "sent",
+          failureReason: null,
+        },
+      ],
+    });
     expect(mocks.sendBrandedEmail).toHaveBeenCalledTimes(3);
     expect(mocks.sendBrandedEmail.mock.calls.map((call) => call[1]).sort()).toEqual([
       "eligible@example.com",
@@ -235,6 +312,67 @@ describe("session announcement recipient count", () => {
     expect(emailHtml).toContain("Watch the recording");
     expect(emailHtml).toContain("background:#C0212E");
     expect(emailHtml).not.toContain("drive.google.com");
+    expect(mocks.state.insertValues).toHaveLength(2);
+    expect(mocks.state.insertValues[1]).toEqual([
+      { sendId: 51, participantId: 1, name: "Eligible participant", email: "eligible@example.com", status: "pending" },
+      { sendId: 51, participantId: null, name: null, email: "manual@example.com", status: "pending" },
+      { sendId: 51, participantId: 2, name: "Other governorate", email: "other@example.com", status: "pending" },
+    ]);
+    expect(mocks.state.updateValues).toEqual([
+      { status: "failed", errorMessage: "Gmail could not send this announcement. Check the connected mailbox and retry." },
+      { status: "sent", errorMessage: null },
+      { status: "sent", errorMessage: null },
+    ]);
+  });
+
+  it("returns the latest saved results for each announcement kind", async () => {
+    mocks.state.selectResults = [
+      [{ id: 12 }],
+      [
+        { id: 8, sessionId: 12, kind: "recording", createdAt: new Date("2026-11-18T10:00:00.000Z") },
+        { id: 7, sessionId: 12, kind: "reminder", createdAt: new Date("2026-11-17T10:00:00.000Z") },
+      ],
+      [
+        { sendId: 8, participantId: null, name: null, email: "manual@example.com", status: "sent", errorMessage: null },
+        { sendId: 7, participantId: 1, name: "Eligible participant", email: "eligible@example.com", status: "failed", errorMessage: "Gmail could not send this announcement." },
+      ],
+    ];
+
+    const response = await request("/admin/sessions/12/announcements");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual([
+      {
+        sendId: 8,
+        kind: "recording",
+        sentAt: "2026-11-18T10:00:00.000Z",
+        sent: 1,
+        failed: 0,
+        pending: 0,
+        deliveries: [{
+          participantId: null,
+          name: null,
+          email: "manual@example.com",
+          status: "sent",
+          failureReason: null,
+        }],
+      },
+      {
+        sendId: 7,
+        kind: "reminder",
+        sentAt: "2026-11-17T10:00:00.000Z",
+        sent: 0,
+        failed: 1,
+        pending: 0,
+        deliveries: [{
+          participantId: 1,
+          name: "Eligible participant",
+          email: "eligible@example.com",
+          status: "failed",
+          failureReason: "Gmail could not send this announcement.",
+        }],
+      },
+    ]);
   });
 });
 
