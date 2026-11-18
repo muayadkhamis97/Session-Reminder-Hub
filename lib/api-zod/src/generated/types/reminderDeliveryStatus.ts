@@ -8,8 +8,10 @@
 import type { ReminderDeliveryStatusStatus } from './reminderDeliveryStatusStatus';
 
 export interface ReminderDeliveryStatus {
-  participantId: number;
-  name: string;
+  /** @nullable */
+  participantId: number | null;
+  /** @nullable */
+  name: string | null;
   email: string;
   status: ReminderDeliveryStatusStatus;
   /** @nullable */

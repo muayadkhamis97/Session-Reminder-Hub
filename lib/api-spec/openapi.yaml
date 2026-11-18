@@ -948,8 +948,9 @@ components:
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         reminderCc: { type: ["string", "null"], maxLength: 2000 }
+        reminderEmailGroupId: { type: ["integer", "null"], minimum: 1 }
         createdAt: { type: string, format: date-time }
-      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, createdAt]
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, createdAt]
     SessionInput:
       type: object
       properties:
@@ -970,6 +971,7 @@ components:
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         reminderCc: { type: ["string", "null"], maxLength: 2000 }
+        reminderEmailGroupId: { type: ["integer", "null"], minimum: 1 }
       required: [titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr]
     SessionUpdate:
       type: object
@@ -991,6 +993,7 @@ components:
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         reminderCc: { type: ["string", "null"], maxLength: 2000 }
+        reminderEmailGroupId: { type: ["integer", "null"], minimum: 1 }
     ZoomImportResult:
       type: object
       required: [updated, alreadySet, unmatched]
@@ -1127,8 +1130,8 @@ components:
     ReminderDeliveryStatus:
       type: object
       properties:
-        participantId: { type: integer }
-        name: { type: string }
+        participantId: { type: ["integer", "null"] }
+        name: { type: ["string", "null"] }
         email: { type: string, format: email }
         status: { type: string, enum: [pending, sent, failed] }
         sentAt: { type: ["string", "null"], format: date-time }

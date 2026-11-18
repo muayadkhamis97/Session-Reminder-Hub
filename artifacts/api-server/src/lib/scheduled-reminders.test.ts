@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
     sessions: [] as Array<Record<string, unknown>>,
     participants: [] as Array<Record<string, unknown>>,
     deliveries: [] as Array<Record<string, unknown>>,
+    emailGroupMembers: [] as Array<Record<string, unknown>>,
     gmailConnections: [] as Array<Record<string, unknown>>,
     reminderFailureRows: [] as Array<Record<string, unknown>>,
     deliveryReadBarrier: false,
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => {
     select: vi.fn(),
     insert: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
     sendGmailMessage: vi.fn(),
     getGmailOAuthConfig: vi.fn(() => ({ encryptionKey: "test-key" })),
     decryptRefreshToken: vi.fn(() => "refresh-token"),
@@ -37,6 +39,7 @@ vi.mock("@workspace/db", async () => {
       select: mocks.select,
       insert: mocks.insert,
       update: mocks.update,
+      delete: mocks.delete,
     },
   };
 });
@@ -54,6 +57,7 @@ vi.mock("./logger", () => ({
 
 import {
   participantsTable,
+  emailGroupMembersTable,
   reminderDeliveriesTable,
   sessionsTable,
   gmailConnectionsTable,
@@ -61,6 +65,7 @@ import {
 import {
   deliverDueReminders,
   buildReminderMessage,
+  mergeReminderRecipients,
   getSafeReminderFailureReason,
   getUpcomingReminderFailures,
   getReminderScheduleKey,
@@ -138,6 +143,69 @@ describe("bilingual scheduled reminder content", () => {
     expect(html).not.toContain("<Name>");
     expect(html).not.toContain("<Leadership");
     expect(html).not.toContain("<قيادة");
+  });
+
+  it("uses a neutral greeting for email-group contacts without names", () => {
+    const html = getReminderHtml(buildReminderMessage(
+      { name: null, email: "contact@example.com", language: "en" },
+      {
+        id: 7,
+        titleEn: "Career session",
+        titleAr: "جلسة مهنية",
+        startsAt: new Date("2026-11-17T22:00:00.000Z"),
+      },
+      "admin@example.com",
+    ));
+
+    expect(html).toContain("<p>Hello,</p>");
+    expect(html).toContain("<p>مرحباً،</p>");
+    expect(html).not.toContain("Hello ,");
+  });
+});
+
+describe("scheduled reminder recipient selection", () => {
+  it("combines the email group with eligible participants and deduplicates addresses", () => {
+    const recipients = mergeReminderRecipients(
+      [
+        {
+          participantId: 41,
+          name: "Eligible participant",
+          email: "same@example.com",
+          language: "en",
+        },
+        {
+          participantId: 42,
+          name: "Other participant",
+          email: "other@example.com",
+          language: "ar",
+        },
+      ],
+      [
+        {
+          participantId: null,
+          name: null,
+          email: "SAME@example.com",
+          language: "en",
+        },
+        {
+          participantId: null,
+          name: null,
+          email: "contact@example.com",
+          language: "en",
+        },
+      ],
+    );
+
+    expect(recipients).toHaveLength(3);
+    expect(recipients.find((item) => item.email === "same@example.com")).toMatchObject({
+      participantId: 41,
+      recipientIsGroup: true,
+    });
+    expect(recipients.find((item) => item.email === "other@example.com")?.recipientIsGroup).toBe(false);
+    expect(recipients.find((item) => item.email === "contact@example.com")).toMatchObject({
+      participantId: null,
+      recipientIsGroup: true,
+    });
   });
 });
 
@@ -221,6 +289,7 @@ function rowsFor(table: unknown): Array<Record<string, unknown>> {
   }
   if (table === gmailConnectionsTable) return mocks.state.gmailConnections;
   if (table === participantsTable) return mocks.state.participants;
+  if (table === emailGroupMembersTable) return mocks.state.emailGroupMembers;
   if (table === reminderDeliveriesTable) {
     return mocks.state.deliveries
       .filter(
@@ -241,12 +310,16 @@ function createSelectBuilder() {
   const builder: Record<string, (...args: any[]) => any> = {
     from(value: unknown) {
       table = value;
+      if (mocks.state.deliveryReadBarrier) console.log("select from", String(value));
       return builder;
     },
     where() {
       return builder;
     },
     innerJoin() {
+      return builder;
+    },
+    leftJoin() {
       return builder;
     },
     orderBy() {
@@ -273,6 +346,7 @@ function createSelectBuilder() {
         return Promise.resolve(result).then(resolve, reject);
       }
       mocks.state.deliveryReadCount += 1;
+      console.log("delivery read", mocks.state.deliveryReadCount, result.length);
       if (mocks.state.deliveryReadCount === 2) {
         mocks.state.releaseDeliveryReads();
       }
@@ -295,6 +369,7 @@ function createUpdateBuilder() {
       const pendingDelivery = mocks.state.deliveries.find(
         (item) => item.status === mocks.state.claimExpectedStatus,
       );
+      console.log("claim", !!pendingDelivery, mocks.state.deliveries.map((item) => item.status));
       if (!pendingDelivery) return [];
       Object.assign(pendingDelivery, values);
       return [{ id: pendingDelivery.id }];
@@ -352,35 +427,51 @@ beforeEach(() => {
   mocks.select.mockImplementation(() => createSelectBuilder());
   mocks.insert.mockImplementation(() => {
     let values: Array<Record<string, unknown>> = [];
+    const saveValues = (updateOnConflict = false) => {
+      for (const value of values) {
+        const exists = mocks.state.deliveries.find(
+          (delivery) =>
+            delivery.sessionId === value.sessionId &&
+            ((value.participantId != null &&
+              delivery.participantId === value.participantId) ||
+              (value.recipientEmail != null &&
+                delivery.recipientEmail === value.recipientEmail)) &&
+            delivery.scheduleKey === value.scheduleKey,
+        );
+        if (exists) {
+          if (updateOnConflict) {
+            exists.recipientEmail = value.recipientEmail ?? exists.recipientEmail;
+            exists.recipientIsGroup = value.recipientIsGroup ?? false;
+          }
+          continue;
+        }
+        mocks.state.deliveries.push({
+          id: mocks.state.deliveries.length + 1,
+          status: "pending",
+          sentAt: null,
+          errorMessage: null,
+          ...value,
+        });
+      }
+    };
     return {
       values(nextValues: Array<Record<string, unknown>>) {
         values = nextValues;
         return {
           onConflictDoNothing: async () => {
-            for (const value of values) {
-              const exists = mocks.state.deliveries.some(
-                (delivery) =>
-                  delivery.sessionId === value.sessionId &&
-                  delivery.participantId === value.participantId &&
-                  delivery.scheduleKey === value.scheduleKey,
-              );
-              if (!exists) {
-                mocks.state.deliveries.push({
-                  id: mocks.state.deliveries.length + 1,
-                  status: "pending",
-                  sentAt: null,
-                  errorMessage: null,
-                  ...value,
-                });
-              }
-            }
+            saveValues();
           },
+          onConflictDoUpdate: async () => saveValues(true),
         };
       },
     };
   });
   mocks.update.mockImplementation(() => createUpdateBuilder());
+  mocks.delete.mockImplementation(() => ({
+    where: async () => [],
+  }));
   mocks.sendGmailMessage.mockImplementation(async () => {
+    console.log("send mock entered");
     mocks.state.sendStarted();
     await mocks.state.sendGate;
   });

@@ -34,6 +34,7 @@ import {
   emailGroupsTable,
   gmailConnectionsTable,
   participantsTable,
+  sessionsTable,
 } from "@workspace/db";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Router, type IRouter } from "express";
@@ -307,10 +308,19 @@ router.delete(
       res.status(400).json({ error: params.error.message });
       return;
     }
-    const [deleted] = await db
-      .delete(emailGroupsTable)
-      .where(eq(emailGroupsTable.id, params.data.id))
-      .returning({ id: emailGroupsTable.id });
+    const deleted = await db.transaction(async (tx) => {
+      const [group] = await tx
+        .delete(emailGroupsTable)
+        .where(eq(emailGroupsTable.id, params.data.id))
+        .returning({ id: emailGroupsTable.id });
+      if (group) {
+        await tx
+          .update(sessionsTable)
+          .set({ reminderEmailGroupId: null })
+          .where(eq(sessionsTable.reminderEmailGroupId, params.data.id));
+      }
+      return group;
+    });
     if (!deleted) {
       res.status(404).json({ error: "Email group not found." });
       return;

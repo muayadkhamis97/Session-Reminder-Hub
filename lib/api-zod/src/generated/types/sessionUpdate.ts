@@ -51,4 +51,9 @@ export interface SessionUpdate {
      * @nullable
      */
   reminderCc?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  reminderEmailGroupId?: number | null;
 }

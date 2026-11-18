@@ -97,7 +97,7 @@ import {
   getSafeReminderFailureReason,
 } from "../lib/scheduled-reminders";
 import { sendBrandedEmail } from "../lib/branded-email";
-import { canAccessTraining } from "../lib/governorate-access";
+import { canAccessTraining, governorateMatchSql } from "../lib/governorate-access";
 import { normalizeZoomUrl } from "../lib/zoom-links";
 import { isParticipantZoomVisible } from "../lib/zoom-availability";
 import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
@@ -1196,6 +1196,17 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
   }
   const reminderEnabled = parsed.data.reminderEnabled ?? false;
   const reminderLeadMinutes = parsed.data.reminderLeadMinutes ?? 1440;
+  if (parsed.data.reminderEmailGroupId != null) {
+    const [group] = await db
+      .select({ id: emailGroupsTable.id })
+      .from(emailGroupsTable)
+      .where(eq(emailGroupsTable.id, parsed.data.reminderEmailGroupId))
+      .limit(1);
+    if (!group) {
+      res.status(400).json({ error: "Select an existing email group." });
+      return;
+    }
+  }
   let reminderCc: string | null;
   try {
     reminderCc = formatCcRecipients(parsed.data.reminderCc);
@@ -1241,6 +1252,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       reminderEnabled,
       reminderLeadMinutes,
       reminderCc,
+      reminderEmailGroupId: parsed.data.reminderEmailGroupId ?? null,
       reminderScheduleKey: reminderEnabled
         ? getReminderScheduleKey(startsAt, reminderLeadMinutes)
         : null,
@@ -1284,6 +1296,17 @@ router.patch(
     }
 
     const update: Partial<typeof sessionsTable.$inferInsert> = { ...parsed.data };
+    if (parsed.data.reminderEmailGroupId != null) {
+      const [group] = await db
+        .select({ id: emailGroupsTable.id })
+        .from(emailGroupsTable)
+        .where(eq(emailGroupsTable.id, parsed.data.reminderEmailGroupId))
+        .limit(1);
+      if (!group) {
+        res.status(400).json({ error: "Select an existing email group." });
+        return;
+      }
+    }
     if (Object.hasOwn(parsed.data, "reminderCc")) {
       try {
         update.reminderCc = formatCcRecipients(parsed.data.reminderCc);
@@ -2138,30 +2161,40 @@ async function getSessionReminderStatus(session: PortalSession) {
     session.reminderEnabled && session.reminderScheduleKey
       ? await db
           .select({
-            participantId: participantsTable.id,
+            participantId: reminderDeliveriesTable.participantId,
             name: participantsTable.name,
-            email: participantsTable.email,
+            email: sql<string>`coalesce(${reminderDeliveriesTable.recipientEmail}, ${participantsTable.email})`,
             status: reminderDeliveriesTable.status,
             sentAt: reminderDeliveriesTable.sentAt,
             errorMessage: reminderDeliveriesTable.errorMessage,
           })
           .from(reminderDeliveriesTable)
-          .innerJoin(
+          .leftJoin(
             participantsTable,
             eq(reminderDeliveriesTable.participantId, participantsTable.id),
+          )
+          .innerJoin(
+            sessionsTable,
+            eq(reminderDeliveriesTable.sessionId, sessionsTable.id),
           )
           .where(
             and(
               eq(reminderDeliveriesTable.sessionId, session.id),
-              eq(participantsTable.approvalStatus, "approved"),
-              isNotNull(participantsTable.verifiedAt),
+              or(
+                eq(reminderDeliveriesTable.recipientIsGroup, true),
+                and(
+                  eq(participantsTable.approvalStatus, "approved"),
+                  isNotNull(participantsTable.verifiedAt),
+                  governorateMatchSql(),
+                ),
+              ),
               eq(
                 reminderDeliveriesTable.scheduleKey,
                 session.reminderScheduleKey,
               ),
             ),
           )
-          .orderBy(asc(participantsTable.name))
+          .orderBy(asc(participantsTable.name), asc(reminderDeliveriesTable.recipientEmail))
       : [];
   const deliveries = rows.map((row) => ({
     participantId: row.participantId,

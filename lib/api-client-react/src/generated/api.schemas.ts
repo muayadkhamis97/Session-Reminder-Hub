@@ -73,6 +73,11 @@ export interface Session {
      * @nullable
      */
   reminderCc?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  reminderEmailGroupId: number | null;
   createdAt: string;
 }
 
@@ -140,6 +145,11 @@ export interface SessionInput {
      * @nullable
      */
   reminderCc?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  reminderEmailGroupId?: number | null;
 }
 
 /**
@@ -206,6 +216,11 @@ export interface SessionUpdate {
      * @nullable
      */
   reminderCc?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  reminderEmailGroupId?: number | null;
 }
 
 export interface ZoomImportResult {
@@ -402,8 +417,10 @@ export const ReminderDeliveryStatusStatus = {
 } as const;
 
 export interface ReminderDeliveryStatus {
-  participantId: number;
-  name: string;
+  /** @nullable */
+  participantId: number | null;
+  /** @nullable */
+  name: string | null;
   email: string;
   status: ReminderDeliveryStatusStatus;
   /** @nullable */

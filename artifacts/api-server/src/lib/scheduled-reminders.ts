@@ -1,11 +1,13 @@
 import {
   db,
+  emailGroupContactsTable,
+  emailGroupMembersTable,
   gmailConnectionsTable,
   participantsTable,
   reminderDeliveriesTable,
   sessionsTable,
 } from "@workspace/db";
-import { and, asc, count, eq, gt, isNotNull, lte, lt } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, lte, lt, notInArray, or, sql } from "drizzle-orm";
 import { logger } from "./logger";
 import {
   decryptRefreshToken,
@@ -40,7 +42,7 @@ export async function getUpcomingReminderFailures(now = new Date()) {
         eq(reminderDeliveriesTable.scheduleKey, sessionsTable.reminderScheduleKey),
       ),
     )
-    .innerJoin(
+    .leftJoin(
       participantsTable,
       eq(reminderDeliveriesTable.participantId, participantsTable.id),
     )
@@ -51,9 +53,14 @@ export async function getUpcomingReminderFailures(now = new Date()) {
         gt(sessionsTable.startsAt, now),
         isNotNull(sessionsTable.reminderScheduleKey),
         eq(reminderDeliveriesTable.status, "failed"),
-        eq(participantsTable.approvalStatus, "approved"),
-        isNotNull(participantsTable.verifiedAt),
-        governorateMatchSql(),
+        or(
+          eq(reminderDeliveriesTable.recipientIsGroup, true),
+          and(
+            eq(participantsTable.approvalStatus, "approved"),
+            isNotNull(participantsTable.verifiedAt),
+            governorateMatchSql(),
+          ),
+        ),
       ),
     )
     .groupBy(
@@ -123,8 +130,20 @@ export async function queueSessionReminderDeliveries(
   scheduleKey: string,
   scheduledFor: Date,
 ): Promise<void> {
-  const participants = await db
-    .select({ id: participantsTable.id })
+  const [session] = await db
+    .select({ reminderEmailGroupId: sessionsTable.reminderEmailGroupId })
+    .from(sessionsTable)
+    .where(eq(sessionsTable.id, sessionId))
+    .limit(1);
+  if (!session) return;
+
+  const eligibleParticipants = await db
+    .select({
+      participantId: participantsTable.id,
+      name: participantsTable.name,
+      email: participantsTable.email,
+      language: participantsTable.language,
+    })
     .from(participantsTable)
     .innerJoin(sessionsTable, eq(sessionsTable.id, sessionId))
     .where(and(
@@ -132,18 +151,176 @@ export async function queueSessionReminderDeliveries(
       isNotNull(participantsTable.verifiedAt),
       governorateMatchSql(),
     ));
-  if (!participants.length) return;
+
+  const groupRecipients = session.reminderEmailGroupId
+    ? await db
+        .select({
+          participantId: emailGroupMembersTable.participantId,
+          participantName: participantsTable.name,
+          participantEmail: participantsTable.email,
+          participantLanguage: participantsTable.language,
+          contactEmail: emailGroupContactsTable.email,
+        })
+        .from(emailGroupMembersTable)
+        .leftJoin(
+          participantsTable,
+          eq(emailGroupMembersTable.participantId, participantsTable.id),
+        )
+        .leftJoin(
+          emailGroupContactsTable,
+          eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
+        )
+        .where(eq(emailGroupMembersTable.groupId, session.reminderEmailGroupId))
+    : [];
+
+  const recipients = mergeReminderRecipients(
+    eligibleParticipants,
+    groupRecipients.map((member) => ({
+      participantId: member.participantId,
+      name: member.participantName,
+      email: member.participantEmail ?? member.contactEmail,
+      language: member.participantLanguage ?? "en",
+    })),
+  );
+  const common = { sessionId, scheduleKey, scheduledFor };
+  const participantRecipients = recipients.filter(
+    (recipient) => recipient.participantId !== null,
+  );
+  const groupParticipantRecipients = participantRecipients.filter(
+    (recipient) => recipient.recipientIsGroup,
+  );
+  const eligibleOnlyRecipients = participantRecipients.filter(
+    (recipient) => !recipient.recipientIsGroup,
+  );
+  if (groupParticipantRecipients.length) {
+    await db
+      .insert(reminderDeliveriesTable)
+      .values(
+        groupParticipantRecipients.map((recipient) => ({
+          ...common,
+          participantId: recipient.participantId!,
+          recipientEmail: recipient.email,
+          recipientIsGroup: true,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [
+          reminderDeliveriesTable.sessionId,
+          reminderDeliveriesTable.participantId,
+          reminderDeliveriesTable.scheduleKey,
+        ],
+        set: {
+          recipientEmail: sql`excluded.recipient_email`,
+          recipientIsGroup: true,
+        },
+      });
+  }
+  if (eligibleOnlyRecipients.length) {
+    await db
+      .insert(reminderDeliveriesTable)
+      .values(
+        eligibleOnlyRecipients.map((recipient) => ({
+          ...common,
+          participantId: recipient.participantId!,
+          recipientEmail: recipient.email,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [
+          reminderDeliveriesTable.sessionId,
+          reminderDeliveriesTable.participantId,
+          reminderDeliveriesTable.scheduleKey,
+        ],
+        set: {
+          recipientEmail: sql`excluded.recipient_email`,
+          recipientIsGroup: false,
+        },
+      });
+  }
+  const groupContactRecipients = recipients.filter(
+    (recipient) => recipient.participantId === null,
+  );
+  if (groupContactRecipients.length) {
+    await db
+      .insert(reminderDeliveriesTable)
+      .values(
+        groupContactRecipients.map((recipient) => ({
+          ...common,
+          participantId: null,
+          recipientEmail: recipient.email,
+          recipientIsGroup: true,
+        })),
+      )
+      .onConflictDoNothing();
+  }
+  const recipientEmails = recipients.map((recipient) => recipient.email);
   await db
-    .insert(reminderDeliveriesTable)
-    .values(
-      participants.map((participant) => ({
-        sessionId,
-        participantId: participant.id,
-        scheduleKey,
-        scheduledFor,
-      })),
-    )
-    .onConflictDoNothing();
+    .delete(reminderDeliveriesTable)
+    .where(
+      and(
+        eq(reminderDeliveriesTable.sessionId, sessionId),
+        eq(reminderDeliveriesTable.scheduleKey, scheduleKey),
+        eq(reminderDeliveriesTable.recipientIsGroup, true),
+        inArray(reminderDeliveriesTable.status, ["pending", "failed"]),
+        recipientEmails.length
+          ? notInArray(reminderDeliveriesTable.recipientEmail, recipientEmails)
+          : sql`true`,
+      ),
+    );
+}
+
+type ReminderRecipient = {
+  participantId: number | null;
+  name: string | null;
+  email: string;
+  language: string;
+  recipientIsGroup: boolean;
+};
+
+function normalizeReminderEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function mergeReminderRecipients(
+  eligibleParticipants: Array<{
+    participantId: number;
+    name: string;
+    email: string;
+    language: string;
+  }>,
+  groupRecipients: Array<{
+    participantId: number | null;
+    name: string | null;
+    email: string | null;
+    language: string;
+  }>,
+): ReminderRecipient[] {
+  const recipients = new Map<string, ReminderRecipient>();
+  for (const participant of eligibleParticipants) {
+    const email = normalizeReminderEmail(participant.email);
+    if (!email) continue;
+    recipients.set(email, {
+      participantId: participant.participantId,
+      name: participant.name,
+      email,
+      language: participant.language,
+      recipientIsGroup: false,
+    });
+  }
+  for (const member of groupRecipients) {
+    if (!member.email) continue;
+    const email = normalizeReminderEmail(member.email);
+    if (!email) continue;
+    const existing = recipients.get(email);
+    recipients.set(email, {
+      participantId: existing?.participantId ?? member.participantId,
+      name: existing?.name ?? member.name,
+      email,
+      language: existing?.language ?? member.language,
+      recipientIsGroup: true,
+    });
+  }
+  return [...recipients.values()];
 }
 
 export async function queueParticipantReminderDeliveries(
@@ -220,22 +397,28 @@ export async function retryFailedSessionReminderDeliveries(
   const failedDeliveries = await db
     .select({
       id: reminderDeliveriesTable.id,
-      participantId: participantsTable.id,
+      participantId: reminderDeliveriesTable.participantId,
+      recipientEmail: reminderDeliveriesTable.recipientEmail,
+      participantEmail: participantsTable.email,
       name: participantsTable.name,
-      email: participantsTable.email,
       language: participantsTable.language,
     })
     .from(reminderDeliveriesTable)
-    .innerJoin(
+    .leftJoin(
       participantsTable,
       eq(reminderDeliveriesTable.participantId, participantsTable.id),
     )
     .innerJoin(sessionsTable, eq(reminderDeliveriesTable.sessionId, sessionsTable.id))
     .where(
       and(
-        eq(participantsTable.approvalStatus, "approved"),
-        isNotNull(participantsTable.verifiedAt),
-        governorateMatchSql(),
+        or(
+          eq(reminderDeliveriesTable.recipientIsGroup, true),
+          and(
+            eq(participantsTable.approvalStatus, "approved"),
+            isNotNull(participantsTable.verifiedAt),
+            governorateMatchSql(),
+          ),
+        ),
         eq(reminderDeliveriesTable.sessionId, sessionId),
         eq(reminderDeliveriesTable.scheduleKey, scheduleKey),
         eq(reminderDeliveriesTable.status, "failed"),
@@ -281,7 +464,11 @@ export async function retryFailedSessionReminderDeliveries(
     try {
       await sendGmailMessage(
         gmailCredentials.accessToken,
-        buildReminderMessage(delivery, {
+        buildReminderMessage({
+          name: delivery.name ?? "",
+          email: delivery.recipientEmail ?? delivery.participantEmail ?? "",
+          language: delivery.language ?? "en",
+        }, {
           id: sessionId,
           titleEn: session.titleEn,
           titleAr: session.titleAr,
@@ -333,21 +520,21 @@ function formatSessionDateTime(startsAt: Date, language: "en" | "ar"): string {
 type GmailCredentials = { accessToken: string; senderEmail: string };
 
 export function buildReminderMessage(
-  participant: { name: string; email: string; language: string },
+  participant: { name: string | null; email: string; language: string },
   session: { id: number; titleEn: string; titleAr: string; startsAt: Date },
   senderEmail: string,
   cc: string[] = [],
 ): string {
-  const safeName = escapeHtml(participant.name);
+  const safeName = participant.name ? ` ${escapeHtml(participant.name)}` : "";
   const titleEn = escapeHtml(session.titleEn);
   const titleAr = escapeHtml(session.titleAr);
   const subject = `Session reminder / تذكير بالجلسة: ${session.titleEn} | ${session.titleAr}`;
-  const body = `<p>Hello ${safeName},</p>
+  const body = `<p>Hello${safeName},</p>
     <p>This is a reminder for our upcoming session: <strong>${titleEn}</strong>.</p>
     <p>Session time: ${escapeHtml(formatSessionDateTime(session.startsAt, "en"))}</p>
     <hr style="border:0;border-top:1px solid #E7E4E1;margin:22px 0;">
     <div dir="rtl" style="text-align:center;">
-      <p>مرحباً ${safeName}،</p>
+      <p>مرحباً${safeName}،</p>
       <p>هذا تذكير بجلستنا القادمة: <strong>${titleAr}</strong>.</p>
       <p>موعد الجلسة: ${escapeHtml(formatSessionDateTime(session.startsAt, "ar"))}</p>
     </div>`;
@@ -436,22 +623,28 @@ export async function deliverDueReminders(): Promise<void> {
     const dueDeliveries = await db
       .select({
         id: reminderDeliveriesTable.id,
-        participantId: participantsTable.id,
+        participantId: reminderDeliveriesTable.participantId,
+        recipientEmail: reminderDeliveriesTable.recipientEmail,
+        participantEmail: participantsTable.email,
         name: participantsTable.name,
-        email: participantsTable.email,
         language: participantsTable.language,
       })
       .from(reminderDeliveriesTable)
-      .innerJoin(
+      .leftJoin(
         participantsTable,
         eq(reminderDeliveriesTable.participantId, participantsTable.id),
       )
       .innerJoin(sessionsTable, eq(reminderDeliveriesTable.sessionId, sessionsTable.id))
       .where(
         and(
-          eq(participantsTable.approvalStatus, "approved"),
-          isNotNull(participantsTable.verifiedAt),
-          governorateMatchSql(),
+          or(
+            eq(reminderDeliveriesTable.recipientIsGroup, true),
+            and(
+              eq(participantsTable.approvalStatus, "approved"),
+              isNotNull(participantsTable.verifiedAt),
+              governorateMatchSql(),
+            ),
+          ),
           eq(reminderDeliveriesTable.sessionId, session.id),
           eq(reminderDeliveriesTable.scheduleKey, session.reminderScheduleKey),
           eq(reminderDeliveriesTable.status, "pending"),
@@ -475,7 +668,11 @@ export async function deliverDueReminders(): Promise<void> {
       try {
         await sendGmailMessage(
           gmailCredentials.accessToken,
-          buildReminderMessage(delivery, {
+          buildReminderMessage({
+            name: delivery.name ?? "",
+            email: delivery.recipientEmail ?? delivery.participantEmail ?? "",
+            language: delivery.language ?? "en",
+          }, {
             id: session.id,
             titleEn: session.titleEn,
             titleAr: session.titleAr,

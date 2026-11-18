@@ -928,6 +928,11 @@ function AdminArea({ language }: { language: Language }) {
       reminderCc: String(form.get('reminderCc') || '').trim() || null,
       reminderEnabled: form.get('reminderEnabled') === 'on',
       reminderLeadMinutes: Number(form.get('reminderLeadMinutes') || (editor !== 'new' ? editor?.reminderLeadMinutes ?? 1440 : 1440)) as Session['reminderLeadMinutes'],
+      reminderEmailGroupId: form.has('reminderEmailGroupId')
+        ? (String(form.get('reminderEmailGroupId') || '').trim()
+          ? Number(form.get('reminderEmailGroupId'))
+          : null)
+        : (editor !== 'new' ? editor?.reminderEmailGroupId ?? null : null),
     };
     const onSuccess = () => { setEditor(null); refresh(); setNotice(language === 'ar' ? 'تم حفظ الجلسة.' : 'Session saved.'); };
     if (editor === 'new') createSession.mutate({ data }, { onSuccess });
@@ -1402,6 +1407,9 @@ function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
   const [reminderCc, setReminderCc] = useState(session?.reminderCc || sharedCc);
   const [reminderCcEdited, setReminderCcEdited] = useState(false);
+  const emailGroups = useListAdminEmailGroups({
+    query: { queryKey: getListAdminEmailGroupsQueryKey(), staleTime: 60_000 },
+  });
   useEffect(() => {
     if (!session?.reminderCc && !reminderCcEdited) setReminderCc(sharedCc);
   }, [reminderCcEdited, session?.reminderCc, sharedCc]);
@@ -1444,7 +1452,28 @@ function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit
               <option value="10080">{isAr ? 'قبل أسبوع' : '1 week before'}</option>
             </select>
           </label>
-          <p className="mt-2 text-[10px] leading-5 text-muted-foreground">{isAr ? 'يُرسل إلى المشاركين المسجلين، ويمكنك متابعة حالة كل رسالة من قائمة الجلسات.' : 'Sent to registered participants. Delivery status appears in the session list.'}</p>
+          <label className="mt-4 block max-w-md">
+            <span className="mb-1.5 block text-xs font-medium">{isAr ? 'مجموعة البريد الإضافية (اختياري)' : 'Add an email group (optional)'}</span>
+            <select
+              name="reminderEmailGroupId"
+              defaultValue={session?.reminderEmailGroupId ? String(session.reminderEmailGroupId) : ''}
+              disabled={!reminderEnabled || emailGroups.isLoading || emailGroups.isError || !emailGroups.data?.length}
+              className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm disabled:opacity-50"
+              data-testid="select-scheduled-reminder-email-group"
+            >
+              <option value="">{isAr ? 'المشاركون المؤهلون فقط' : 'Eligible participants only'}</option>
+              {emailGroups.data?.map((group) => <option key={group.id} value={group.id}>{group.name} ({group.memberCount})</option>)}
+            </select>
+            <span className="mt-1 block text-[10px] leading-5 text-muted-foreground">
+              {emailGroups.isError
+                ? (isAr ? 'تعذّر تحميل المجموعات. أعد المحاولة قبل الحفظ.' : 'Could not load email groups. Retry before saving.')
+                : !emailGroups.data?.length
+                  ? (isAr ? 'أنشئ مجموعة من تبويب مجموعات البريد أولاً.' : 'Create a group in the Email groups tab first.')
+                  : (isAr
+                    ? 'يُرسل التذكير إلى المشاركين المؤهلين للمحافظة ومجموعة البريد المحددة، مع إزالة العناوين المكررة.'
+                    : 'The reminder goes to eligible participants in this governorate plus the selected group. Duplicate addresses are removed.')}
+            </span>
+          </label>
           <CcAddressField value={reminderCc} onChange={(value) => { setReminderCc(value); setReminderCcEdited(true); }} language={language} testId="input-scheduled-reminder-cc" className="mt-4" name="reminderCc" maxLength={2000} />
           <p className="mt-1 text-[10px] text-muted-foreground">{isAr ? 'تُضاف هذه العناوين تلقائيًا إلى التذكيرات المجدولة.' : 'These addresses are automatically CC’d on scheduled reminders.'}</p>
         </div>
@@ -1564,10 +1593,10 @@ function ReminderStatusPanel({ session, language, sharedCc }: { session: Session
       {(['pending', 'sent', 'failed'] as const).map((key) => <span key={key} className={`rounded-full px-2 py-1 text-[10px] font-semibold ${countStyles[key]}`} data-testid={`reminder-count-${key}-${session.id}`}>{statusLabels[key]}: {data[`${key}Count`]}</span>)}
     </div>
     {data.deliveries.length > 0 && <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto border-t border-border pt-2">
-      {data.deliveries.map((delivery) => <li key={delivery.participantId} className="flex items-start justify-between gap-3 text-[10px]">
+       {data.deliveries.map((delivery) => <li key={delivery.email} className="flex items-start justify-between gap-3 text-[10px]">
         <div className="min-w-0">
-          <p className="truncate text-muted-foreground">{delivery.name} · {delivery.email}</p>
-          {delivery.status === 'failed' && delivery.failureReason && <p className={`mt-0.5 text-red-700 ${isAr ? 'font-arabic' : ''}`} data-testid={`reminder-failure-reason-${delivery.participantId}`}>{localizedFailureReason(delivery.failureReason)}</p>}
+           <p className="truncate text-muted-foreground">{delivery.name ? `${delivery.name} · ` : ''}{delivery.email}</p>
+           {delivery.status === 'failed' && delivery.failureReason && <p className={`mt-0.5 text-red-700 ${isAr ? 'font-arabic' : ''}`} data-testid={`reminder-failure-reason-${delivery.email}`}>{localizedFailureReason(delivery.failureReason)}</p>}
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${countStyles[delivery.status]}`}>{statusLabels[delivery.status]}</span>
       </li>)}

@@ -32,6 +32,7 @@ export const sessionsTable = pgTable(
     reminderEnabled: boolean("reminder_enabled").notNull().default(false),
     reminderLeadMinutes: integer("reminder_lead_minutes").notNull().default(1440),
     reminderCc: text("reminder_cc"),
+    reminderEmailGroupId: integer("reminder_email_group_id"),
     reminderScheduleKey: text("reminder_schedule_key"),
     recordingUrl: text("recording_url"),
     zoomUrl: text("zoom_url"),
@@ -90,8 +91,10 @@ export const reminderDeliveriesTable = pgTable(
       .notNull()
       .references(() => sessionsTable.id, { onDelete: "cascade" }),
     participantId: integer("participant_id")
-      .notNull()
+      .$type<number | null>()
       .references(() => participantsTable.id, { onDelete: "cascade" }),
+    recipientEmail: text("recipient_email"),
+    recipientIsGroup: boolean("recipient_is_group").notNull().default(false),
     scheduleKey: text("schedule_key").notNull(),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
     status: text("status").notNull().default("pending"),
@@ -106,6 +109,11 @@ export const reminderDeliveriesTable = pgTable(
     uniqueIndex("portal_reminder_delivery_schedule_idx").on(
       table.sessionId,
       table.participantId,
+      table.scheduleKey,
+    ),
+    uniqueIndex("portal_reminder_delivery_recipient_idx").on(
+      table.sessionId,
+      table.recipientEmail,
       table.scheduleKey,
     ),
   ],

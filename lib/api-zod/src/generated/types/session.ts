@@ -51,5 +51,10 @@ export interface Session {
      * @nullable
      */
   reminderCc?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  reminderEmailGroupId: number | null;
   createdAt: Date;
 }
