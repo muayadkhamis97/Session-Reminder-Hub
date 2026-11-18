@@ -561,7 +561,7 @@ function HomePage() {
           <RegistrationCard language={language} />
           <div className="mt-4 hidden w-fit max-w-full items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3 shadow-lg [margin-inline-start:auto] sm:flex" data-testid="card-learning-community">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-primary"><Users size={16} /></span>
-            <span><span className="block text-xs font-semibold">{language === 'ar' ? 'مجتمع يتعلّم' : 'A learning community'}</span><span className="text-[10px] text-muted-foreground">{language === 'ar' ? 'خطوة بخطوة' : 'Growing together'}</span></span>
+            <span className="text-foreground"><span className="block text-xs font-semibold">{language === 'ar' ? 'مجتمع يتعلّم' : 'A learning community'}</span><span className="text-[10px] text-[#292929]">{language === 'ar' ? 'خطوة بخطوة' : 'Growing together'}</span></span>
           </div>
         </div>
       </div>
