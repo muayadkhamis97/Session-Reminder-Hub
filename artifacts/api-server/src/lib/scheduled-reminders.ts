@@ -526,34 +526,42 @@ async function pollScheduledReminders(): Promise<void> {
 export function startScheduledReminderWorker(): void {
   if (workerStarted) return;
   workerStarted = true;
-  const staleBefore = new Date(Date.now() - STALE_SEND_MS);
-  void db
-    .update(reminderDeliveriesTable)
-    .set({
-      status: "failed",
-      errorMessage: getSafeReminderFailureReason(
-        "Delivery did not finish before the server restarted.",
-      ),
-    })
-    .where(
-      and(
-        eq(reminderDeliveriesTable.status, "sending"),
-        lt(reminderDeliveriesTable.updatedAt, staleBefore),
-      ),
-    )
-    .catch((error: unknown) => {
-      logger.error(
-        {
-          error:
-            error instanceof Error ? error.message : "Unknown database error",
-        },
-        "Could not recover interrupted scheduled reminders",
+  void recoverStaleReminderDeliveries().then(() => {
+    void pollScheduledReminders();
+    const timer = setInterval(
+      () => void pollScheduledReminders(),
+      POLL_INTERVAL_MS,
+    );
+    timer.unref();
+  });
+}
+
+export async function recoverStaleReminderDeliveries(
+  now = new Date(),
+): Promise<void> {
+  const staleBefore = new Date(now.getTime() - STALE_SEND_MS);
+  try {
+    await db
+      .update(reminderDeliveriesTable)
+      .set({
+        status: "failed",
+        errorMessage: getSafeReminderFailureReason(
+          "Delivery did not finish before the server restarted.",
+        ),
+      })
+      .where(
+        and(
+          eq(reminderDeliveriesTable.status, "sending"),
+          lt(reminderDeliveriesTable.updatedAt, staleBefore),
+        ),
       );
-    });
-  void pollScheduledReminders();
-  const timer = setInterval(
-    () => void pollScheduledReminders(),
-    POLL_INTERVAL_MS,
-  );
-  timer.unref();
+  } catch (error) {
+    logger.error(
+      {
+        error:
+          error instanceof Error ? error.message : "Unknown database error",
+      },
+      "Could not recover interrupted scheduled reminders",
+    );
+  }
 }

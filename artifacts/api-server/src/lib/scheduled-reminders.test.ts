@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => {
     reminderFailureRows: [] as Array<Record<string, unknown>>,
     deliveryReadBarrier: false,
     deliveryReadCount: 0,
+    deliveryReadStatus: "pending",
+    claimExpectedStatus: "pending",
     releaseDeliveryReads: (() => {}) as () => void,
     deliveryReadsReleased: null as Promise<void> | null,
     sendStarted: (() => {}) as () => void,
@@ -64,6 +66,8 @@ import {
   getReminderScheduleKey,
   getReminderScheduledFor,
   queueUpcomingParticipantReminderDeliveries,
+  recoverStaleReminderDeliveries,
+  retryFailedSessionReminderDeliveries,
 } from "./scheduled-reminders";
 
 const now = new Date("2026-11-17T12:00:00.000Z");
@@ -168,6 +172,7 @@ function schedule(startsAt: Date, leadMinutes = 60) {
     reminderLeadMinutes: leadMinutes,
     reminderScheduleKey: scheduleKey,
     startsAt,
+    reminderCc: null,
   };
 }
 
@@ -215,9 +220,10 @@ function rowsFor(table: unknown): Array<Record<string, unknown>> {
     return mocks.state.deliveries
       .filter(
         (item) =>
-          item.status === "pending" &&
-          item.scheduledFor instanceof Date &&
-          item.scheduledFor <= new Date(),
+          item.status === mocks.state.deliveryReadStatus &&
+          (mocks.state.deliveryReadStatus !== "pending" ||
+            (item.scheduledFor instanceof Date &&
+              item.scheduledFor <= new Date())),
       )
       .map((item) => ({ ...item }));
   }
@@ -282,7 +288,7 @@ function createUpdateBuilder() {
 
     if (values.status === "sending") {
       const pendingDelivery = mocks.state.deliveries.find(
-        (item) => item.status === "pending",
+        (item) => item.status === mocks.state.claimExpectedStatus,
       );
       if (!pendingDelivery) return [];
       Object.assign(pendingDelivery, values);
@@ -331,6 +337,8 @@ beforeEach(() => {
   ];
   mocks.state.deliveryReadBarrier = false;
   mocks.state.deliveryReadCount = 0;
+  mocks.state.deliveryReadStatus = "pending";
+  mocks.state.claimExpectedStatus = "pending";
   mocks.state.deliveryReadsReleased = new Promise<void>((resolve) => {
     mocks.state.releaseDeliveryReads = resolve;
   });
@@ -401,6 +409,63 @@ afterEach(() => {
 });
 
 describe("scheduled session reminders", () => {
+  it("recovers stale sends and retries a delivery only once", async () => {
+    const currentSession = schedule(new Date(now.getTime() + 30 * 60_000));
+    const recoveredDelivery = {
+      ...makeDelivery(
+        currentSession.id,
+        currentSession.reminderScheduleKey as string,
+        getReminderScheduledFor(
+          currentSession.startsAt as Date,
+          currentSession.reminderLeadMinutes as number,
+        ),
+      ),
+      status: "sending",
+      updatedAt: new Date(now.getTime() - 11 * 60_000),
+    };
+    mocks.state.deliveries = [recoveredDelivery];
+
+    await recoverStaleReminderDeliveries(now);
+
+    expect(recoveredDelivery).toMatchObject({
+      status: "failed",
+      errorMessage:
+        "Delivery was interrupted by a server restart. You can retry it.",
+    });
+
+    mocks.state.deliveryReadStatus = "failed";
+    mocks.state.claimExpectedStatus = "failed";
+    mocks.state.deliveryReadBarrier = true;
+
+    let releaseSend!: () => void;
+    let markSendStarted!: () => void;
+    mocks.state.sendGate = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+    const sendStarted = new Promise<void>((resolve) => {
+      markSendStarted = resolve;
+    });
+    mocks.state.sendStarted = markSendStarted;
+
+    const firstRetry = retryFailedSessionReminderDeliveries(currentSession);
+    const secondRetry = retryFailedSessionReminderDeliveries(currentSession);
+    await sendStarted;
+    await secondRetry;
+
+    expect(mocks.sendGmailMessage).toHaveBeenCalledTimes(1);
+    expect(recoveredDelivery).toMatchObject({ status: "sending" });
+
+    releaseSend();
+    await firstRetry;
+
+    expect(mocks.sendGmailMessage).toHaveBeenCalledTimes(1);
+    expect(recoveredDelivery).toMatchObject({
+      status: "sent",
+      sentAt: expect.any(Date),
+      errorMessage: null,
+    });
+  });
+
   it("sends only once when two workers read the same pending delivery", async () => {
     const currentSession = schedule(new Date(now.getTime() + 30 * 60_000));
     mocks.state.sessions = [currentSession];
