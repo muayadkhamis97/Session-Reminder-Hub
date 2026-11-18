@@ -65,8 +65,8 @@ function textFromHtml(html: string): string {
     .trim();
 }
 
-function encodeBase64Lines(value: string): string {
-  return Buffer.from(value, "utf8")
+function encodeBase64Lines(value: string | Buffer): string {
+  return (Buffer.isBuffer(value) ? value : Buffer.from(value, "utf8"))
     .toString("base64")
     .replace(/.{1,76}/g, "$&\r\n")
     .trimEnd();
@@ -174,7 +174,7 @@ export function buildBrandedEmailMessage(
     `Content-ID: <${LOGO_CONTENT_ID}>`,
     "Content-Disposition: inline; filename=\"jusoor-mark.png\"",
     "",
-    encodeBase64Lines(PORTAL_LOGO.toString("base64")),
+    encodeBase64Lines(PORTAL_LOGO),
     `--${boundary}--`,
   ].join("\r\n");
 

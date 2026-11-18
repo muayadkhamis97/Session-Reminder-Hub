@@ -49,6 +49,15 @@ describe("branded portal email", () => {
     expect(raw).toContain("Content-Type: image/png; name=\"jusoor-mark.png\"");
     expect(raw).toContain("Content-ID: <jusoor-mark>");
 
+    const logoMatch = raw.match(
+      /Content-ID: <jusoor-mark>\r\nContent-Disposition: inline; filename="jusoor-mark\.png"\r\n\r\n([\s\S]*?)\r\n--portal_[^\r\n]+/,
+    );
+    expect(logoMatch?.[1]).toBeTruthy();
+    const logoBytes = Buffer.from(logoMatch![1].replace(/\s/g, ""), "base64");
+    expect(logoBytes.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+
     const plainTextMatch = raw.match(
       /Content-Type: text\/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--portal_[^\r\n]+/,
     );
