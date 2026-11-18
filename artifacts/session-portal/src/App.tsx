@@ -76,6 +76,7 @@ import {
 import { Link, Route, Switch, useLocation, useParams, Router as WouterRouter } from 'wouter';
 import NotFound from '@/pages/not-found';
 import { ParticipantGovernorate } from '@/components/participant-governorate';
+import { PORTAL_GOVERNORATES } from '@/lib/governorates';
 import { BulkGovernorateImport } from '@/components/bulk-governorate-import';
 import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
 import { RemovePortalMember } from '@/components/remove-portal-member';
@@ -799,12 +800,25 @@ function AdminArea({ language }: { language: Language }) {
   const allParticipants = participants.data || [];
   const sessionGovernorates = useMemo(() => {
     const options = new Map<string, { value: string; en: string; ar: string }>();
+    const aliases = new Map<string, string>();
+    for (const governorate of PORTAL_GOVERNORATES) {
+      const value = governorate.en.toLocaleLowerCase();
+      options.set(value, { value, en: governorate.en, ar: governorate.ar });
+      aliases.set(value, value);
+      aliases.set(governorate.ar.toLocaleLowerCase(), value);
+    }
     for (const session of allSessions) {
       const en = session.cityEn?.trim() || '';
       const ar = session.cityAr?.trim() || '';
-      const value = (en || ar).toLocaleLowerCase();
-      if (!value || options.has(value)) continue;
-      options.set(value, { value, en: en || ar, ar: ar || en });
+      const enKey = en.toLocaleLowerCase();
+      const arKey = ar.toLocaleLowerCase();
+      const value = aliases.get(enKey) || aliases.get(arKey) || enKey || arKey;
+      if (!value) continue;
+      if (!options.has(value)) {
+        options.set(value, { value, en: en || ar, ar: ar || en });
+      }
+      if (en) aliases.set(enKey, value);
+      if (ar) aliases.set(arKey, value);
     }
     return [...options.values()].sort((a, b) => a.en.localeCompare(b.en));
   }, [allSessions]);
@@ -818,11 +832,18 @@ function AdminArea({ language }: { language: Language }) {
         (session) => !session.cityEn?.trim() && !session.cityAr?.trim(),
       );
     }
-    return allSessions.filter((session) => {
-      const governorate = (session.cityEn?.trim() || session.cityAr?.trim() || '').toLocaleLowerCase();
-      return governorate === sessionGovernorateFilter;
-    });
-  }, [allSessions, sessionGovernorateFilter]);
+    const selected = sessionGovernorates.find((governorate) => governorate.value === sessionGovernorateFilter);
+    if (!selected) return [];
+    const matches = new Set([
+      selected.value,
+      selected.en.toLocaleLowerCase(),
+      selected.ar.toLocaleLowerCase(),
+    ]);
+    return allSessions.filter((session) =>
+      [session.cityEn, session.cityAr]
+        .some((city) => city?.trim() && matches.has(city.trim().toLocaleLowerCase())),
+    );
+  }, [allSessions, sessionGovernorateFilter, sessionGovernorates]);
   const analyticsGovernorates = useMemo(() => {
     const governorates = new Map<string, string>();
     for (const entry of analytics.data ?? []) {

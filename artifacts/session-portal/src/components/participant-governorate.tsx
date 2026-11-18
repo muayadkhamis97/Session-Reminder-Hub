@@ -5,13 +5,7 @@ import {
   useUpdateParticipantGovernorate,
   type Participant,
 } from '@workspace/api-client-react';
-
-const SYRIAN_GOVERNORATES = [
-  { en: 'Aleppo', ar: 'حلب' },
-  { en: 'Damascus', ar: 'دمشق' },
-  { en: 'Rural Damascus', ar: 'ريف دمشق' },
-  { en: 'Homs', ar: 'حمص' },
-] as const;
+import { PORTAL_GOVERNORATES } from '@/lib/governorates';
 
 export function ParticipantGovernorate({
   person, language,
@@ -38,7 +32,7 @@ export function ParticipantGovernorate({
       }}
     >
       <option value="" disabled>{isAr ? 'اختر المحافظة' : 'Choose governorate'}</option>
-      {SYRIAN_GOVERNORATES.map((governorate) => {
+      {PORTAL_GOVERNORATES.map((governorate) => {
         const isCurrentGovernorate = currentGovernorate === governorate.en.toLocaleLowerCase()
           || currentGovernorate === governorate.ar.toLocaleLowerCase();
         const value = isCurrentGovernorate ? person.governorate! : governorate.en;
