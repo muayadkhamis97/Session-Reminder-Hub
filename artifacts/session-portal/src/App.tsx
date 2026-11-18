@@ -131,7 +131,7 @@ const clerkAppearance = {
     identityPreviewEditButton: 'text-[#C0212E]',
     formFieldSuccessText: 'text-[#C0212E]',
     alertText: 'text-[#111111]',
-    logoBox: '!h-10 !w-10 rounded-lg overflow-hidden bg-[#C0212E]',
+    logoBox: '!h-[58px] !w-[34px] rounded-lg overflow-hidden bg-[#C0212E]',
     logoImage: '!h-full !w-full object-contain',
     socialButtonsBlockButton: 'border border-[#dedede] rounded-lg',
     formButtonPrimary: 'bg-[#C0212E] text-white rounded-lg',
@@ -330,7 +330,7 @@ function TopBar({ language, onToggle }: { language: Language; onToggle: () => vo
   return (
     <header className="relative z-30 mx-auto flex w-full max-w-[1320px] items-center justify-between px-5 py-5 md:px-10">
       <Link href="/" className="group flex items-center gap-3 text-foreground no-underline" data-testid="link-home">
-        <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-primary p-1.5">
+        <span className="flex h-[58px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary">
           <img src={`${basePath}/jusoor-mark.png`} alt="Jusoor" className="h-full w-full object-contain" />
         </span>
         <span className="max-w-[150px] leading-tight md:max-w-[220px]">
