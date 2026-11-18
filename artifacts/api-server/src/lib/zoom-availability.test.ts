@@ -23,6 +23,30 @@ describe("participant Zoom-link availability", () => {
     ).toBe(true);
   });
 
+  it("shows the link immediately when the admin enables early visibility", () => {
+    expect(
+      isParticipantZoomVisible(
+        { ...session, showZoomLinkImmediately: true },
+        new Date("2026-11-17T10:00:00.000Z"),
+      ),
+    ).toBe(true);
+    expect(
+      isParticipantZoomVisible(
+        { ...session, showZoomLinkImmediately: true },
+        new Date("2026-11-17T13:00:00.000Z"),
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps early visibility disabled by default", () => {
+    expect(
+      isParticipantZoomVisible(
+        session,
+        new Date("2026-11-17T10:00:00.000Z"),
+      ),
+    ).toBe(false);
+  });
+
   it("keeps the link during the session and removes it at the end", () => {
     expect(
       isParticipantZoomVisible(session, new Date("2026-11-17T12:59:59.999Z")),
@@ -38,7 +62,7 @@ describe("participant Zoom-link availability", () => {
     ).toBeNull();
     expect(
       isParticipantZoomVisible(
-        { ...session, endTime: null },
+        { ...session, endTime: null, showZoomLinkImmediately: true },
         new Date("2026-11-17T12:00:00.000Z"),
       ),
     ).toBe(false);

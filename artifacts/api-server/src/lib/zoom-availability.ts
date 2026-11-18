@@ -3,6 +3,7 @@ const ZOOM_OPEN_MINUTES = 5;
 
 export type ZoomSessionSchedule = {
   zoomUrl: string | null;
+  showZoomLinkImmediately?: boolean;
   startsAt: Date | null;
   sessionDate: string | null;
   startTime: string | null;
@@ -61,7 +62,7 @@ export function isParticipantZoomVisible(
   const window = getZoomAvailabilityWindow(session);
   return Boolean(
     window &&
-    now >= window.opensAt &&
+    (session.showZoomLinkImmediately || now >= window.opensAt) &&
     now < window.endsAt,
   );
 }

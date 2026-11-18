@@ -42,6 +42,7 @@ export interface Session {
   recordingUrl: string | null;
   /** @nullable */
   zoomUrl?: string | null;
+  showZoomLinkImmediately: boolean;
   /** @nullable */
   recordingPublishedAt: Date | null;
   reminderEnabled: boolean;

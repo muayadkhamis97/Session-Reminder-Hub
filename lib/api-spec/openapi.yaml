@@ -993,13 +993,14 @@ components:
         startsAt: { type: ["string", "null"], format: date-time }
         recordingUrl: { type: ["string", "null"] }
         zoomUrl: { type: ["string", "null"] }
+        showZoomLinkImmediately: { type: boolean }
         recordingPublishedAt: { type: ["string", "null"], format: date-time }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         reminderCc: { type: ["string", "null"], maxLength: 2000 }
         reminderEmailGroupId: { type: ["integer", "null"], minimum: 1 }
         createdAt: { type: string, format: date-time }
-      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, createdAt]
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, showZoomLinkImmediately, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, createdAt]
     SessionInput:
       type: object
       properties:
@@ -1017,6 +1018,7 @@ components:
         venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
         zoomUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
+        showZoomLinkImmediately: { type: boolean }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         reminderCc: { type: ["string", "null"], maxLength: 2000 }
@@ -1039,6 +1041,7 @@ components:
         venueAr: { type: ["string", "null"] }
         recordingUrl: { type: ["string", "null"], format: uri }
         zoomUrl: { type: ["string", "null"], format: uri, maxLength: 2048 }
+        showZoomLinkImmediately: { type: boolean }
         reminderEnabled: { type: boolean }
         reminderLeadMinutes: { type: integer, enum: [60, 1440, 2880, 10080] }
         reminderCc: { type: ["string", "null"], maxLength: 2000 }

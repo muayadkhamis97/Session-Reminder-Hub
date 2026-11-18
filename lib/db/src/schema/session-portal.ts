@@ -36,6 +36,9 @@ export const sessionsTable = pgTable(
     reminderScheduleKey: text("reminder_schedule_key"),
     recordingUrl: text("recording_url"),
     zoomUrl: text("zoom_url"),
+    showZoomLinkImmediately: boolean("show_zoom_link_immediately")
+      .notNull()
+      .default(false),
     recordingPublishedAt: timestamp("recording_published_at", {
       withTimezone: true,
     }),

@@ -44,6 +44,7 @@ export interface SessionUpdate {
      * @nullable
      */
   zoomUrl?: string | null;
+  showZoomLinkImmediately?: boolean;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
   /**

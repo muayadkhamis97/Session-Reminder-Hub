@@ -64,6 +64,7 @@ export interface Session {
   recordingUrl: string | null;
   /** @nullable */
   zoomUrl?: string | null;
+  showZoomLinkImmediately: boolean;
   /** @nullable */
   recordingPublishedAt: string | null;
   reminderEnabled: boolean;
@@ -138,6 +139,7 @@ export interface SessionInput {
      * @nullable
      */
   zoomUrl?: string | null;
+  showZoomLinkImmediately?: boolean;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionInputReminderLeadMinutes;
   /**
@@ -209,6 +211,7 @@ export interface SessionUpdate {
      * @nullable
      */
   zoomUrl?: string | null;
+  showZoomLinkImmediately?: boolean;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionUpdateReminderLeadMinutes;
   /**

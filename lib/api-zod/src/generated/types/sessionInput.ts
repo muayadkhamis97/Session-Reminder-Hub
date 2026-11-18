@@ -44,6 +44,7 @@ export interface SessionInput {
      * @nullable
      */
   zoomUrl?: string | null;
+  showZoomLinkImmediately?: boolean;
   reminderEnabled?: boolean;
   reminderLeadMinutes?: SessionInputReminderLeadMinutes;
   /**

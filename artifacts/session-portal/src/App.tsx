@@ -644,7 +644,7 @@ function SessionPage() {
       if (session?.zoomUrl) void sessionQuery.refetch();
       return;
     }
-    const nextRefreshAt = now < zoomOpensAt
+    const nextRefreshAt = !session?.showZoomLinkImmediately && now < zoomOpensAt
       ? zoomOpensAt
       : session?.zoomUrl
         ? zoomEndsAt
@@ -654,7 +654,7 @@ function SessionPage() {
       void sessionQuery.refetch();
     }, Math.max(25, nextRefreshAt - now));
     return () => window.clearTimeout(timer);
-  }, [session?.zoomUrl, sessionQuery.refetch, zoomOpensAt, zoomEndsAt]);
+  }, [session?.showZoomLinkImmediately, session?.zoomUrl, sessionQuery.refetch, zoomOpensAt, zoomEndsAt]);
   const showZoomButton = Boolean(session && isZoomLinkVisible(session, zoomClock));
   const recordTime = useRecordViewingTime();
   const mutateRef = useRef(recordTime.mutate);
@@ -962,6 +962,7 @@ function AdminArea({ language }: { language: Language }) {
       venueAr: String(form.get('venueAr') || '').trim() || null,
       recordingUrl: String(form.get('recordingUrl') || '').trim() || null,
       zoomUrl: String(form.get('zoomUrl') || '').trim() || null,
+      showZoomLinkImmediately: form.get('showZoomLinkImmediately') === 'on',
       reminderCc: String(form.get('reminderCc') || '').trim() || null,
       reminderEnabled: form.get('reminderEnabled') === 'on',
       reminderLeadMinutes: Number(form.get('reminderLeadMinutes') || (editor !== 'new' ? editor?.reminderLeadMinutes ?? 1440 : 1440)) as Session['reminderLeadMinutes'],
@@ -1530,7 +1531,25 @@ function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Venue · English</span><input name="venueEn" defaultValue={session?.venueEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المكان · العربية</span><input name="venueAr" defaultValue={session?.venueAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
         </div>
-        <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط اجتماع Zoom (اختياري)' : 'Zoom meeting link (optional)'}</span><input type="url" name="zoomUrl" defaultValue={session?.zoomUrl || ''} maxLength={2048} placeholder="https://us02web.zoom.us/j/…" dir="ltr" className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-black" data-testid="input-session-zoom-url" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'يظهر زر الانضمام للمشاركين المعتمدين من المحافظة المطابقة قبل 5 دقائق من البداية وحتى نهاية الجلسة. يجب تحديد وقت الانتهاء؛ وإلا سيبقى الرابط مخفيًا. اتركه فارغًا لإزالة الرابط.' : 'The join button appears for approved participants in the matching governorate from 5 minutes before start until the scheduled end. An end time is required; without one, the link stays hidden. Leave blank to remove the link.'}</span></label>
+        <div className="space-y-3">
+          <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط اجتماع Zoom (اختياري)' : 'Zoom meeting link (optional)'}</span><input type="url" name="zoomUrl" defaultValue={session?.zoomUrl || ''} maxLength={2048} placeholder="https://us02web.zoom.us/j/…" dir="ltr" className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-black" data-testid="input-session-zoom-url" /></label>
+          <label className="flex items-start gap-3 rounded-xl border border-border bg-secondary/35 p-4 text-sm font-semibold">
+            <input type="checkbox" name="showZoomLinkImmediately" defaultChecked={session?.showZoomLinkImmediately ?? false} className="mt-0.5 h-4 w-4 accent-primary" data-testid="checkbox-show-zoom-link-immediately" />
+            <span>
+              {isAr ? 'إظهار رابط Zoom للمشاركين الآن' : 'Show the Zoom link to participants now'}
+              <span className="mt-1 block text-[10px] font-normal leading-5 text-muted-foreground">
+                {isAr
+                  ? 'يظهر الرابط للمشاركين المعتمدين من المحافظة المطابقة فور الحفظ، ويختفي عند انتهاء الجلسة. يلزم تحديد وقت انتهاء؛ وإلا يبقى مخفيًا.'
+                  : 'The link appears to approved participants in the matching governorate as soon as you save, and disappears when the session ends. An end time is required; otherwise it stays hidden.'}
+              </span>
+            </span>
+          </label>
+          <p className="text-[10px] leading-5 text-muted-foreground">
+            {isAr
+              ? 'عند إيقاف الخيار، يظهر الرابط تلقائيًا قبل 5 دقائق من البداية وحتى نهاية الجلسة.'
+              : 'When this option is off, the link appears automatically five minutes before the session and remains available until it ends.'}
+          </p>
+        </div>
         <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'رابط تسجيل Google Drive (اختياري)' : 'Google Drive recording URL (optional)'}</span><input type="url" name="recordingUrl" defaultValue={session?.recordingUrl || ''} placeholder="https://drive.google.com/file/d/…" className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /><span className="mt-1 block text-[10px] text-muted-foreground">{isAr ? 'تأكد من إتاحة الرابط للمشاركين.' : 'Make sure participants have permission to view the file.'}</span></label>
         <div className="flex justify-end gap-3 border-t border-border pt-5"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button disabled={pending} className="portal-button rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-save-session">{pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ الجلسة' : 'Save session')}</button></div>
       </form>

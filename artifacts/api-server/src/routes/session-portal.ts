@@ -888,6 +888,7 @@ function normalizeSession<T extends PortalSession>(
   return {
     ...session,
     reminderEmailGroupId: session.reminderEmailGroupId ?? null,
+    showZoomLinkImmediately: session.showZoomLinkImmediately ?? false,
     sessionDate,
     startTime:
       normalizeTime(session.startTime) ??
@@ -1265,6 +1266,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
         : null,
       recordingUrl,
       zoomUrl,
+      showZoomLinkImmediately: parsed.data.showZoomLinkImmediately ?? false,
       recordingPublishedAt: recordingUrl ? new Date() : null,
     })
     .returning();

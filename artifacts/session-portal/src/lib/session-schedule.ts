@@ -94,7 +94,11 @@ export function getZoomAvailabilityWindow(
 export function isZoomLinkVisible(session: Session, now = Date.now()): boolean {
   if (!session.zoomUrl) return false;
   const window = getZoomAvailabilityWindow(session);
-  return Boolean(window && now >= window.opensAt && now < window.endsAt);
+  return Boolean(
+    window &&
+      (session.showZoomLinkImmediately || now >= window.opensAt) &&
+      now < window.endsAt,
+  );
 }
 
 export function formatSessionSchedule(session: Session, language: "en" | "ar"): string {
