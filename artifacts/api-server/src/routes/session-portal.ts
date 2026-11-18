@@ -1999,6 +1999,7 @@ router.get(
         participantId: participantsTable.id,
         name: participantsTable.name,
         email: participantsTable.email,
+        governorate: participantsTable.governorate,
         watchedSeconds: sql<number>`coalesce(${viewingTable.watchedSeconds}, 0)`.mapWith(
           Number,
         ),

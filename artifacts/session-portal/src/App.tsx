@@ -721,6 +721,7 @@ function AdminArea({ language }: { language: Language }) {
   const [search, setSearch] = useState('');
   const [sessionGovernorateFilter, setSessionGovernorateFilter] = useState('');
   const [selectedAnalytics, setSelectedAnalytics] = useState<number | null>(null);
+  const [analyticsGovernorateFilter, setAnalyticsGovernorateFilter] = useState('');
   const [editor, setEditor] = useState<Session | 'new' | null>(null);
   const [announcement, setAnnouncement] = useState<{ session: Session; kind: 'reminder' | 'recording' } | null>(null);
   const [participantInvite, setParticipantInvite] = useState<{ person: Participant; resend: boolean } | null>(null);
@@ -785,6 +786,37 @@ function AdminArea({ language }: { language: Language }) {
       return governorate === sessionGovernorateFilter;
     });
   }, [allSessions, sessionGovernorateFilter]);
+  const analyticsGovernorates = useMemo(() => {
+    const governorates = new Map<string, string>();
+    for (const entry of analytics.data ?? []) {
+      const name = entry.governorate?.trim() ?? '';
+      if (name) governorates.set(name.toLocaleLowerCase(), name);
+    }
+    return [...governorates.entries()]
+      .map(([value, name]) => {
+        const location = sessionGovernorates.find((item) =>
+          [item.value, item.en.toLocaleLowerCase(), item.ar.toLocaleLowerCase()].includes(value),
+        );
+        return {
+          value,
+          label: language === 'ar' ? location?.ar ?? name : location?.en ?? name,
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [analytics.data, language, sessionGovernorates]);
+  const hasUnassignedAnalyticsGovernorate = (analytics.data ?? []).some(
+    (entry) => !entry.governorate?.trim(),
+  );
+  const filteredAnalytics = useMemo(() => {
+    const rows = analytics.data ?? [];
+    if (!analyticsGovernorateFilter) return rows;
+    if (analyticsGovernorateFilter === '__without_governorate__') {
+      return rows.filter((entry) => !entry.governorate?.trim());
+    }
+    return rows.filter(
+      (entry) => entry.governorate?.trim().toLocaleLowerCase() === analyticsGovernorateFilter,
+    );
+  }, [analytics.data, analyticsGovernorateFilter]);
   const existingScheduleKeys = new Set(allSessions.map(scheduleImportKey));
   const missingScheduleCount = workshopScheduleImport.filter((session) => !existingScheduleKeys.has(scheduleImportKey(session))).length;
   const filteredParticipants = allParticipants.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(search.toLowerCase()));
@@ -1011,10 +1043,20 @@ function AdminArea({ language }: { language: Language }) {
 
     {tab === 'analytics' && <section className="page-in pt-7">
       <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'نشاط المشاهدة' : 'Active viewing time'}</h2><p className="mt-1 max-w-xl text-xs leading-5 text-muted-foreground">{language === 'ar' ? 'وقت تقريبي لفتح صفحة التسجيل، وليس دليلًا على مشاهدة الفيديو.' : 'Approximate time with a recording page open, not proof of video playback.'}</p></div>
-        <select value={analyticsId || ''} onChange={(event) => setSelectedAnalytics(Number(event.target.value))} className="h-10 min-w-[220px] rounded-xl border border-input bg-card px-3 text-xs" aria-label={language === 'ar' ? 'اختر جلسة' : 'Choose a session'} data-testid="select-analytics-session">{allSessions.map((session) => <option key={session.id} value={session.id}>{language === 'ar' ? session.titleAr : session.titleEn}</option>)}</select></div>
-      {analytics.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل النشاط…' : 'Loading viewing activity…'} /> : analytics.isError ? <ErrorLine language={language} onRetry={() => void analytics.refetch()} /> : (analytics.data || []).length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا يوجد نشاط مسجّل لهذه الجلسة.' : 'No viewing activity has been recorded for this session.'} /> :
+        <div className="flex flex-wrap gap-3">
+          <label className="sr-only" htmlFor="analytics-session">{language === 'ar' ? 'اختر جلسة' : 'Choose a session'}</label>
+          <select id="analytics-session" value={analyticsId || ''} onChange={(event) => { setSelectedAnalytics(Number(event.target.value)); setAnalyticsGovernorateFilter(''); }} className="h-10 min-w-[220px] rounded-xl border border-input bg-card px-3 text-xs" data-testid="select-analytics-session">{allSessions.map((session) => <option key={session.id} value={session.id}>{language === 'ar' ? session.titleAr : session.titleEn}</option>)}</select>
+          <label className="sr-only" htmlFor="analytics-governorate">{language === 'ar' ? 'تصفية النشاط حسب المحافظة' : 'Filter viewing activity by governorate'}</label>
+          <select id="analytics-governorate" value={analyticsGovernorateFilter} onChange={(event) => setAnalyticsGovernorateFilter(event.target.value)} className="h-10 min-w-[190px] rounded-xl border border-input bg-card px-3 text-xs" data-testid="select-analytics-governorate">
+            <option value="">{language === 'ar' ? 'كل المحافظات' : 'All governorates'}</option>
+            {analyticsGovernorates.map((governorate) => <option key={governorate.value} value={governorate.value}>{governorate.label}</option>)}
+            {hasUnassignedAnalyticsGovernorate && <option value="__without_governorate__">{language === 'ar' ? 'بلا محافظة' : 'No governorate'}</option>}
+          </select>
+        </div>
+      </div>
+      {analytics.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل النشاط…' : 'Loading viewing activity…'} /> : analytics.isError ? <ErrorLine language={language} onRetry={() => void analytics.refetch()} /> : (analytics.data || []).length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا يوجد نشاط مسجّل لهذه الجلسة.' : 'No viewing activity has been recorded for this session.'} /> : filteredAnalytics.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا يوجد نشاط لهذه المحافظة.' : 'No viewing activity for this governorate.'} /> :
         <div className="overflow-hidden rounded-2xl border border-border bg-card"><div className="hidden grid-cols-[1.2fr_1.5fr_.8fr_1fr] gap-4 bg-secondary/60 px-5 py-3 text-[10px] font-semibold uppercase tracking-[.13em] text-muted-foreground sm:grid"><span>{language === 'ar' ? 'المشارك' : 'Participant'}</span><span>{language === 'ar' ? 'البريد الإلكتروني' : 'Email'}</span><span>{language === 'ar' ? 'وقت نشط تقريبي' : 'Approx. active time'}</span><span>{language === 'ar' ? 'آخر نشاط' : 'Last active'}</span></div>
-          {analytics.data?.map((entry) => <div key={entry.participantId} className="grid gap-2 border-t border-border px-5 py-4 first:border-0 sm:grid-cols-[1.2fr_1.5fr_.8fr_1fr] sm:items-center sm:gap-4" data-testid={`row-viewing-${entry.participantId}`}><span className="text-sm font-semibold">{entry.name}</span><span className="text-xs text-muted-foreground">{entry.email}</span><span className="font-mono text-xs text-primary">{Math.floor(entry.watchedSeconds / 60)}m {entry.watchedSeconds % 60}s</span><span className="text-xs text-muted-foreground">{entry.lastWatchedAt ? formatDate(entry.lastWatchedAt, language) : '—'}</span></div>)}
+          {filteredAnalytics.map((entry) => <div key={entry.participantId} className="grid gap-2 border-t border-border px-5 py-4 first:border-0 sm:grid-cols-[1.2fr_1.5fr_.8fr_1fr] sm:items-center sm:gap-4" data-testid={`row-viewing-${entry.participantId}`}><span className="text-sm font-semibold">{entry.name}</span><span className="text-xs text-muted-foreground">{entry.email}</span><span className="font-mono text-xs text-primary">{Math.floor(entry.watchedSeconds / 60)}m {entry.watchedSeconds % 60}s</span><span className="text-xs text-muted-foreground">{entry.lastWatchedAt ? formatDate(entry.lastWatchedAt, language) : '—'}</span></div>)}
         </div>}
     </section>}
 

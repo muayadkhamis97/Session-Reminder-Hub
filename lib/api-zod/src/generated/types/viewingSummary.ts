@@ -10,6 +10,8 @@ export interface ViewingSummary {
   participantId: number;
   name: string;
   email: string;
+  /** @nullable */
+  governorate: string | null;
   watchedSeconds: number;
   /** @nullable */
   lastWatchedAt: Date | null;

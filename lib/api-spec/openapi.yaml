@@ -1058,9 +1058,10 @@ components:
         participantId: { type: integer }
         name: { type: string }
         email: { type: string, format: email }
+        governorate: { type: ["string", "null"] }
         watchedSeconds: { type: integer }
         lastWatchedAt: { type: ["string", "null"], format: date-time }
-      required: [participantId, name, email, watchedSeconds, lastWatchedAt]
+      required: [participantId, name, email, governorate, watchedSeconds, lastWatchedAt]
     AdminOverview:
       type: object
       properties:

@@ -509,6 +509,7 @@ export const GetSessionAnalyticsResponseItem = zod.object({
   "participantId": zod.number().int(),
   "name": zod.string(),
   "email": zod.string().email(),
+  "governorate": zod.string().nullable(),
   "watchedSeconds": zod.number().int(),
   "lastWatchedAt": zod.coerce.date().nullable()
 })
