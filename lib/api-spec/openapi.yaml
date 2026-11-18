@@ -483,6 +483,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/GmailConnectionStatus"
+  /admin/shared-cc:
+    get:
+      operationId: getAdminSharedCc
+      tags: [admin]
+      summary: Get the shared CC recipient list
+      responses:
+        "200":
+          description: Shared CC recipient list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedCcList"
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+    put:
+      operationId: updateAdminSharedCc
+      tags: [admin]
+      summary: Save the shared CC recipient list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCcListInput"
+      responses:
+        "200":
+          description: Updated shared CC recipient list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedCcList"
+        "400":
+          description: Invalid CC recipients
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
   /admin/gmail/connect:
     get:
       operationId: connectAdminGmail
@@ -1099,6 +1138,16 @@ components:
         connected: { type: boolean }
         mailboxEmail: { type: ["string", "null"], format: email }
       required: [configured, connected, mailboxEmail]
+    SharedCcList:
+      type: object
+      properties:
+        cc: { type: string, maxLength: 2000 }
+      required: [cc]
+    SharedCcListInput:
+      type: object
+      properties:
+        cc: { type: string, maxLength: 2000 }
+      required: [cc]
     AdminAccessEntry:
       type: object
       properties:

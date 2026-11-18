@@ -65,6 +65,8 @@ export * from './sessionReminderStatusLeadMinutes';
 export * from './sessionUpdate';
 export * from './sessionUpdateDeliveryType';
 export * from './sessionUpdateReminderLeadMinutes';
+export * from './sharedCcList';
+export * from './sharedCcListInput';
 export * from './viewingSummary';
 export * from './viewingTimeInput';
 export * from './viewingTimeResult';

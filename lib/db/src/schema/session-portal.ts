@@ -150,6 +150,18 @@ export const gmailOAuthStatesTable = pgTable("portal_gmail_oauth_states", {
     .defaultNow(),
 });
 
+export const portalAdminEmailSettingsTable = pgTable(
+  "portal_admin_email_settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    sharedCc: text("shared_cc").notNull().default(""),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+);
+
 export const portalAdminAccessTable = pgTable(
   "portal_admin_access",
   {

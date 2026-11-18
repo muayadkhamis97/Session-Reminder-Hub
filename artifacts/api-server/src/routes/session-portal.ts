@@ -21,6 +21,7 @@ import {
   GetAdminOverviewResponse,
   GetAdminSessionAnnouncementRecipientCountQueryParams,
   GetAdminSessionAnnouncementRecipientCountResponse,
+  GetAdminSharedCcResponse,
   ListAdminReminderFailuresResponse,
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
@@ -48,6 +49,8 @@ import {
   UpdateSessionResponse,
   RetryPortalAdminInvitationBody,
   RetryPortalAdminInvitationResponse,
+  UpdateAdminSharedCcBody,
+  UpdateAdminSharedCcResponse,
   ResendParticipantVerificationBody,
   ResendParticipantVerificationResponse,
 } from "@workspace/api-zod";
@@ -59,6 +62,7 @@ import {
   gmailConnectionsTable,
   gmailOAuthStatesTable,
   portalAdminAccessTable,
+  portalAdminEmailSettingsTable,
   participantsTable,
   reminderDeliveriesTable,
   type Session as PortalSession,
@@ -973,6 +977,42 @@ router.get("/admin/gmail/status", requireAdmin, async (_req, res): Promise<void>
     connected: Boolean(connection),
     mailboxEmail: connection?.mailboxEmail ?? null,
   });
+});
+
+router.get("/admin/shared-cc", requireAdmin, async (_req, res): Promise<void> => {
+  const [settings] = await db
+    .select({ cc: portalAdminEmailSettingsTable.sharedCc })
+    .from(portalAdminEmailSettingsTable)
+    .limit(1);
+  res.json(GetAdminSharedCcResponse.parse({ cc: settings?.cc ?? "" }));
+});
+
+router.put("/admin/shared-cc", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = UpdateAdminSharedCcBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  let sharedCc: string;
+  try {
+    sharedCc = formatCcRecipients(parsed.data.cc) ?? "";
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : "Invalid CC address.",
+    });
+    return;
+  }
+
+  const [settings] = await db
+    .insert(portalAdminEmailSettingsTable)
+    .values({ sharedCc })
+    .onConflictDoUpdate({
+      target: portalAdminEmailSettingsTable.id,
+      set: { sharedCc, updatedAt: new Date() },
+    })
+    .returning({ cc: portalAdminEmailSettingsTable.sharedCc });
+  res.json(UpdateAdminSharedCcResponse.parse({ cc: settings.cc }));
 });
 
 router.get("/admin/gmail/connect", requireAdmin, async (req, res): Promise<void> => {

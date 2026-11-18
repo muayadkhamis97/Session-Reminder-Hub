@@ -202,7 +202,7 @@ function getBulkCandidates(input: string): Array<{ row: number; email: string }>
   return candidates;
 }
 
-export function AdminEmailGroups({ language }: { language: Language }) {
+export function AdminEmailGroups({ language, sharedCc }: { language: Language; sharedCc: string }) {
   const t = text[language];
   const isAr = language === 'ar';
   const client = useQueryClient();
@@ -620,7 +620,7 @@ export function AdminEmailGroups({ language }: { language: Language }) {
                 <label className="block"><span className="mb-1.5 block text-xs font-semibold">{t.message}</span><textarea value={body} maxLength={20000} onChange={(event) => setBody(event.target.value)} rows={7} className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-3 text-sm leading-6 placeholder:text-muted-foreground/70" data-testid="textarea-email-group-message" /></label>
                 <div className="flex flex-col justify-between gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
                   <p className="text-[11px] leading-5 text-muted-foreground">{members.length ? t.recipients : t.emptySend}</p>
-                  <button className={buttonClass} disabled={!gmail.data?.connected || detail.isLoading || detail.isError || !members.length || !subject.trim() || !body.trim() || sendGroup.isPending} onClick={() => { setSendResult(null); setConfirmSend(true); }} data-testid="button-review-send-email-group">
+                  <button className={buttonClass} disabled={!gmail.data?.connected || detail.isLoading || detail.isError || !members.length || !subject.trim() || !body.trim() || sendGroup.isPending} onClick={() => { setCc(sharedCc); setCcError(''); setSendResult(null); setConfirmSend(true); }} data-testid="button-review-send-email-group">
                     <Send size={14} />{t.send}
                   </button>
                 </div>

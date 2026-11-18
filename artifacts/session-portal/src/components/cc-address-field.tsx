@@ -8,7 +8,7 @@ export function isValidCcInput(value: string): boolean {
 }
 
 export function CcAddressField({
-  value, onChange, language, testId, className = '', disabled = false, name = 'cc',
+  value, onChange, language, testId, className = '', disabled = false, name = 'cc', maxLength,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -17,11 +17,12 @@ export function CcAddressField({
   className?: string;
   disabled?: boolean;
   name?: string;
+  maxLength?: number;
 }) {
   const isAr = language === 'ar';
   return <label className={`block ${className}`}>
     <span className="mb-1.5 block text-xs font-medium">{isAr ? 'نسخة إلى (اختياري)' : 'CC (optional)'}</span>
-    <input type="text" name={name} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}
+    <input type="text" name={name} value={value} disabled={disabled} maxLength={maxLength} onChange={(event) => onChange(event.target.value)}
       placeholder={isAr ? 'name@example.com، other@example.com' : 'name@example.com, other@example.com'}
       dir="ltr" className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm text-black"
       aria-describedby={`${testId}-help`} data-testid={testId} />

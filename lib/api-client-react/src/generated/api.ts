@@ -64,6 +64,8 @@ import type {
   SessionInput,
   SessionReminderStatus,
   SessionUpdate,
+  SharedCcList,
+  SharedCcListInput,
   ViewingSummary,
   ViewingTimeInput,
   ViewingTimeResult,
@@ -2383,6 +2385,195 @@ export function useGetAdminGmailStatus<TData = Awaited<ReturnType<typeof getAdmi
 
 
 
+
+export const getGetAdminSharedCcUrl = () => {
+
+
+
+
+  return `/api/admin/shared-cc`
+}
+
+/**
+ * @summary Get the shared CC recipient list
+ */
+export const getAdminSharedCc = async ( options?: Parameters<typeof customFetch>[1]): Promise<SharedCcList> => {
+
+  return customFetch<SharedCcList>(getGetAdminSharedCcUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminSharedCcQueryKey = () => {
+    return [
+    `/api/admin/shared-cc`
+    ] as const;
+    }
+
+
+export const getGetAdminSharedCcQueryOptions = <TData = Awaited<ReturnType<typeof getAdminSharedCc>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSharedCc>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminSharedCcQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminSharedCc>>> = ({ signal }) => getAdminSharedCc({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminSharedCc>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminSharedCcQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminSharedCc>>>
+export type GetAdminSharedCcQueryError = ErrorType<void>
+
+
+export function useGetAdminSharedCc<TData = Awaited<ReturnType<typeof getAdminSharedCc>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSharedCc>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSharedCc>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSharedCc>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminSharedCc<TData = Awaited<ReturnType<typeof getAdminSharedCc>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSharedCc>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminSharedCc>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminSharedCc>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminSharedCc<TData = Awaited<ReturnType<typeof getAdminSharedCc>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSharedCc>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the shared CC recipient list
+ */
+
+export function useGetAdminSharedCc<TData = Awaited<ReturnType<typeof getAdminSharedCc>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminSharedCc>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminSharedCcQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAdminSharedCcUrl = () => {
+
+
+
+
+  return `/api/admin/shared-cc`
+}
+
+/**
+ * @summary Save the shared CC recipient list
+ */
+export const updateAdminSharedCc = async (sharedCcListInput: SharedCcListInput, options?: Parameters<typeof customFetch>[1]): Promise<SharedCcList> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SharedCcList>(getUpdateAdminSharedCcUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sharedCcListInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminSharedCcMutationKey = () => ['updateAdminSharedCc'] as const;
+
+export const getUpdateAdminSharedCcMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSharedCc>>, TError,UpdateAdminSharedCcMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminSharedCc>>, TError,UpdateAdminSharedCcMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminSharedCcMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminSharedCc>>, UpdateAdminSharedCcMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAdminSharedCc(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminSharedCcMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminSharedCc>>>
+    export type UpdateAdminSharedCcMutationBody = BodyType<SharedCcListInput>
+    export type UpdateAdminSharedCcMutationError = ErrorType<void>
+    export type UpdateAdminSharedCcMutationVariables = {data: BodyType<SharedCcListInput>}
+
+    /**
+ * @summary Save the shared CC recipient list
+ */
+export const useUpdateAdminSharedCc = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminSharedCc>>, TError,UpdateAdminSharedCcMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminSharedCc>>,
+        TError,
+        UpdateAdminSharedCcMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminSharedCcMutationOptions(options), queryClient);
+    }
 
 export const getConnectAdminGmailUrl = () => {
 

@@ -446,6 +446,16 @@ export interface GmailConnectionStatus {
   mailboxEmail: string | null;
 }
 
+export interface SharedCcList {
+  /** @maxLength 2000 */
+  cc: string;
+}
+
+export interface SharedCcListInput {
+  /** @maxLength 2000 */
+  cc: string;
+}
+
 export type AdminAccessEntryStatus = typeof AdminAccessEntryStatus[keyof typeof AdminAccessEntryStatus];
 
 

@@ -634,6 +634,38 @@ export const GetAdminGmailStatusResponse = zod.object({
 
 
 /**
+ * @summary Get the shared CC recipient list
+ */
+export const getAdminSharedCcResponseCcMax = 2000;
+
+
+
+export const GetAdminSharedCcResponse = zod.object({
+  "cc": zod.string().max(getAdminSharedCcResponseCcMax)
+})
+
+
+/**
+ * @summary Save the shared CC recipient list
+ */
+export const updateAdminSharedCcBodyCcMax = 2000;
+
+
+
+export const UpdateAdminSharedCcBody = zod.object({
+  "cc": zod.string().max(updateAdminSharedCcBodyCcMax)
+})
+
+export const updateAdminSharedCcResponseCcMax = 2000;
+
+
+
+export const UpdateAdminSharedCcResponse = zod.object({
+  "cc": zod.string().max(updateAdminSharedCcResponseCcMax)
+})
+
+
+/**
  * @summary Begin Google authorization for portal email
  */
 export const ConnectAdminGmailResponse = zod.void()
