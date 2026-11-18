@@ -325,14 +325,16 @@ describe("session announcement recipient count", () => {
     ]);
   });
 
-  it("returns the latest saved results for each announcement kind", async () => {
+  it("returns saved results for all announcement sends newest first", async () => {
     mocks.state.selectResults = [
       [{ id: 12 }],
       [
+        { id: 9, sessionId: 12, kind: "recording", createdAt: new Date("2026-11-18T12:00:00.000Z") },
         { id: 8, sessionId: 12, kind: "recording", createdAt: new Date("2026-11-18T10:00:00.000Z") },
         { id: 7, sessionId: 12, kind: "reminder", createdAt: new Date("2026-11-17T10:00:00.000Z") },
       ],
       [
+        { sendId: 9, participantId: 2, name: "Another participant", email: "another@example.com", status: "failed", errorMessage: "Mailbox rejected the message." },
         { sendId: 8, participantId: null, name: null, email: "manual@example.com", status: "sent", errorMessage: null },
         { sendId: 7, participantId: 1, name: "Eligible participant", email: "eligible@example.com", status: "failed", errorMessage: "Gmail could not send this announcement." },
       ],
@@ -342,6 +344,21 @@ describe("session announcement recipient count", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual([
+      {
+        sendId: 9,
+        kind: "recording",
+        sentAt: "2026-11-18T12:00:00.000Z",
+        sent: 0,
+        failed: 1,
+        pending: 0,
+        deliveries: [{
+          participantId: 2,
+          name: "Another participant",
+          email: "another@example.com",
+          status: "failed",
+          failureReason: "Mailbox rejected the message.",
+        }],
+      },
       {
         sendId: 8,
         kind: "recording",

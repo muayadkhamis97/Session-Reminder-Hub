@@ -2328,12 +2328,7 @@ router.get(
         desc(announcementSendsTable.createdAt),
         desc(announcementSendsTable.id),
       );
-    const latestByKind = new Map<string, (typeof sends)[number]>();
-    for (const send of sends) {
-      if (!latestByKind.has(send.kind)) latestByKind.set(send.kind, send);
-    }
-    const latestSends = [...latestByKind.values()];
-    if (latestSends.length === 0) {
+    if (sends.length === 0) {
       res.json(GetAdminSessionAnnouncementStatusResponse.parse([]));
       return;
     }
@@ -2343,7 +2338,7 @@ router.get(
       .from(announcementDeliveriesTable)
       .where(inArray(
         announcementDeliveriesTable.sendId,
-        latestSends.map((send) => send.id),
+        sends.map((send) => send.id),
       ))
       .orderBy(asc(announcementDeliveriesTable.id));
     const deliveriesBySend = new Map<number, typeof deliveryRows>();
@@ -2353,7 +2348,7 @@ router.get(
       deliveriesBySend.set(row.sendId, rows);
     }
 
-    const results = latestSends.map((send) => {
+    const results = sends.map((send) => {
       const deliveries = (deliveriesBySend.get(send.id) ?? []).map((row) => ({
         participantId: row.participantId,
         name: row.name,

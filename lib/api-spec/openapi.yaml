@@ -463,10 +463,10 @@ paths:
     get:
       operationId: getAdminSessionAnnouncementStatus
       tags: [admin]
-      summary: Get the latest announcement delivery status for a session
+      summary: Get announcement delivery history for a session
       responses:
         "200":
-          description: Latest reminder and recording announcement delivery results
+          description: All reminder and recording announcement results, newest first
           content:
             application/json:
               schema:

@@ -2206,7 +2206,7 @@ export const getGetAdminSessionAnnouncementStatusUrl = (id: number,) => {
 }
 
 /**
- * @summary Get the latest announcement delivery status for a session
+ * @summary Get announcement delivery history for a session
  */
 export const getAdminSessionAnnouncementStatus = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<AnnouncementResult[]> => {
 
@@ -2277,7 +2277,7 @@ export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Get the latest announcement delivery status for a session
+ * @summary Get announcement delivery history for a session
  */
 
 export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<typeof getAdminSessionAnnouncementStatus>>, TError = ErrorType<void>>(

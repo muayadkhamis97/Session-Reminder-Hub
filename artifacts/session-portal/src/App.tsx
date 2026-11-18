@@ -1564,6 +1564,7 @@ function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
   onToggle: () => void;
 }) {
   const isAr = language === 'ar';
+  const [showPreviousSends, setShowPreviousSends] = useState(false);
   const status = useGetAdminSessionAnnouncementStatus(session.id, {
     query: {
       queryKey: getGetAdminSessionAnnouncementStatusQueryKey(session.id),
@@ -1581,6 +1582,40 @@ function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
     sent: 'bg-emerald-50 text-emerald-700',
     failed: 'bg-red-50 text-red-700',
   };
+  const latestByKind = new Map<AnnouncementResult['kind'], AnnouncementResult>();
+  for (const send of status.data ?? []) {
+    if (!latestByKind.has(send.kind)) latestByKind.set(send.kind, send);
+  }
+  const latestSends = [...latestByKind.values()];
+  const previousSends = (status.data ?? []).filter(
+    (send) => latestByKind.get(send.kind)?.sendId !== send.sendId,
+  );
+  const renderSend = (send: AnnouncementResult, isLatest: boolean) =>
+    <section key={send.sendId} className={`rounded-xl border p-3 ${isLatest ? 'border-primary/30 bg-card' : 'border-border bg-background/70'}`} data-testid={`announcement-send-${send.sendId}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[.1em]">{send.kind === 'reminder' ? (isAr ? 'تذكير' : 'Reminder') : (isAr ? 'إعلان التسجيل' : 'Recording announcement')}</p>
+          <p className="mt-0.5 text-[10px] text-muted-foreground">{formatDate(String(send.sentAt), language)}</p>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {isLatest && <span className="rounded-full bg-primary/10 px-2 py-1 text-[9px] font-semibold text-primary">{isAr ? 'الأحدث' : 'Latest'}</span>}
+          <span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-semibold text-emerald-700">{isAr ? `تم الإرسال: ${send.sent}` : `Sent: ${send.sent}`}</span>
+          <span className="rounded-full bg-red-50 px-2 py-1 text-[9px] font-semibold text-red-700">{isAr ? `فشل: ${send.failed}` : `Failed: ${send.failed}`}</span>
+          {send.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-semibold text-amber-800">{isAr ? `قيد الإرسال: ${send.pending}` : `Pending: ${send.pending}`}</span>}
+        </div>
+      </div>
+      {send.deliveries.length > 0
+        ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto border-t border-border pt-2" data-testid={`announcement-recipient-list-${send.sendId}`}>
+            {send.deliveries.map((delivery, index) => <li key={`${delivery.email}-${index}`} className="flex items-start justify-between gap-3 text-[10px]">
+              <div className="min-w-0">
+                <p className="truncate text-muted-foreground">{delivery.name || delivery.email}{delivery.name ? ` · ${delivery.email}` : ''}</p>
+                {delivery.status === 'failed' && delivery.failureReason && <p className="mt-0.5 text-red-700">{delivery.failureReason}</p>}
+              </div>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${statusStyle[delivery.status]}`}>{statusLabel(delivery.status)}</span>
+            </li>)}
+          </ul>
+        : <p className="mt-2 border-t border-border pt-2 text-[10px] text-muted-foreground">{isAr ? 'لم يكن هناك مستلمون.' : 'There were no recipients.'}</p>}
+    </section>;
   return <div className="mt-3">
     <button
       type="button"
@@ -1600,30 +1635,27 @@ function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
           ? <div className="flex items-center gap-2 text-[10px] text-destructive"><span>{isAr ? 'تعذّر تحميل نتائج الإعلانات.' : 'Announcement results could not be loaded.'}</span><button type="button" onClick={() => void status.refetch()} className="font-semibold underline">{isAr ? 'إعادة المحاولة' : 'Retry'}</button></div>
           : !status.data?.length
             ? <p className="text-[10px] text-muted-foreground">{isAr ? 'لم تُرسل إعلانات لهذه الجلسة بعد.' : 'No announcements have been sent for this session yet.'}</p>
-            : status.data.map((send) => <section key={send.sendId} className="rounded-xl border border-border bg-background/70 p-3" data-testid={`announcement-send-${send.sendId}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[.1em]">{send.kind === 'reminder' ? (isAr ? 'تذكير' : 'Reminder') : (isAr ? 'إعلان التسجيل' : 'Recording announcement')}</p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">{formatDate(String(send.sentAt), language)}</p>
+            : <div className="space-y-3">
+                <div className="space-y-2" data-testid={`latest-announcement-sends-${session.id}`}>
+                  <p className="text-[10px] font-semibold text-muted-foreground">{isAr ? 'أحدث الإرسالات' : 'Latest sends'}</p>
+                  {latestSends.map((send) => renderSend(send, true))}
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  <span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-semibold text-emerald-700">{isAr ? `تم الإرسال: ${send.sent}` : `Sent: ${send.sent}`}</span>
-                  <span className="rounded-full bg-red-50 px-2 py-1 text-[9px] font-semibold text-red-700">{isAr ? `فشل: ${send.failed}` : `Failed: ${send.failed}`}</span>
-                  {send.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-semibold text-amber-800">{isAr ? `قيد الإرسال: ${send.pending}` : `Pending: ${send.pending}`}</span>}
-                </div>
-              </div>
-              {send.deliveries.length > 0
-                ? <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto border-t border-border pt-2" data-testid={`announcement-recipient-list-${send.sendId}`}>
-                    {send.deliveries.map((delivery, index) => <li key={`${delivery.email}-${index}`} className="flex items-start justify-between gap-3 text-[10px]">
-                      <div className="min-w-0">
-                        <p className="truncate text-muted-foreground">{delivery.name || delivery.email}{delivery.name ? ` · ${delivery.email}` : ''}</p>
-                        {delivery.status === 'failed' && delivery.failureReason && <p className="mt-0.5 text-red-700">{delivery.failureReason}</p>}
-                      </div>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${statusStyle[delivery.status]}`}>{statusLabel(delivery.status)}</span>
-                    </li>)}
-                  </ul>
-                : <p className="mt-2 border-t border-border pt-2 text-[10px] text-muted-foreground">{isAr ? 'لم يكن هناك مستلمون.' : 'There were no recipients.'}</p>}
-            </section>)}
+                {previousSends.length > 0 && <div>
+                  <button
+                    type="button"
+                    aria-expanded={showPreviousSends}
+                    onClick={() => setShowPreviousSends((current) => !current)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-semibold text-muted-foreground hover:bg-secondary"
+                    data-testid={`button-previous-announcement-sends-${session.id}`}
+                  >
+                    {isAr ? `الإرسالات السابقة (${previousSends.length})` : `Previous sends (${previousSends.length})`}
+                    <ChevronRight size={12} className={showPreviousSends ? 'rotate-90' : ''} />
+                  </button>
+                  {showPreviousSends && <div className="mt-2 space-y-2" data-testid={`previous-announcement-sends-${session.id}`}>
+                    {previousSends.map((send) => renderSend(send, false))}
+                  </div>}
+                </div>}
+              </div>}
     </div>}
   </div>;
 }

@@ -618,7 +618,7 @@ export const RetryAdminSessionRemindersResponse = zod.object({
 
 
 /**
- * @summary Get the latest announcement delivery status for a session
+ * @summary Get announcement delivery history for a session
  */
 export const GetAdminSessionAnnouncementStatusParams = zod.object({
   "id": zod.coerce.number().int()
