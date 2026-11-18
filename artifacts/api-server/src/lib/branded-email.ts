@@ -90,7 +90,7 @@ export function buildBrandedEmailHtml(
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate;border-spacing:0;background:#FFFFFF;border:1px solid #E7E4E1;border-radius:14px;overflow:hidden;">
             <tr>
               <td align="center" style="background:${BRAND_RED};padding:24px 30px 22px;text-align:center;">
-                <img src="cid:${LOGO_CONTENT_ID}" width="40" height="56" alt="Jusoor" style="display:block;width:40px;height:56px;margin:0 auto 12px;border:0;">
+                <img src="cid:${LOGO_CONTENT_ID}" width="34" height="58" alt="Jusoor" style="display:block;width:34px;height:58px;margin:0 auto 12px;border:0;object-fit:contain;">
                 <div style="color:#FFFFFF;font-size:20px;font-weight:700;line-height:1.35;">${PORTAL_BRAND_NAME_EN}</div>
                 <div dir="rtl" style="margin-top:5px;color:#FFFFFF;font-size:15px;line-height:1.6;">${PORTAL_BRAND_NAME_AR}</div>
               </td>
