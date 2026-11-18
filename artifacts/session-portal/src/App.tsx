@@ -1078,7 +1078,7 @@ function AdminArea({ language }: { language: Language }) {
               <span className="text-sm font-semibold">{person.name}</span>
               <a href={`mailto:${person.email}`} className="text-xs text-primary no-underline hover:underline">{person.email}</a>
               <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${pending ? 'bg-[#fff1f2] text-primary' : active ? 'bg-secondary text-foreground' : 'bg-amber-50 text-amber-800'}`} data-testid={`status-participant-${person.id}`}>{statusLabel}</span>
-              <ParticipantGovernorate person={person} sessions={allSessions} language={language} />
+              <ParticipantGovernorate person={person} language={language} />
               <div className="flex flex-wrap items-center gap-2">
               {pending || (person.approvalStatus === 'approved' && !active) ? <button type="button" onClick={() => setParticipantInvite({ person, resend: !pending })} disabled={approveParticipant.isPending || !person.governorate} title={!person.governorate ? (language === 'ar' ? 'اختر المحافظة أولاً' : 'Choose a governorate first') : undefined} className="inline-flex w-fit items-center gap-2 rounded-lg bg-primary px-3 py-2 text-[11px] font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50" data-testid={`${pending ? 'button-approve-participant' : 'button-resend-participant-link'}-${person.id}`}>
                 <Send size={13} />{approveParticipant.isPending ? (language === 'ar' ? 'جارٍ الإرسال…' : 'Sending…') : pending ? (language === 'ar' ? 'موافقة وإرسال الرابط' : 'Approve & send link') : (language === 'ar' ? 'إعادة إرسال الرابط' : 'Send link again')}
