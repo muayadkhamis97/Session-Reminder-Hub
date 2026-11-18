@@ -4045,6 +4045,80 @@ export function useGetAdminEmailGroupSend<TData = Awaited<ReturnType<typeof getA
 
 
 
+export const getRetryAdminEmailGroupSendUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/email-group-sends/${id}/retry`
+}
+
+/**
+ * @summary Retry failed recipients from a group email send
+ */
+export const retryAdminEmailGroupSend = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<EmailGroupSendResult> => {
+
+  return customFetch<EmailGroupSendResult>(getRetryAdminEmailGroupSendUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRetryAdminEmailGroupSendMutationKey = () => ['retryAdminEmailGroupSend'] as const;
+
+export const getRetryAdminEmailGroupSendMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryAdminEmailGroupSend>>, TError,RetryAdminEmailGroupSendMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryAdminEmailGroupSend>>, TError,RetryAdminEmailGroupSendMutationVariables, TContext> => {
+
+const mutationKey = getRetryAdminEmailGroupSendMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryAdminEmailGroupSend>>, RetryAdminEmailGroupSendMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  retryAdminEmailGroupSend(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryAdminEmailGroupSendMutationResult = NonNullable<Awaited<ReturnType<typeof retryAdminEmailGroupSend>>>
+
+    export type RetryAdminEmailGroupSendMutationError = ErrorType<void>
+    export type RetryAdminEmailGroupSendMutationVariables = {id: number}
+
+    /**
+ * @summary Retry failed recipients from a group email send
+ */
+export const useRetryAdminEmailGroupSend = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryAdminEmailGroupSend>>, TError,RetryAdminEmailGroupSendMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryAdminEmailGroupSend>>,
+        TError,
+        RetryAdminEmailGroupSendMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryAdminEmailGroupSendMutationOptions(options), queryClient);
+    }
+
 export const getRetryPortalAdminInvitationUrl = () => {
 
 

@@ -13,6 +13,8 @@ export interface EmailGroupSendDetails {
   groupId: number | null;
   groupName: string;
   subject: string;
+  /** @nullable */
+  body: string | null;
   sentAt: Date;
   total: number;
   sent: number;

@@ -81,6 +81,8 @@ export const emailGroupSendsTable = pgTable(
     groupId: integer("group_id"),
     groupName: text("group_name").notNull(),
     subject: text("subject").notNull(),
+    body: text("body"),
+    cc: text("cc").notNull().default(""),
     total: integer("total").notNull(),
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -951,11 +951,31 @@ export const GetAdminEmailGroupSendResponse = zod.object({
   "groupId": zod.number().int().nullable(),
   "groupName": zod.string(),
   "subject": zod.string(),
+  "body": zod.string().nullable(),
   "sentAt": zod.coerce.date(),
   "total": zod.number().int(),
   "sent": zod.number().int(),
   "failed": zod.number().int(),
   "pending": zod.number().int(),
+  "recipients": zod.array(zod.object({
+  "email": zod.string().email(),
+  "status": zod.enum(['pending', 'sent', 'failed'])
+}))
+})
+
+
+/**
+ * @summary Retry failed recipients from a group email send
+ */
+export const RetryAdminEmailGroupSendParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const RetryAdminEmailGroupSendResponse = zod.object({
+  "sendId": zod.number().int(),
+  "total": zod.number().int(),
+  "sent": zod.number().int(),
+  "failed": zod.number().int(),
   "recipients": zod.array(zod.object({
   "email": zod.string().email(),
   "status": zod.enum(['pending', 'sent', 'failed'])

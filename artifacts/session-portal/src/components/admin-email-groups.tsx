@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, Check, ChevronRight, History, Mail, Plus, Search, Send, Trash2, Users, X,
+  AlertTriangle, Check, ChevronRight, History, Mail, Plus, RotateCcw, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
 import {
   getGetAdminEmailGroupSendQueryKey,
@@ -21,6 +21,7 @@ import {
   useListAdminEmailGroups,
   useListParticipants,
   useRemoveAdminEmailGroupMember,
+  useRetryAdminEmailGroupSend,
   useSendAdminEmailGroup,
   useUpdateAdminEmailGroup,
   type EmailGroupMember,
@@ -47,6 +48,8 @@ type Copy = {
   history: string; historyIntro: string; noHistory: string; historyLoadError: string;
   historyDetails: string; historyClose: string; statusSent: string; statusFailed: string;
   statusPending: string; historyGroup: string; historyDate: string;
+  retryFailedGroup: string; retryingGroup: string; retryUnavailable: string;
+  retryGroupResult: (sent: number, failed: number) => string; retryGroupError: string;
   bulkTitle: string; bulkHelp: string; bulkInputLabel: string; bulkPlaceholder: string;
   bulkUpload: string; bulkReview: string; bulkAdd: string; bulkClear: string;
   bulkNew: string; bulkRegistered: string; bulkExisting: string; bulkRepeated: string;
@@ -83,6 +86,10 @@ const text: Record<Language, Copy> = {
     noHistory: 'No group emails have been sent yet.', historyLoadError: 'We could not load send history.',
     historyDetails: 'Recipient outcomes', historyClose: 'Hide recipients', statusSent: 'Sent',
     statusFailed: 'Failed', statusPending: 'Pending', historyGroup: 'Group', historyDate: 'Sent',
+    retryFailedGroup: 'Retry failed recipients', retryingGroup: 'Retrying failed recipients…',
+    retryUnavailable: 'This older send has no saved message content, so it cannot be retried.',
+    retryGroupResult: (sent, failed) => `Retry complete: ${sent} sent, ${failed} still failed.`,
+    retryGroupError: 'Could not retry failed recipients. Please try again.',
     bulkTitle: 'Add many recipients', bulkHelp: 'Paste email addresses or upload a CSV. Review every row before saving.',
     bulkInputLabel: 'Paste emails or CSV rows', bulkPlaceholder: 'name@example.com, another@example.com',
     bulkUpload: 'Choose CSV file', bulkReview: 'Preview recipients', bulkAdd: 'Add selected recipients',
@@ -121,6 +128,10 @@ const text: Record<Language, Copy> = {
     noHistory: 'لم يتم إرسال رسائل للمجموعات بعد.', historyLoadError: 'تعذّر تحميل سجل الإرسال.',
     historyDetails: 'نتائج المستلمين', historyClose: 'إخفاء المستلمين', statusSent: 'تم الإرسال',
     statusFailed: 'فشل الإرسال', statusPending: 'قيد الانتظار', historyGroup: 'المجموعة', historyDate: 'تاريخ الإرسال',
+    retryFailedGroup: 'إعادة إرسال العناوين المتعثرة', retryingGroup: 'جارٍ إعادة إرسال العناوين المتعثرة…',
+    retryUnavailable: 'لا يحتوي هذا الإرسال القديم على محتوى محفوظ، لذلك لا يمكن إعادة إرساله.',
+    retryGroupResult: (sent, failed) => `اكتملت المحاولة: أُرسل إلى ${sent} وتعذّر إلى ${failed}.`,
+    retryGroupError: 'تعذّرت إعادة إرسال العناوين المتعثرة. يرجى المحاولة مرة أخرى.',
     bulkTitle: 'إضافة عدة مستلمين', bulkHelp: 'الصق عناوين البريد أو ارفع ملف CSV. راجع كل صف قبل الحفظ.',
     bulkInputLabel: 'الصق العناوين أو صفوف CSV', bulkPlaceholder: 'name@example.com, another@example.com',
     bulkUpload: 'اختيار ملف CSV', bulkReview: 'معاينة المستلمين', bulkAdd: 'إضافة المستلمين المحددين',
@@ -230,6 +241,7 @@ export function AdminEmailGroups({ language, sharedCc }: { language: Language; s
   const [confirmSend, setConfirmSend] = useState(false);
   const [sendResult, setSendResult] = useState<{ total: number; sent: number; failed: number } | null>(null);
   const [selectedSendId, setSelectedSendId] = useState<number | null>(null);
+  const [retryNotice, setRetryNotice] = useState<{ sendId: number; message: string } | null>(null);
 
   const createGroup = useCreateAdminEmailGroup();
   const updateGroup = useUpdateAdminEmailGroup();
@@ -238,6 +250,7 @@ export function AdminEmailGroups({ language, sharedCc }: { language: Language; s
   const bulkAddMembers = useBulkAddAdminEmailGroupMembers();
   const removeMember = useRemoveAdminEmailGroupMember();
   const sendGroup = useSendAdminEmailGroup();
+  const retryGroupSend = useRetryAdminEmailGroupSend();
   const sendHistory = useListAdminEmailGroupSends({
     query: { queryKey: getListAdminEmailGroupSendsQueryKey() },
   });
@@ -419,6 +432,20 @@ export function AdminEmailGroups({ language, sharedCc }: { language: Language; s
         setConfirmSend(false);
         setLocalNotice(t.sendError);
       },
+    });
+  };
+  const retryFailedGroupRecipients = (sendId: number) => {
+    setRetryNotice(null);
+    retryGroupSend.mutate({ id: sendId }, {
+      onSuccess: (result) => {
+        void client.invalidateQueries({ queryKey: getListAdminEmailGroupSendsQueryKey() });
+        void client.invalidateQueries({ queryKey: getGetAdminEmailGroupSendQueryKey(sendId) });
+        setRetryNotice({
+          sendId,
+          message: t.retryGroupResult(result.sent, result.failed),
+        });
+      },
+      onError: () => setRetryNotice({ sendId, message: t.retryGroupError }),
     });
   };
 
@@ -680,8 +707,24 @@ export function AdminEmailGroups({ language, sharedCc }: { language: Language; s
                   : sendHistoryDetail.data ? <>
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <p className="text-xs font-semibold">{t.historyDetails} · {sendHistoryDetail.data.recipients.length}</p>
-                      <button type="button" className="text-[10px] font-semibold text-primary underline" onClick={() => setSelectedSendId(null)}>{t.historyClose}</button>
+                      <div className="flex items-center gap-3">
+                        {sendHistoryDetail.data.failed > 0 && sendHistoryDetail.data.body !== null
+                          && <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 px-2.5 py-1.5 text-[10px] font-semibold text-primary transition hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => retryFailedGroupRecipients(item.id)}
+                            disabled={retryGroupSend.isPending}
+                            data-testid={`button-retry-email-group-send-${item.id}`}
+                          >
+                            <RotateCcw size={12} />
+                            {retryGroupSend.isPending ? t.retryingGroup : t.retryFailedGroup}
+                          </button>}
+                        <button type="button" className="text-[10px] font-semibold text-primary underline" onClick={() => setSelectedSendId(null)}>{t.historyClose}</button>
+                      </div>
                     </div>
+                    {sendHistoryDetail.data.failed > 0 && sendHistoryDetail.data.body === null
+                      && <p className="mb-3 text-[11px] text-muted-foreground" role="note">{t.retryUnavailable}</p>}
+                    {retryNotice?.sendId === item.id && <p className="mb-3 text-[11px] text-muted-foreground" role="status" data-testid={`status-retry-email-group-send-${item.id}`}>{retryNotice.message}</p>}
                     <ul className="divide-y divide-border rounded-lg border border-border">
                       {sendHistoryDetail.data.recipients.map((recipient, index) => <li key={`${recipient.email}-${index}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs" data-testid={`row-email-group-send-recipient-${index}`}>
                         <span className="break-all">{recipient.email}</span>

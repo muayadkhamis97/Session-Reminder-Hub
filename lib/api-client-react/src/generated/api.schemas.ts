@@ -641,6 +641,8 @@ export interface EmailGroupSendDetails {
   groupId: number | null;
   groupName: string;
   subject: string;
+  /** @nullable */
+  body: string | null;
   sentAt: string;
   total: number;
   sent: number;

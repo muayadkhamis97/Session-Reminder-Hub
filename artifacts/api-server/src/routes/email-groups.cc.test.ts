@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   sendGmailMessage: vi.fn(async (_accessToken: string, _rawMessage: string) => undefined),
   state: {
     updates: [] as Array<Record<string, unknown>>,
+    createdSend: null as Record<string, unknown> | null,
   },
   select: vi.fn(),
   transaction: vi.fn(),
@@ -69,6 +70,7 @@ async function request(path: string, body: unknown) {
 describe("email group CC delivery", () => {
   beforeEach(() => {
     mocks.state.updates = [];
+    mocks.state.createdSend = null;
     mocks.sendGmailMessage.mockClear();
     mocks.select.mockImplementation(() => {
       let table: unknown;
@@ -112,6 +114,9 @@ describe("email group CC delivery", () => {
           const builder = {
             values(nextValues: unknown) {
               values = nextValues;
+              if (table === emailGroupSendsTable) {
+                mocks.state.createdSend = nextValues as Record<string, unknown>;
+              }
               return builder;
             },
             returning: async () => table === emailGroupSendsTable
@@ -151,6 +156,11 @@ describe("email group CC delivery", () => {
       failed: 0,
     });
     expect(mocks.sendGmailMessage).toHaveBeenCalledTimes(2);
+    expect(mocks.state.createdSend).toMatchObject({
+      subject: "Workshop update",
+      body: "The session starts soon.",
+      cc: "lead@example.org, partner@example.org",
+    });
     for (const [, rawMessage] of mocks.sendGmailMessage.mock.calls) {
       const raw = Buffer.from(rawMessage, "base64url").toString("utf8");
       expect(raw).toContain(

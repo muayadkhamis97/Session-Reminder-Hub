@@ -16,6 +16,8 @@ import {
   ListAdminEmailGroupSendsResponse,
   RemoveAdminEmailGroupMemberParams,
   RemoveAdminEmailGroupMemberResponse,
+  RetryAdminEmailGroupSendParams,
+  RetryAdminEmailGroupSendResponse,
   SendAdminEmailGroupBody,
   SendAdminEmailGroupParams,
   SendAdminEmailGroupResponse,
@@ -719,6 +721,8 @@ router.post(
           groupId: group.id,
           groupName: group.name,
           subject: parsed.data.subject.trim(),
+          body: parsed.data.body,
+          cc: cc.join(", "),
           total: recipients.size,
         })
         .returning({ id: emailGroupSendsTable.id });
@@ -824,6 +828,151 @@ router.get(
   },
 );
 
+router.post(
+  "/admin/email-group-sends/:id/retry",
+  requirePortalAdmin,
+  async (req, res): Promise<void> => {
+    const params = RetryAdminEmailGroupSendParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const [send] = await db
+      .select({
+        id: emailGroupSendsTable.id,
+        subject: emailGroupSendsTable.subject,
+        body: emailGroupSendsTable.body,
+        cc: emailGroupSendsTable.cc,
+        total: emailGroupSendsTable.total,
+      })
+      .from(emailGroupSendsTable)
+      .where(eq(emailGroupSendsTable.id, params.data.id))
+      .limit(1);
+    if (!send) {
+      res.status(404).json({ error: "Group email send not found." });
+      return;
+    }
+    if (send.body === null) {
+      res.status(409).json({
+        error: "This older send does not have saved message content and cannot be retried.",
+      });
+      return;
+    }
+
+    let cc: string[];
+    try {
+      cc = parseCcRecipients(send.cc);
+    } catch (error) {
+      res.status(409).json({
+        error: error instanceof Error ? error.message : "The saved CC addresses are invalid.",
+      });
+      return;
+    }
+
+    const [gmailConnection] = await db
+      .select()
+      .from(gmailConnectionsTable)
+      .limit(1);
+    if (!gmailConnection) {
+      res.status(409).json({
+        error: "Connect a Gmail mailbox in email settings before retrying.",
+      });
+      return;
+    }
+
+    let accessToken: string;
+    try {
+      const config = getGmailOAuthConfig();
+      const refreshToken = decryptRefreshToken(
+        gmailConnection.encryptedRefreshToken,
+        config.encryptionKey,
+      );
+      accessToken = await refreshGmailAccessToken(config, refreshToken);
+    } catch (error) {
+      res
+        .status(error instanceof GmailSetupError ? 503 : 502)
+        .json({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Gmail could not authorize the mailbox.",
+        });
+      return;
+    }
+
+    const claimedRecipients = await db
+      .update(emailGroupSendRecipientsTable)
+      .set({ status: "pending" })
+      .where(
+        and(
+          eq(emailGroupSendRecipientsTable.sendId, send.id),
+          eq(emailGroupSendRecipientsTable.status, "failed"),
+        ),
+      )
+      .returning({
+        id: emailGroupSendRecipientsTable.id,
+        email: emailGroupSendRecipientsTable.email,
+      });
+    if (claimedRecipients.length === 0) {
+      res.status(409).json({ error: "This group send has no failed recipients to retry." });
+      return;
+    }
+
+    for (const recipient of claimedRecipients) {
+      let status: "sent" | "failed";
+      try {
+        await sendGmailMessage(
+          accessToken,
+          buildEmail(
+            recipient.email,
+            send.subject,
+            send.body,
+            gmailConnection.mailboxEmail,
+            cc,
+          ),
+        );
+        status = "sent";
+      } catch (error) {
+        status = "failed";
+        req.log.warn(
+          {
+            sendId: send.id,
+            recipientId: recipient.id,
+            error: error instanceof Error ? error.message : "Unknown Gmail error",
+          },
+          "Could not retry custom email to group recipient",
+        );
+      }
+      await db
+        .update(emailGroupSendRecipientsTable)
+        .set({ status })
+        .where(eq(emailGroupSendRecipientsTable.id, recipient.id));
+    }
+
+    const recipients = await db
+      .select({
+        email: emailGroupSendRecipientsTable.email,
+        status: emailGroupSendRecipientsTable.status,
+      })
+      .from(emailGroupSendRecipientsTable)
+      .where(eq(emailGroupSendRecipientsTable.sendId, send.id))
+      .orderBy(asc(emailGroupSendRecipientsTable.id));
+    const sent = recipients.filter((recipient) => recipient.status === "sent").length;
+    const failed = recipients.filter((recipient) => recipient.status === "failed").length;
+
+    res.json(
+      RetryAdminEmailGroupSendResponse.parse({
+        sendId: send.id,
+        total: send.total,
+        sent,
+        failed,
+        recipients,
+      }),
+    );
+  },
+);
+
 router.get(
   "/admin/email-group-sends/:id",
   requirePortalAdmin,
@@ -840,6 +989,7 @@ router.get(
         groupId: emailGroupSendsTable.groupId,
         groupName: emailGroupSendsTable.groupName,
         subject: emailGroupSendsTable.subject,
+        body: emailGroupSendsTable.body,
         sentAt: emailGroupSendsTable.sentAt,
         total: emailGroupSendsTable.total,
       })

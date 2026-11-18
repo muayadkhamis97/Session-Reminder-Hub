@@ -862,6 +862,30 @@ paths:
           description: Administrator access is required
         "404":
           description: Group email send not found
+  /admin/email-group-sends/{id}/retry:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    post:
+      operationId: retryAdminEmailGroupSend
+      tags: [admin]
+      summary: Retry failed recipients from a group email send
+      responses:
+        "200":
+          description: Updated per-recipient send totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailGroupSendResult" }
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: Group email send not found
+        "409":
+          description: The send has no failed recipients or saved message content
   /admin/team/invitations/retry:
     post:
       operationId: retryPortalAdminInvitation
@@ -1276,6 +1300,7 @@ components:
         groupId: { type: ["integer", "null"] }
         groupName: { type: string }
         subject: { type: string }
+        body: { type: ["string", "null"] }
         sentAt: { type: string, format: date-time }
         total: { type: integer }
         sent: { type: integer }
@@ -1284,5 +1309,5 @@ components:
         recipients:
           type: array
           items: { $ref: "#/components/schemas/EmailGroupSendRecipient" }
-      required: [id, groupId, groupName, subject, sentAt, total, sent, failed, pending, recipients]
+      required: [id, groupId, groupName, subject, body, sentAt, total, sent, failed, pending, recipients]
 
