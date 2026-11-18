@@ -74,27 +74,61 @@ const participant = {
   language: "en",
 };
 
+function getReminderHtml(message: string): string {
+  const raw = Buffer.from(message, "base64url").toString("utf8");
+  const htmlPart = raw.match(
+    /Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--portal_[^\r\n]+/,
+  );
+  expect(htmlPart?.[1]).toBeTruthy();
+  return Buffer.from(htmlPart![1].replace(/\s/g, ""), "base64").toString("utf8");
+}
+
 describe("bilingual scheduled reminder content", () => {
   it.each(["en", "ar"])("includes both languages for a %s-preference participant", (language) => {
-    const raw = Buffer.from(buildReminderMessage(
+    const html = getReminderHtml(buildReminderMessage(
       { ...participant, language },
       {
         id: 7,
         titleEn: "Career session",
         titleAr: "جلسة مهنية",
-        startsAt: new Date("2026-11-18T14:00:00.000Z"),
+        startsAt: new Date("2026-11-17T22:00:00.000Z"),
       },
       "admin@example.com",
-    ), "base64url").toString("utf8");
-    const htmlPart = raw.match(
-      /Content-Type: text\/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--portal_[^\r\n]+/,
-    );
-    expect(htmlPart?.[1]).toBeTruthy();
-    const html = Buffer.from(htmlPart![1].replace(/\s/g, ""), "base64").toString("utf8");
+    ));
     expect(html).toContain("This is a reminder");
     expect(html).toContain("هذا تذكير");
     expect(html).toContain("Career session");
     expect(html).toContain("جلسة مهنية");
+    expect(html).toContain(
+      "Session time: Wednesday, November 18, 2026 at 1:00 AM",
+    );
+    expect(html).toContain(
+      "موعد الجلسة: الأربعاء، 18 نوفمبر 2026 في 1:00 ص",
+    );
+  });
+
+  it("escapes HTML-sensitive participant names and session titles", () => {
+    const html = getReminderHtml(buildReminderMessage(
+      { ...participant, name: `A&B <Name> "O'Neil"` },
+      {
+        id: 7,
+        titleEn: `Career <Leadership & Growth> "Series"`,
+        titleAr: `جلسة <قيادة & مهارات> 'مهنية'`,
+        startsAt: new Date("2026-11-17T22:00:00.000Z"),
+      },
+      "admin@example.com",
+    ));
+
+    expect(html).toContain(`Hello A&amp;B &lt;Name&gt; &quot;O&#39;Neil&quot;,`);
+    expect(html).toContain(
+      `Career &lt;Leadership &amp; Growth&gt; &quot;Series&quot;`,
+    );
+    expect(html).toContain(
+      `جلسة &lt;قيادة &amp; مهارات&gt; &#39;مهنية&#39;`,
+    );
+    expect(html).not.toContain("<Name>");
+    expect(html).not.toContain("<Leadership");
+    expect(html).not.toContain("<قيادة");
   });
 });
 
