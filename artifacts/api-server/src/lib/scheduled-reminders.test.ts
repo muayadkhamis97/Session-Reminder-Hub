@@ -71,6 +71,7 @@ import {
   getReminderScheduleKey,
   getReminderScheduledFor,
   queueUpcomingParticipantReminderDeliveries,
+  queueSessionReminderDeliveries,
   recoverStaleReminderDeliveries,
   retryFailedSessionReminderDeliveries,
 } from "./scheduled-reminders";
@@ -207,6 +208,55 @@ describe("scheduled reminder recipient selection", () => {
       recipientIsGroup: true,
     });
   });
+
+  it("queues selected group contacts alongside eligible participants once each", async () => {
+    const currentSession = {
+      ...schedule(new Date(now.getTime() + 3 * 60 * 60_000)),
+      reminderEmailGroupId: 3,
+    };
+    mocks.state.sessions = [currentSession];
+    mocks.state.emailGroupMembers = [
+      {
+        participantId: participant.id,
+        participantName: participant.name,
+        participantEmail: participant.email,
+        participantLanguage: "en",
+        contactEmail: null,
+      },
+      {
+        participantId: null,
+        participantName: null,
+        participantEmail: null,
+        participantLanguage: null,
+        contactEmail: "external@example.com",
+      },
+    ];
+
+    await queueSessionReminderDeliveries(
+      currentSession.id,
+      currentSession.reminderScheduleKey,
+      getReminderScheduledFor(
+        currentSession.startsAt,
+        currentSession.reminderLeadMinutes,
+      ),
+    );
+
+    expect(mocks.state.deliveries).toHaveLength(2);
+    expect(mocks.state.deliveries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          participantId: participant.id,
+          recipientEmail: participant.email,
+          recipientIsGroup: true,
+        }),
+        expect.objectContaining({
+          participantId: null,
+          recipientEmail: "external@example.com",
+          recipientIsGroup: true,
+        }),
+      ]),
+    );
+  });
 });
 
 describe("safe scheduled reminder failure reasons", () => {
@@ -288,7 +338,12 @@ function rowsFor(table: unknown): Array<Record<string, unknown>> {
       }));
   }
   if (table === gmailConnectionsTable) return mocks.state.gmailConnections;
-  if (table === participantsTable) return mocks.state.participants;
+  if (table === participantsTable) {
+    return mocks.state.participants.map((participant) => ({
+      ...participant,
+      participantId: participant.id,
+    }));
+  }
   if (table === emailGroupMembersTable) return mocks.state.emailGroupMembers;
   if (table === reminderDeliveriesTable) {
     return mocks.state.deliveries
@@ -310,7 +365,6 @@ function createSelectBuilder() {
   const builder: Record<string, (...args: any[]) => any> = {
     from(value: unknown) {
       table = value;
-      if (mocks.state.deliveryReadBarrier) console.log("select from", String(value));
       return builder;
     },
     where() {
@@ -346,7 +400,6 @@ function createSelectBuilder() {
         return Promise.resolve(result).then(resolve, reject);
       }
       mocks.state.deliveryReadCount += 1;
-      console.log("delivery read", mocks.state.deliveryReadCount, result.length);
       if (mocks.state.deliveryReadCount === 2) {
         mocks.state.releaseDeliveryReads();
       }
@@ -369,7 +422,6 @@ function createUpdateBuilder() {
       const pendingDelivery = mocks.state.deliveries.find(
         (item) => item.status === mocks.state.claimExpectedStatus,
       );
-      console.log("claim", !!pendingDelivery, mocks.state.deliveries.map((item) => item.status));
       if (!pendingDelivery) return [];
       Object.assign(pendingDelivery, values);
       return [{ id: pendingDelivery.id }];
@@ -471,7 +523,6 @@ beforeEach(() => {
     where: async () => [],
   }));
   mocks.sendGmailMessage.mockImplementation(async () => {
-    console.log("send mock entered");
     mocks.state.sendStarted();
     await mocks.state.sendGate;
   });

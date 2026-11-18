@@ -164,6 +164,8 @@ const copy = {
     pendingApprovalBody: 'We’ve received your registration request. The session schedule and recordings will become available after approval. An access link will be emailed only after a program administrator approves your request.',
     approvalRequired: 'The session schedule is for approved participants.',
     approvalRequiredBody: 'Request access above. The program team will review it, then email your access link if approved.',
+    accessDenied: 'You don’t have access to sessions right now.',
+    accessDeniedBody: 'Only approved participants can view the session list. If you’re waiting for approval, the program team will email you an access link. If you’ve already been approved, use the latest link from your email or contact the program team.',
     verifyNeeded: 'Check your inbox',
     verifyBody: 'Open the link we emailed you to verify your address and start recording viewing activity.',
     resendApprovalHelp: 'If your request has been approved, you can request another access link here.',
@@ -214,6 +216,8 @@ const copy = {
     pendingApprovalBody: 'وصلنا طلب تسجيلك. ستظهر الجلسات والتسجيلات بعد الموافقة. لن نرسل رابط الدخول إلى بريدك الإلكتروني إلا بعد موافقة أحد مسؤولي البرنامج.',
     approvalRequired: 'جدول الجلسات مخصص للمشاركين الذين تمت الموافقة عليهم.',
     approvalRequiredBody: 'أرسل طلب الدخول أعلاه. سيراجعه فريق البرنامج، ثم يرسل رابط الدخول عبر البريد الإلكتروني عند الموافقة.',
+    accessDenied: 'لا يمكنك الوصول إلى الجلسات حاليًا.',
+    accessDeniedBody: 'يستطيع المشاركون الذين تمت الموافقة عليهم فقط مشاهدة قائمة الجلسات. إذا كنت بانتظار الموافقة، سيرسل فريق البرنامج رابط الدخول إلى بريدك الإلكتروني. إذا تمت الموافقة عليك سابقًا، استخدم أحدث رابط وصلك أو تواصل مع فريق البرنامج.',
     verifyNeeded: 'تحقق من بريدك الإلكتروني',
     verifyBody: 'افتح الرابط الذي أرسلناه إليك لتأكيد بريدك وبدء تسجيل نشاط المشاهدة.',
     resendApprovalHelp: 'إذا تمت الموافقة على طلبك، يمكنك طلب رابط دخول آخر من هنا.',
@@ -368,6 +372,12 @@ function ErrorLine({ onRetry, language }: { onRetry: () => void; language: Langu
   </div>;
 }
 
+function isAccessDeniedError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return false;
+  const status = (error as { status?: unknown }).status;
+  return status === 401 || status === 403;
+}
+
 function RegistrationCard({ language }: { language: Language }) {
   const t = copy[language];
   const register = useRegisterParticipant();
@@ -519,10 +529,9 @@ function HomePage() {
   });
   useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), staleTime: 60_000 } });
   const sessionList = hasAccess ? sessions.data || [] : [];
-  const upcoming = useMemo(() => sessionList.filter((item) => !isSessionPast(item)).sort((a, b) => getSessionSortTime(a) - getSessionSortTime(b)), [sessionList]);
+  const upcoming = useMemo(() => sessionList.filter((item) => !isSessionPast(item) && !item.recordingUrl).sort((a, b) => getSessionSortTime(a) - getSessionSortTime(b)), [sessionList]);
   const recordings = useMemo(() => sessionList.filter((item) => Boolean(item.recordingUrl)).sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)), [sessionList]);
   const pastWithoutRecording = useMemo(() => sessionList.filter((item) => isSessionPast(item) && !item.recordingUrl).sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)), [sessionList]);
-  const currentSessions = [...upcoming, ...recordings.filter((recording) => !upcoming.some((session) => session.id === recording.id))];
   return <main className="portal-shell grain page-in" dir={dir}>
     <TopBar language={language} onToggle={toggleLanguage} />
     <section className="relative isolate overflow-hidden bg-primary text-primary-foreground">
@@ -555,14 +564,27 @@ function HomePage() {
           <div><p className="text-[10px] font-semibold uppercase tracking-[.21em] text-accent">{language === 'ar' ? 'على طاولتنا' : 'On the table'}</p><h2 className={`mt-2 text-3xl font-semibold tracking-[-.06em] sm:text-4xl ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessions}</h2><p className={`mt-2 text-sm text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.sessionsIntro}</p></div>
           <span className="font-mono text-[10px] uppercase tracking-[.14em] text-muted-foreground">{String(sessionList.length).padStart(2, '0')} {language === 'ar' ? 'جلسات' : 'sessions'}</span>
         </div>
-         {sessions.isLoading ? <div className="grid gap-4 md:grid-cols-2"><div className="h-56 animate-pulse rounded-3xl bg-background/70" /><div className="h-56 animate-pulse rounded-3xl bg-background/70" /></div>
-           : sessions.isError ? <ErrorLine language={language} onRetry={() => void sessions.refetch()} />
-             : sessionList.length === 0 ? <div className="flex flex-col items-center rounded-[1.4rem] border border-dashed border-border bg-background/50 px-6 py-14 text-center"><span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><CalendarDays size={20} /></span><h3 className="font-semibold">{t.noSessions}</h3><p className="mt-2 max-w-sm text-sm text-muted-foreground">{t.noSessionsBody}</p></div>
-               : <>{currentSessions.length > 0 && <div className="grid gap-4 md:grid-cols-2">{currentSessions.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>}
+          {sessions.isLoading ? <div className="grid gap-4 md:grid-cols-2"><div className="h-56 animate-pulse rounded-3xl bg-background/70" /><div className="h-56 animate-pulse rounded-3xl bg-background/70" /></div>
+            : sessions.isError ? isAccessDeniedError(sessions.error)
+              ? <div className="mx-auto max-w-2xl rounded-[1.4rem] border border-border bg-background px-6 py-10 text-center" role="status" data-testid="status-sessions-access-denied">
+                  <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><LockKeyhole size={20} /></span>
+                  <h3 className={`text-xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.accessDenied}</h3>
+                  <p className={`mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{t.accessDeniedBody}</p>
+                </div>
+              : <ErrorLine language={language} onRetry={() => void sessions.refetch()} />
+              : sessionList.length === 0 ? <div className="flex flex-col items-center rounded-[1.4rem] border border-dashed border-border bg-background/50 px-6 py-14 text-center"><span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><CalendarDays size={20} /></span><h3 className="font-semibold">{t.noSessions}</h3><p className="mt-2 max-w-sm text-sm text-muted-foreground">{t.noSessionsBody}</p></div>
+                : <>{upcoming.length > 0 && <section aria-labelledby="upcoming-sessions-title">
+                    <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{language === 'ar' ? 'قريبًا' : 'UP NEXT'}</p><h3 id="upcoming-sessions-title" className={`mt-2 text-2xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.upcoming}</h3></div>
+                    <div className="grid gap-4 md:grid-cols-2">{upcoming.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>
+                  </section>}
+                  {recordings.length > 0 && <section className={upcoming.length > 0 ? 'mt-12' : ''} aria-labelledby="recordings-title">
+                    <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{language === 'ar' ? 'للمشاهدة في أي وقت' : 'WATCH WHENEVER YOU’RE READY'}</p><h3 id="recordings-title" className={`mt-2 text-2xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.recordings}</h3></div>
+                    <div className="grid gap-4 md:grid-cols-2">{recordings.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>
+                  </section>}
                  {pastWithoutRecording.length > 0 && <section className="mt-12" aria-labelledby="past-sessions-title">
                    <div className="mb-5"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{language === 'ar' ? 'من أرشيف البرنامج' : 'FROM THE PROGRAM ARCHIVE'}</p><h3 id="past-sessions-title" className={`mt-2 text-2xl font-semibold ${language === 'ar' ? 'font-arabic' : ''}`}>{t.previous}</h3></div>
                    <div className="grid gap-4 md:grid-cols-2">{pastWithoutRecording.map((session, index) => <SessionCard key={session.id} session={session} language={language} index={index} />)}</div>
-                 </section>}
+                  </section>}{upcoming.length === 0 && recordings.length === 0 && pastWithoutRecording.length === 0 && <div className="flex flex-col items-center rounded-[1.4rem] border border-dashed border-border bg-background/50 px-6 py-14 text-center"><span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><CalendarDays size={20} /></span><h3 className="font-semibold">{t.noSessions}</h3><p className="mt-2 max-w-sm text-sm text-muted-foreground">{t.noSessionsBody}</p></div>}
                </>}
         </> : <div className="mx-auto max-w-2xl rounded-[1.4rem] border border-border bg-background px-6 py-10 text-center" data-testid="status-sessions-access-required">
           <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-card text-primary"><LockKeyhole size={20} /></span>
@@ -1417,6 +1439,9 @@ function TeamAccessPanel({
 function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit }: { session: Session | null; language: Language; sharedCc: string; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
+  const [reminderEmailGroupId, setReminderEmailGroupId] = useState(
+    session?.reminderEmailGroupId ? String(session.reminderEmailGroupId) : '',
+  );
   const [reminderCc, setReminderCc] = useState(session?.reminderCc || sharedCc);
   const [reminderCcEdited, setReminderCcEdited] = useState(false);
   const emailGroups = useListAdminEmailGroups({
@@ -1468,7 +1493,8 @@ function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit
             <span className="mb-1.5 block text-xs font-medium">{isAr ? 'مجموعة البريد الإضافية (اختياري)' : 'Add an email group (optional)'}</span>
             <select
               name="reminderEmailGroupId"
-              defaultValue={session?.reminderEmailGroupId ? String(session.reminderEmailGroupId) : ''}
+              value={reminderEmailGroupId}
+              onChange={(event) => setReminderEmailGroupId(event.target.value)}
               disabled={!reminderEnabled || emailGroups.isLoading || emailGroups.isError || !emailGroups.data?.length}
               className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm disabled:opacity-50"
               data-testid="select-scheduled-reminder-email-group"

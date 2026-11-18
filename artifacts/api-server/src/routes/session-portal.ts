@@ -885,6 +885,7 @@ function normalizeSession<T extends PortalSession>(
     (session.startsAt ? formatDateInTimeZone(session.startsAt) : "");
   return {
     ...session,
+    reminderEmailGroupId: session.reminderEmailGroupId ?? null,
     sessionDate,
     startTime:
       normalizeTime(session.startTime) ??
