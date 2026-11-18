@@ -2,3 +2,4 @@
 - [Governorate training access](governorate-training-access.md) — Admins assign governorates before approval; participants only access matching trainings.
 - [Reminder group recipients](reminder-group-recipients.md) — Selected groups add to eligible session participants; deduplicate addresses and include external group contacts.
 - [Zoom schedule matching](zoom-schedule-matching.md) — Import links by governorate and workshop even when source dates differ; preserve portal dates and saved links.
+- [Logo copying deterrents](logo-copying-deterrents.md) — Keep logos visible; page-only deterrents are limited and cannot protect email images.

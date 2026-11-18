@@ -132,7 +132,7 @@ const clerkAppearance = {
     formFieldSuccessText: 'text-[#C0212E]',
     alertText: 'text-[#111111]',
     logoBox: '!flex !h-[74px] !w-[74px] items-center justify-center rounded-lg overflow-hidden bg-[#C0212E]',
-    logoImage: '!h-[58px] !w-[34px] object-contain',
+    logoImage: '!h-[58px] !w-[34px] select-none object-contain [-webkit-user-drag:none]',
     socialButtonsBlockButton: 'border border-[#dedede] rounded-lg',
     formButtonPrimary: 'bg-[#C0212E] text-white rounded-lg',
     formFieldInput: 'bg-white border-[#dedede] text-[#111111] rounded-lg',
@@ -330,8 +330,17 @@ function TopBar({ language, onToggle }: { language: Language; onToggle: () => vo
   return (
     <header className="relative z-30 mx-auto flex w-full max-w-[1320px] items-center justify-between px-5 py-5 md:px-10">
       <Link href="/" className="group flex items-center gap-3 text-foreground no-underline" data-testid="link-home">
-        <span className="flex h-[74px] w-[74px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-primary p-2">
-          <img src={`${basePath}/jusoor-mark.png`} alt="Jusoor" className="h-full w-full object-contain" />
+        <span
+          className="flex h-[74px] w-[74px] shrink-0 select-none items-center justify-center overflow-hidden rounded-lg bg-primary p-2"
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <img
+            src={`${basePath}/jusoor-mark.png`}
+            alt="Jusoor"
+            draggable={false}
+            onDragStart={(event) => event.preventDefault()}
+            className="h-full w-full object-contain"
+          />
         </span>
         <span className="max-w-[150px] leading-tight md:max-w-[220px]">
           <span className={`block text-[12px] font-extrabold tracking-tight sm:text-[13px] ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'مهارات للعمل' : 'Skills to work Sessions Hub'}</span>
@@ -1975,7 +1984,19 @@ function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {
   const isArabic = language === 'ar';
   return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto flex min-h-[70dvh] max-w-6xl items-center justify-center px-5 py-12">
     <div className="hidden max-w-md flex-1 pr-12 md:block"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-primary">JUSOOR · TEAM</p><h1 className={`mt-4 text-5xl font-extrabold leading-tight tracking-[-.07em] ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'سعداء بعودتك.' : 'حسابات الفريق بالدعوة فقط.' : mode === 'sign-in' ? 'Good to have you back.' : 'Team accounts are invitation-only.'}</h1><p className={`mt-5 text-sm leading-7 text-muted-foreground ${isArabic ? 'font-arabic' : ''}`}>{isArabic ? mode === 'sign-in' ? 'مساحة هادئة لفريق البرنامج لإعداد الجلسات ومساندة المشاركين.' : 'أنشئ حساب الفريق باستخدام دعوة أرسلها مسؤول البرنامج.' : mode === 'sign-in' ? 'A thoughtful home for the people who make every session possible.' : 'Create your team account using an invitation from a program administrator.'}</p></div>
-    <div className="rounded-3xl border border-border bg-card p-2 shadow-xl">{mode === 'sign-in' ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />}</div>
+    <div
+      className="rounded-3xl border border-border bg-card p-2 shadow-xl"
+      onContextMenuCapture={(event) => {
+        if (
+          event.target instanceof HTMLImageElement &&
+          new URL(event.target.currentSrc || event.target.src).pathname.endsWith('/jusoor-mark.png')
+        ) {
+          event.preventDefault();
+        }
+      }}
+    >
+      {mode === 'sign-in' ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />}
+    </div>
   </div></PageFrame>;
 }
 
