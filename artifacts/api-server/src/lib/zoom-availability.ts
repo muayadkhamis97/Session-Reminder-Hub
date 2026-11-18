@@ -1,4 +1,4 @@
-const SESSION_TIME_ZONE = "Asia/Amman";
+const SESSION_TIME_ZONE = "Asia/Damascus";
 const ZOOM_OPEN_MINUTES = 5;
 
 export type ZoomSessionSchedule = {
@@ -26,7 +26,7 @@ function dateFromStart(start: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function parseAmmanTime(date: string, time: string | null): Date | null {
+function parseDamascusTime(date: string, time: string | null): Date | null {
   if (!time || !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) {
     return null;
   }
@@ -43,8 +43,8 @@ export function getZoomAvailabilityWindow(
   if (!sessionDate || !session.endTime) return null;
 
   const startsAt =
-    session.startsAt ?? parseAmmanTime(sessionDate, session.startTime);
-  const endsAt = parseAmmanTime(sessionDate, session.endTime);
+    session.startsAt ?? parseDamascusTime(sessionDate, session.startTime);
+  const endsAt = parseDamascusTime(sessionDate, session.endTime);
   if (!startsAt || !endsAt || endsAt <= startsAt) return null;
 
   return {

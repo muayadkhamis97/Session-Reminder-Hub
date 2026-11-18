@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ClerkProvider, SignIn, SignUp, Show, useClerk, useUser } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
@@ -715,6 +716,7 @@ function AdminGate() {
 function AdminArea({ language }: { language: Language }) {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [search, setSearch] = useState('');
+  const [sessionGovernorateFilter, setSessionGovernorateFilter] = useState('');
   const [selectedAnalytics, setSelectedAnalytics] = useState<number | null>(null);
   const [editor, setEditor] = useState<Session | 'new' | null>(null);
   const [announcement, setAnnouncement] = useState<{ session: Session; kind: 'reminder' | 'recording' } | null>(null);
@@ -750,6 +752,32 @@ function AdminArea({ language }: { language: Language }) {
   const [, setLocation] = useLocation();
   const allSessions = sessions.data || [];
   const allParticipants = participants.data || [];
+  const sessionGovernorates = useMemo(() => {
+    const options = new Map<string, { value: string; en: string; ar: string }>();
+    for (const session of allSessions) {
+      const en = session.cityEn?.trim() || '';
+      const ar = session.cityAr?.trim() || '';
+      const value = (en || ar).toLocaleLowerCase();
+      if (!value || options.has(value)) continue;
+      options.set(value, { value, en: en || ar, ar: ar || en });
+    }
+    return [...options.values()].sort((a, b) => a.en.localeCompare(b.en));
+  }, [allSessions]);
+  const hasSessionsWithoutGovernorate = allSessions.some(
+    (session) => !session.cityEn?.trim() && !session.cityAr?.trim(),
+  );
+  const filteredSessions = useMemo(() => {
+    if (!sessionGovernorateFilter) return allSessions;
+    if (sessionGovernorateFilter === '__without_governorate__') {
+      return allSessions.filter(
+        (session) => !session.cityEn?.trim() && !session.cityAr?.trim(),
+      );
+    }
+    return allSessions.filter((session) => {
+      const governorate = (session.cityEn?.trim() || session.cityAr?.trim() || '').toLocaleLowerCase();
+      return governorate === sessionGovernorateFilter;
+    });
+  }, [allSessions, sessionGovernorateFilter]);
   const existingScheduleKeys = new Set(allSessions.map(scheduleImportKey));
   const missingScheduleCount = workshopScheduleImport.filter((session) => !existingScheduleKeys.has(scheduleImportKey(session))).length;
   const filteredParticipants = allParticipants.filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(search.toLowerCase()));
@@ -926,10 +954,10 @@ function AdminArea({ language }: { language: Language }) {
           onError: () => setNotice(language === 'ar' ? 'تعذّر استيراد روابط Zoom. حاول مجدداً.' : 'Could not import Zoom links. Please try again.'),
         })}>{importZoomLinks.isPending ? (language === 'ar' ? 'جارٍ الاستيراد…' : 'Importing…') : (language === 'ar' ? 'استيراد روابط Zoom' : 'Import Zoom links')}</button>
       </div>
-      <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xs text-muted-foreground">{allSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span><button type="button" onClick={() => void importWorkshopSchedule()} disabled={isImportingSchedule || sessions.isLoading || sessions.isError || missingScheduleCount === 0} className="rounded-xl border border-border px-3.5 py-2.5 text-xs font-semibold text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50" data-testid="button-import-workshop-schedule">{isImportingSchedule ? (language === 'ar' ? 'جارٍ استيراد الجدول…' : 'Importing schedule…') : missingScheduleCount === 0 ? (language === 'ar' ? 'الجدول مضاف' : 'Schedule added') : (language === 'ar' ? `إضافة جدول الورش (${missingScheduleCount})` : `Import workshop schedule (${missingScheduleCount})`)}</button></div></div>
+       <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 className="text-xl font-semibold">{language === 'ar' ? 'إدارة الجلسات' : 'Session library'}</h2><p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'التفاصيل، التسجيلات، وإعلانات البريد الإلكتروني.' : 'Details, recordings, and participant announcements.'}</p></div><div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xs text-muted-foreground">{filteredSessions.length} {language === 'ar' ? 'جلسات' : 'sessions'}</span><label className="sr-only" htmlFor="session-governorate-filter">{language === 'ar' ? 'تصفية الجلسات حسب المحافظة' : 'Filter sessions by governorate'}</label><select id="session-governorate-filter" value={sessionGovernorateFilter} onChange={(event) => setSessionGovernorateFilter(event.target.value)} className="h-10 min-w-[190px] rounded-xl border border-input bg-card px-3 text-xs" data-testid="select-session-governorate-filter"><option value="">{language === 'ar' ? 'كل المحافظات' : 'All governorates'}</option>{sessionGovernorates.map((governorate) => <option key={governorate.value} value={governorate.value}>{language === 'ar' ? governorate.ar : governorate.en}</option>)}{hasSessionsWithoutGovernorate && <option value="__without_governorate__">{language === 'ar' ? 'بلا محافظة' : 'No governorate'}</option>}</select><button type="button" onClick={() => void importWorkshopSchedule()} disabled={isImportingSchedule || sessions.isLoading || sessions.isError || missingScheduleCount === 0} className="rounded-xl border border-border px-3.5 py-2.5 text-xs font-semibold text-foreground transition hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50" data-testid="button-import-workshop-schedule">{isImportingSchedule ? (language === 'ar' ? 'جارٍ استيراد الجدول…' : 'Importing schedule…') : missingScheduleCount === 0 ? (language === 'ar' ? 'الجدول مضاف' : 'Schedule added') : (language === 'ar' ? `إضافة جدول الورش (${missingScheduleCount})` : `Import workshop schedule (${missingScheduleCount})`)}</button></div></div>
       {scheduleImportResult && <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" role="status">{language === 'ar' ? `نتيجة الاستيراد: ${scheduleImportResult.added} أُضيفت، ${scheduleImportResult.skipped} موجودة، ${scheduleImportResult.failed} تعذّرت.` : `Import result: ${scheduleImportResult.added} added, ${scheduleImportResult.skipped} already listed, ${scheduleImportResult.failed} failed.`}</p>}
-      {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> :
-        <div className="space-y-3">{allSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
+       {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> : filteredSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات لهذه المحافظة.' : 'No sessions for this governorate.'} /> :
+         <div className="space-y-3">{filteredSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span></div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p>{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} />}</div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
@@ -1234,7 +1262,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
   const isAr = language === 'ar';
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
   const [reminderCc, setReminderCc] = useState(session?.reminderCc ?? '');
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
       <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label={isAr ? 'إغلاق محرر الجلسة' : 'Close session editor'} data-testid="button-close-session-editor"><X size={18} /></button></div>
       <form onSubmit={onSubmit} className="space-y-4">
@@ -1286,7 +1314,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
         <div className="flex justify-end gap-3 border-t border-border pt-5"><button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button disabled={pending} className="portal-button rounded-xl bg-primary px-5 py-2.5 text-xs font-semibold text-primary-foreground" data-testid="button-save-session">{pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ الجلسة' : 'Save session')}</button></div>
       </form>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 function ReminderFailureWarning({ failures, language, onReview }: {
@@ -1479,7 +1507,7 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
         : hasSelectedGroup
           ? 'The exact count could not be loaded. The email will go to the selected group and approved, verified participants whose governorate matches this session.'
           : 'The exact count could not be loaded. The email will only go to approved, verified participants whose governorate matches this session.');
-  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
+  return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
@@ -1513,7 +1541,7 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
       <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending || countLoading || (recipientCount === 0 && !countUnavailable)} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-wait disabled:opacity-60" data-testid="button-confirm-announcement">{pending || countLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : countLoading ? (isAr ? 'جارٍ التحقق…' : 'Checking recipients…') : recipientCount === 0 && !countUnavailable ? (isAr ? 'لا يوجد مستلمون' : 'No recipients') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 function ParticipantAccessInviteConfirm({ person, resend, language, pending, onCancel, onConfirm }: {
@@ -1530,7 +1558,7 @@ function ParticipantAccessInviteConfirm({ person, resend, language, pending, onC
     }
     onConfirm(cc);
   };
-  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
+  return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="participant-invite-title">
       <h2 id="participant-invite-title" className={`text-xl font-semibold ${isAr ? 'font-arabic' : ''}`}>{resend ? (isAr ? 'إعادة إرسال رابط المشارك؟' : 'Resend participant access link?') : (isAr ? 'الموافقة وإرسال الرابط؟' : 'Approve and send access link?')}</h2>
       <p className="mt-3 text-sm text-muted-foreground">{person.name} · {person.email}</p>
@@ -1543,7 +1571,7 @@ function ParticipantAccessInviteConfirm({ person, resend, language, pending, onC
         </button>
       </div>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 function AuthPage({ mode }: { mode: 'sign-in' | 'sign-up' }) {

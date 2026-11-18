@@ -835,7 +835,7 @@ const requireParticipantOrAdmin: RequestHandler = async (req, res, next) => {
   await requireAdmin(req, res, next);
 };
 
-const SESSION_TIME_ZONE = "Asia/Amman";
+const SESSION_TIME_ZONE = "Asia/Damascus";
 
 function formatDateInTimeZone(value: Date): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -953,7 +953,7 @@ function isValidSessionDate(value: string): boolean {
 const scheduledDateExpression = sql<string>`
   coalesce(
     ${sessionsTable.sessionDate},
-    (${sessionsTable.startsAt} at time zone 'Asia/Amman')::date
+    (${sessionsTable.startsAt} at time zone 'Asia/Damascus')::date
   )
 `;
 

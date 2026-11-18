@@ -1,6 +1,6 @@
 import type { Session } from "@workspace/api-client-react";
 
-const TIME_ZONE = "Asia/Amman";
+const TIME_ZONE = "Asia/Damascus";
 
 type SessionScheduleFields = Pick<Session, "sessionDate" | "startTime" | "endTime" | "startsAt">;
 

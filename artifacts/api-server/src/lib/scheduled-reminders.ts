@@ -19,7 +19,7 @@ import { parseCcRecipients } from "./cc-recipients";
 
 const POLL_INTERVAL_MS = 30_000;
 const STALE_SEND_MS = 10 * 60 * 1000;
-const SESSION_TIME_ZONE = "Asia/Amman";
+const SESSION_TIME_ZONE = "Asia/Damascus";
 let workerStarted = false;
 let pollRunning = false;
 
