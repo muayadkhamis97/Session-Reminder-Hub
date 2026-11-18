@@ -466,6 +466,10 @@ describe("portal administrator access", () => {
         path: "/admin/sessions/not-a-number/reminders",
       },
       {
+        method: "GET",
+        path: "/admin/sessions/12/announcements/99/failed-recipients",
+      },
+      {
         method: "POST",
         path: "/admin/sessions/not-a-number/reminders/retry",
       },

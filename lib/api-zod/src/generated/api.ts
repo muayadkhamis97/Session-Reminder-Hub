@@ -643,6 +643,23 @@ export const GetAdminSessionAnnouncementStatusResponse = zod.array(GetAdminSessi
 
 
 /**
+ * @summary Get failed recipients for one announcement send
+ */
+export const GetAdminAnnouncementFailedRecipientsParams = zod.object({
+  "id": zod.coerce.number().int(),
+  "sendId": zod.coerce.number().int()
+})
+
+export const GetAdminAnnouncementFailedRecipientsResponseItem = zod.object({
+  "name": zod.string().nullable(),
+  "email": zod.string().email(),
+  "kind": zod.enum(['reminder', 'recording']),
+  "status": zod.enum(['failed'])
+})
+export const GetAdminAnnouncementFailedRecipientsResponse = zod.array(GetAdminAnnouncementFailedRecipientsResponseItem)
+
+
+/**
  * @summary Send a reminder or recording announcement
  */
 export const sendAnnouncementBodyCcMax = 2000;

@@ -9,7 +9,7 @@ import {
   Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen,
   FileVideo2, Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Mail, Menu,
   Plus, Search, Send, ShieldCheck, Sparkles, Users, X,
-  AlertTriangle, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink,
+  AlertTriangle, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink, Download,
 } from 'lucide-react';
 import {
   getGetAdminOverviewQueryKey,
@@ -17,6 +17,7 @@ import {
   getGetAdminSharedCcQueryKey,
   getGetAdminSessionAnnouncementRecipientCountQueryKey,
   getGetAdminSessionAnnouncementStatusQueryKey,
+  useGetAdminAnnouncementFailedRecipients,
   getGetAdminSessionReminderStatusQueryKey,
   getGetAdminTeamAccessQueryKey,
   getGetSessionAnalyticsQueryKey,
@@ -60,6 +61,7 @@ import {
   useListAdminReminderFailures,
   type AdminReminderFailure,
   type AnnouncementResult,
+  type FailedAnnouncementRecipient,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -1557,6 +1559,73 @@ function ReminderFailureWarning({ failures, language, onReview }: {
   </section>;
 }
 
+function csvCell(value: string): string {
+  const safeValue = /^[\u0000-\u0020]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return `"${safeValue.replace(/"/g, '""')}"`;
+}
+
+function FailedRecipientsExportButton({ sessionId, send, language }: {
+  sessionId: number;
+  send: AnnouncementResult;
+  language: Language;
+}) {
+  const isAr = language === 'ar';
+  const [notice, setNotice] = useState('');
+  const failedRecipients = useGetAdminAnnouncementFailedRecipients(sessionId, send.sendId, {
+    query: { enabled: false, retry: false },
+  });
+
+  const download = async () => {
+    setNotice('');
+    const result = await failedRecipients.refetch();
+    if (result.isError || !result.data) {
+      setNotice(isAr ? 'تعذّر تصدير المستلمين. حاول مرة أخرى.' : 'Could not export recipients. Please try again.');
+      return;
+    }
+    if (result.data.length === 0) {
+      setNotice(isAr ? 'لا يوجد مستلمون فشل إرسالهم لتصديرهم.' : 'There are no failed recipients to export.');
+      return;
+    }
+
+    const rows = [
+      ['Recipient name', 'Email', 'Announcement type', 'Status'],
+      ...result.data.map((recipient: FailedAnnouncementRecipient) => [
+        recipient.name ?? '',
+        recipient.email,
+        recipient.kind === 'reminder' ? 'Reminder' : 'Recording announcement',
+        'Failed',
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+    const file = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `announcement-${send.sendId}-failed-recipients.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    setNotice(isAr ? 'تم تنزيل ملف المستلمين الفاشلين.' : 'Failed recipients downloaded.');
+  };
+
+  return <div className="flex flex-wrap items-center gap-2">
+    <button
+      type="button"
+      onClick={() => void download()}
+      disabled={failedRecipients.isFetching}
+      className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-[9px] font-semibold text-foreground hover:bg-secondary disabled:opacity-50"
+      data-testid={`button-export-failed-announcement-${send.sendId}`}
+    >
+      <Download size={11} />
+      {failedRecipients.isFetching
+        ? (isAr ? 'جارٍ التصدير…' : 'Exporting…')
+        : (isAr ? 'تصدير الفاشلين' : 'Export failed')}
+    </button>
+    {notice && <span role="status" className="text-[9px] text-muted-foreground">{notice}</span>}
+  </div>;
+}
+
 function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
   session: Session;
   language: Language;
@@ -1597,11 +1666,12 @@ function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
           <p className="text-[10px] font-semibold uppercase tracking-[.1em]">{send.kind === 'reminder' ? (isAr ? 'تذكير' : 'Reminder') : (isAr ? 'إعلان التسجيل' : 'Recording announcement')}</p>
           <p className="mt-0.5 text-[10px] text-muted-foreground">{formatDate(String(send.sentAt), language)}</p>
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {isLatest && <span className="rounded-full bg-primary/10 px-2 py-1 text-[9px] font-semibold text-primary">{isAr ? 'الأحدث' : 'Latest'}</span>}
           <span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-semibold text-emerald-700">{isAr ? `تم الإرسال: ${send.sent}` : `Sent: ${send.sent}`}</span>
           <span className="rounded-full bg-red-50 px-2 py-1 text-[9px] font-semibold text-red-700">{isAr ? `فشل: ${send.failed}` : `Failed: ${send.failed}`}</span>
           {send.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-semibold text-amber-800">{isAr ? `قيد الإرسال: ${send.pending}` : `Pending: ${send.pending}`}</span>}
+          {send.failed > 0 && <FailedRecipientsExportButton sessionId={session.id} send={send} language={language} />}
         </div>
       </div>
       {send.deliveries.length > 0

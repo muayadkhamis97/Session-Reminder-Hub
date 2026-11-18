@@ -23,6 +23,8 @@ import {
   GetAdminSessionAnnouncementRecipientCountResponse,
   GetAdminSessionAnnouncementStatusParams,
   GetAdminSessionAnnouncementStatusResponse,
+  GetAdminAnnouncementFailedRecipientsParams,
+  GetAdminAnnouncementFailedRecipientsResponse,
   GetAdminSharedCcResponse,
   ListAdminReminderFailuresResponse,
   GetAdminSessionReminderStatusParams,
@@ -2370,6 +2372,50 @@ router.get(
       };
     });
     res.json(GetAdminSessionAnnouncementStatusResponse.parse(results));
+  },
+);
+
+router.get(
+  "/admin/sessions/:id/announcements/:sendId/failed-recipients",
+  requireAdmin,
+  async (req, res): Promise<void> => {
+    const params = GetAdminAnnouncementFailedRecipientsParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const [send] = await db
+      .select()
+      .from(announcementSendsTable)
+      .where(and(
+        eq(announcementSendsTable.id, params.data.sendId),
+        eq(announcementSendsTable.sessionId, params.data.id),
+      ));
+    if (!send) {
+      res.status(404).json({ error: "Announcement send not found." });
+      return;
+    }
+
+    const failedDeliveries = await db
+      .select({
+        name: announcementDeliveriesTable.name,
+        email: announcementDeliveriesTable.email,
+      })
+      .from(announcementDeliveriesTable)
+      .where(and(
+        eq(announcementDeliveriesTable.sendId, send.id),
+        eq(announcementDeliveriesTable.status, "failed"),
+      ))
+      .orderBy(asc(announcementDeliveriesTable.id));
+
+    res.json(GetAdminAnnouncementFailedRecipientsResponse.parse(
+      failedDeliveries.map((delivery) => ({
+        ...delivery,
+        kind: send.kind,
+        status: "failed",
+      })),
+    ));
   },
 );
 

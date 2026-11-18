@@ -45,6 +45,7 @@ import type {
   EmailGroupSendResult,
   EmailGroupSendSummary,
   EmailGroupUpdate,
+  FailedAnnouncementRecipient,
   GetAdminSessionAnnouncementRecipientCountParams,
   GmailConnectionStatus,
   HandleAdminGmailCallbackParams,
@@ -2286,6 +2287,115 @@ export function useGetAdminSessionAnnouncementStatus<TData = Awaited<ReturnType<
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetAdminSessionAnnouncementStatusQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminAnnouncementFailedRecipientsUrl = (id: number,
+    sendId: number,) => {
+
+
+
+
+  return `/api/admin/sessions/${id}/announcements/${sendId}/failed-recipients`
+}
+
+/**
+ * @summary Get failed recipients for one announcement send
+ */
+export const getAdminAnnouncementFailedRecipients = async (id: number,
+    sendId: number, options?: Parameters<typeof customFetch>[1]): Promise<FailedAnnouncementRecipient[]> => {
+
+  return customFetch<FailedAnnouncementRecipient[]>(getGetAdminAnnouncementFailedRecipientsUrl(id,sendId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminAnnouncementFailedRecipientsQueryKey = (id: number,
+    sendId: number,) => {
+    return [
+    `/api/admin/sessions/${id}/announcements/${sendId}/failed-recipients`
+    ] as const;
+    }
+
+
+export const getGetAdminAnnouncementFailedRecipientsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError = ErrorType<void>>(id: number,
+    sendId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminAnnouncementFailedRecipientsQueryKey(id,sendId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>> = ({ signal }) => getAdminAnnouncementFailedRecipients(id,sendId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && sendId !== null && sendId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminAnnouncementFailedRecipientsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>>
+export type GetAdminAnnouncementFailedRecipientsQueryError = ErrorType<void>
+
+
+export function useGetAdminAnnouncementFailedRecipients<TData = Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError = ErrorType<void>>(
+ id: number,
+    sendId: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminAnnouncementFailedRecipients<TData = Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError = ErrorType<void>>(
+ id: number,
+    sendId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAdminAnnouncementFailedRecipients<TData = Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError = ErrorType<void>>(
+ id: number,
+    sendId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get failed recipients for one announcement send
+ */
+
+export function useGetAdminAnnouncementFailedRecipients<TData = Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError = ErrorType<void>>(
+ id: number,
+    sendId: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminAnnouncementFailedRecipients>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminAnnouncementFailedRecipientsQueryOptions(id,sendId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

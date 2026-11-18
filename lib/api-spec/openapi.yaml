@@ -475,6 +475,33 @@ paths:
                   $ref: "#/components/schemas/AnnouncementResult"
         "404":
           description: Session not found
+  /admin/sessions/{id}/announcements/{sendId}/failed-recipients:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: sendId
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getAdminAnnouncementFailedRecipients
+      tags: [admin]
+      summary: Get failed recipients for one announcement send
+      responses:
+        "200":
+          description: Failed recipients for the selected announcement send
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FailedAnnouncementRecipient"
+        "404":
+          description: Session or announcement send not found
   /admin/announcements:
     post:
       operationId: sendAnnouncement
@@ -1160,6 +1187,14 @@ components:
         status: { type: string, enum: [pending, sent, failed] }
         failureReason: { type: ["string", "null"] }
       required: [participantId, name, email, status, failureReason]
+    FailedAnnouncementRecipient:
+      type: object
+      properties:
+        name: { type: ["string", "null"] }
+        email: { type: string, format: email }
+        kind: { type: string, enum: [reminder, recording] }
+        status: { type: string, enum: [failed] }
+      required: [name, email, kind, status]
     AnnouncementRecipientCount:
       type: object
       properties:

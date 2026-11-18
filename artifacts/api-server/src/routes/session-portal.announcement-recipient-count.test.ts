@@ -391,6 +391,50 @@ describe("session announcement recipient count", () => {
       },
     ]);
   });
+
+  it("exports only failed recipients from the selected announcement send", async () => {
+    mocks.state.selectResults = [
+      [{ id: 9, sessionId: 12, kind: "recording" }],
+      [
+        { name: "Failed participant", email: "failed@example.com" },
+        { name: null, email: "external@example.com" },
+      ],
+    ];
+
+    const response = await request(
+      "/admin/sessions/12/announcements/9/failed-recipients",
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual([
+      {
+        name: "Failed participant",
+        email: "failed@example.com",
+        kind: "recording",
+        status: "failed",
+      },
+      {
+        name: null,
+        email: "external@example.com",
+        kind: "recording",
+        status: "failed",
+      },
+    ]);
+  });
+
+  it("does not export a send from another session", async () => {
+    mocks.state.selectResults = [[]];
+
+    const response = await request(
+      "/admin/sessions/12/announcements/99/failed-recipients",
+    );
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Announcement send not found.",
+    });
+    expect(mocks.select).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("upcoming scheduled reminder failures", () => {

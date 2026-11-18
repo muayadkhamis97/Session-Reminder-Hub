@@ -436,6 +436,29 @@ export interface AnnouncementResult {
   deliveries: AnnouncementDeliveryStatus[];
 }
 
+export type FailedAnnouncementRecipientKind = typeof FailedAnnouncementRecipientKind[keyof typeof FailedAnnouncementRecipientKind];
+
+
+export const FailedAnnouncementRecipientKind = {
+  reminder: 'reminder',
+  recording: 'recording',
+} as const;
+
+export type FailedAnnouncementRecipientStatus = typeof FailedAnnouncementRecipientStatus[keyof typeof FailedAnnouncementRecipientStatus];
+
+
+export const FailedAnnouncementRecipientStatus = {
+  failed: 'failed',
+} as const;
+
+export interface FailedAnnouncementRecipient {
+  /** @nullable */
+  name: string | null;
+  email: string;
+  kind: FailedAnnouncementRecipientKind;
+  status: FailedAnnouncementRecipientStatus;
+}
+
 export interface AnnouncementRecipientCount {
   recipientCount: number;
 }
