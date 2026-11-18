@@ -87,6 +87,11 @@ function getReminderHtml(message: string): string {
   return Buffer.from(htmlPart![1].replace(/\s/g, ""), "base64").toString("utf8");
 }
 
+function getCcHeader(message: string): string | undefined {
+  const raw = Buffer.from(message, "base64url").toString("utf8");
+  return raw.match(/^Cc: (.+)$/m)?.[1];
+}
+
 describe("bilingual scheduled reminder content", () => {
   it.each(["en", "ar"])("includes both languages for a %s-preference participant", (language) => {
     const html = getReminderHtml(buildReminderMessage(
@@ -409,6 +414,63 @@ afterEach(() => {
 });
 
 describe("scheduled session reminders", () => {
+  it("sends saved CC recipients on automatically scheduled reminders", async () => {
+    const currentSession = {
+      ...schedule(new Date(now.getTime() + 30 * 60_000)),
+      reminderCc: "lead@example.org, partner@example.org",
+    };
+    mocks.state.sessions = [currentSession];
+    mocks.state.deliveries = [
+      makeDelivery(
+        currentSession.id,
+        currentSession.reminderScheduleKey as string,
+        getReminderScheduledFor(
+          currentSession.startsAt as Date,
+          currentSession.reminderLeadMinutes as number,
+        ),
+      ),
+    ];
+
+    await deliverDueReminders();
+
+    expect(mocks.sendGmailMessage).toHaveBeenCalled();
+    expect(getCcHeader(mocks.sendGmailMessage.mock.calls.at(-1)![1])).toBe(
+      "lead@example.org, partner@example.org",
+    );
+  });
+
+  it("combines saved and one-time CC recipients without duplicates on retry", async () => {
+    const currentSession = {
+      ...schedule(new Date(now.getTime() + 30 * 60_000)),
+      reminderCc: "Saved@Example.org, shared@example.org",
+    };
+    mocks.state.deliveryReadStatus = "failed";
+    mocks.state.claimExpectedStatus = "failed";
+    mocks.state.deliveries = [
+      {
+        ...makeDelivery(
+          currentSession.id,
+          currentSession.reminderScheduleKey as string,
+          getReminderScheduledFor(
+            currentSession.startsAt as Date,
+            currentSession.reminderLeadMinutes as number,
+          ),
+        ),
+        status: "failed",
+      },
+    ];
+
+    await retryFailedSessionReminderDeliveries(currentSession, [
+      "shared@example.org",
+      "once@example.org",
+    ]);
+
+    expect(mocks.sendGmailMessage).toHaveBeenCalledOnce();
+    expect(getCcHeader(mocks.sendGmailMessage.mock.calls[0][1])).toBe(
+      "saved@example.org, shared@example.org, once@example.org",
+    );
+  });
+
   it("recovers stale sends and retries a delivery only once", async () => {
     const currentSession = schedule(new Date(now.getTime() + 30 * 60_000));
     const recoveredDelivery = {

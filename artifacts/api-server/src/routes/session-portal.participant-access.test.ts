@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   const state = {
     participants: [] as Array<Record<string, unknown>>,
     sessions: [] as Array<Record<string, unknown>>,
+    gmailConnections: [] as Array<Record<string, unknown>>,
     viewingRows: [] as Array<Record<string, unknown>>,
     insertedViewingValues: [] as Array<Record<string, unknown>>,
   };
@@ -19,6 +20,15 @@ const mocks = vi.hoisted(() => {
     update: vi.fn(),
     insert: vi.fn(),
     queueUpcomingParticipantReminderDeliveries: vi.fn(async () => {}),
+    sendBrandedEmail: vi.fn(async (
+      _accessToken: string,
+      _recipient: string,
+      _subject: string,
+      _html: string,
+      _senderEmail: string,
+      _language: string,
+      _cc: string[],
+    ) => {}),
   };
 });
 
@@ -43,6 +53,21 @@ vi.mock("../lib/scheduled-reminders", () => ({
   retryFailedSessionReminderDeliveries: vi.fn(),
 }));
 
+vi.mock("../lib/gmail", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/gmail")>();
+  return {
+    ...actual,
+    getGmailOAuthConfig: vi.fn(() => ({ encryptionKey: "test-key" })),
+    decryptRefreshToken: vi.fn(() => "refresh-token"),
+    refreshGmailAccessToken: vi.fn(async () => "access-token"),
+  };
+});
+
+vi.mock("../lib/branded-email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/branded-email")>();
+  return { ...actual, sendBrandedEmail: mocks.sendBrandedEmail };
+});
+
 vi.mock("../middlewares/requirePortalAdmin", () => ({
   requirePortalAdmin: (req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (req.get("x-test-admin") === "true") next();
@@ -51,6 +76,7 @@ vi.mock("../middlewares/requirePortalAdmin", () => ({
 }));
 
 import {
+  gmailConnectionsTable,
   participantsTable,
   sessionsTable,
   viewingTable,
@@ -103,11 +129,11 @@ function matchesWhere(
     }
     if (
       sql.includes("approval_status") &&
-      row.approvalStatus !== params[params.length - 1]
+      !params.includes(row.approvalStatus)
     ) {
       return false;
     }
-    if (sql.includes("verified_at") && row.verifiedAt == null) {
+    if (sql.includes('"verified_at" is not null') && row.verifiedAt == null) {
       return false;
     }
   }
@@ -181,9 +207,14 @@ describe("participant verification and viewing access", () => {
       recordingPublishedAt: null, reminderEnabled: false,
       reminderLeadMinutes: 1440, createdAt: new Date("2026-01-01"),
     }];
+    mocks.state.gmailConnections = [{
+      encryptedRefreshToken: "encrypted-refresh-token",
+      mailboxEmail: "admin@example.com",
+    }];
     mocks.state.viewingRows = [];
     mocks.state.insertedViewingValues = [];
     mocks.queueUpcomingParticipantReminderDeliveries.mockClear();
+    mocks.sendBrandedEmail.mockClear();
 
     mocks.select.mockImplementation(() => {
       let table: unknown;
@@ -194,6 +225,8 @@ describe("participant verification and viewing access", () => {
             ? mocks.state.participants
             : table === sessionsTable
               ? mocks.state.sessions
+              : table === gmailConnectionsTable
+                ? mocks.state.gmailConnections
               : [];
         return source.filter((row) => matchesWhere(row, table, condition));
       };
@@ -558,6 +591,31 @@ describe("participant verification and viewing access", () => {
     const response = await request("POST", "/admin/participants/41/approve", {}, { "x-test-admin": "true" });
     expect(response.status).toBe(400);
     expect(((await response.json()) as { error: string }).error).toContain("Assign a governorate");
+  });
+
+  it("passes parsed CC recipients to Gmail when approving a participant", async () => {
+    mocks.state.participants = [
+      makeParticipant({
+        approvalStatus: "pending",
+        verifiedAt: null,
+      }),
+    ];
+
+    const response = await request(
+      "POST",
+      "/admin/participants/41/approve",
+      {
+        cc: " Lead@Example.org; partner@example.org\nlead@example.org ",
+      },
+      { "x-test-admin": "true" },
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.sendBrandedEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendBrandedEmail.mock.calls[0][6]).toEqual([
+      "lead@example.org",
+      "partner@example.org",
+    ]);
   });
 
   it("prevents participants from assigning their own governorate", async () => {

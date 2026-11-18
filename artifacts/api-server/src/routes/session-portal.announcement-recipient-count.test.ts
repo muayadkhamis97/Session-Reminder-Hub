@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     selectResults: [] as Array<unknown[]>,
   },
   reminderFailures: vi.fn(async () => [] as Array<Record<string, unknown>>),
+  retryFailedSessionReminderDeliveries: vi.fn(async (..._args: unknown[]) => {}),
   select: vi.fn(() => {
     const result = mocks.state.selectResults.shift() ?? [];
     const query = {
@@ -43,7 +44,7 @@ vi.mock("../lib/scheduled-reminders", () => ({
   getSafeReminderFailureReason: vi.fn(),
   queueSessionReminderDeliveries: vi.fn(),
   queueUpcomingParticipantReminderDeliveries: vi.fn(),
-  retryFailedSessionReminderDeliveries: vi.fn(),
+  retryFailedSessionReminderDeliveries: mocks.retryFailedSessionReminderDeliveries,
 }));
 
 vi.mock("../middlewares/requirePortalAdmin", () => ({
@@ -108,6 +109,7 @@ describe("session announcement recipient count", () => {
     mocks.sendBrandedEmail.mockClear();
     mocks.reminderFailures.mockReset();
     mocks.reminderFailures.mockResolvedValue([]);
+    mocks.retryFailedSessionReminderDeliveries.mockClear();
   });
 
   it("returns the eligible participant count for an existing session", async () => {
@@ -156,6 +158,31 @@ describe("session announcement recipient count", () => {
     expect(mocks.select).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards one-time CC recipients when an admin retries reminders", async () => {
+    const session = {
+      id: 12,
+      reminderEnabled: false,
+      reminderLeadMinutes: 1440,
+      reminderScheduleKey: null,
+      startsAt: null,
+    };
+    mocks.state.selectResults = [[session]];
+
+    const response = await request("/admin/sessions/12/reminders/retry", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        cc: " Lead@Example.org; partner@example.org\nlead@example.org ",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.retryFailedSessionReminderDeliveries).toHaveBeenCalledWith(
+      session,
+      ["lead@example.org", "partner@example.org"],
+    );
+  });
+
   it("sends recording announcements to the selected group plus eligible participants", async () => {
     mocks.state.selectResults = [
       [{
@@ -184,7 +211,12 @@ describe("session announcement recipient count", () => {
     const response = await request("/admin/announcements", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sessionId: 12, kind: "recording", emailGroupId: 8 }),
+      body: JSON.stringify({
+        sessionId: 12,
+        kind: "recording",
+        emailGroupId: 8,
+        cc: " Lead@Example.org; partner@example.org\nlead@example.org ",
+      }),
     });
 
     expect(response.status).toBe(200);
@@ -195,6 +227,9 @@ describe("session announcement recipient count", () => {
       "manual@example.com",
       "other@example.com",
     ]);
+    for (const call of mocks.sendBrandedEmail.mock.calls) {
+      expect(call[6]).toEqual(["lead@example.org", "partner@example.org"]);
+    }
     const emailHtml = mocks.sendBrandedEmail.mock.calls[0][3];
     expect(emailHtml).toContain('text-align:center');
     expect(emailHtml).toContain("Watch the recording");

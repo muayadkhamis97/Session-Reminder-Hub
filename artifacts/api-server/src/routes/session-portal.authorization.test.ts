@@ -334,7 +334,10 @@ describe("portal administrator access", () => {
       "POST",
       "/admin/team/invitations",
       "bootstrap-user",
-      { email: invitedEmail },
+      {
+        email: invitedEmail,
+        cc: " Lead@Example.org; partner@example.org\nlead@example.org ",
+      },
     );
 
     expect(response.status).toBe(201);
@@ -355,6 +358,7 @@ describe("portal administrator access", () => {
       mocks.sendGmailMessage.mock.calls[0][1],
       "base64url",
     ).toString("utf8");
+    expect(rawMessage).toContain("Cc: lead@example.org, partner@example.org\r\n");
     expect(rawMessage).toContain("Content-Type: multipart/alternative");
     expect(rawMessage).toContain(
       `From: =?UTF-8?B?${Buffer.from("Skills to work Sessions Hub | مهارات للعمل").toString("base64")}?= <admin@example.com>`,
