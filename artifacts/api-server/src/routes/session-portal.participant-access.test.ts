@@ -432,6 +432,57 @@ describe("participant verification and viewing access", () => {
     expect(mocks.state.viewingRows[0]).not.toMatchObject({ participantId: 99 });
   });
 
+  it("accumulates repeated viewing time without changing participant ownership", async () => {
+    const accessToken = makeToken("repeated-viewing-access-token");
+    mocks.state.participants = [
+      makeParticipant({
+        id: 41,
+        accessTokenHash: tokenHash(accessToken),
+      }),
+      makeParticipant({
+        id: 99,
+        email: "other@example.com",
+        accessTokenHash: tokenHash(makeToken("other-participant-token")),
+      }),
+    ];
+
+    const firstResponse = await request("POST", "/sessions/7/viewing", {
+      accessToken,
+      seconds: 12,
+      participantId: 99,
+    });
+    const secondResponse = await request("POST", "/sessions/7/viewing", {
+      accessToken,
+      seconds: 8,
+      participantId: 99,
+    });
+
+    expect(firstResponse.status).toBe(200);
+    await expect(firstResponse.json()).resolves.toEqual({ totalSeconds: 12 });
+    expect(secondResponse.status).toBe(200);
+    await expect(secondResponse.json()).resolves.toEqual({ totalSeconds: 20 });
+    expect(mocks.state.insertedViewingValues).toHaveLength(2);
+    expect(mocks.state.insertedViewingValues).toEqual([
+      expect.objectContaining({
+        sessionId: 7,
+        participantId: 41,
+        watchedSeconds: 12,
+      }),
+      expect.objectContaining({
+        sessionId: 7,
+        participantId: 41,
+        watchedSeconds: 8,
+      }),
+    ]);
+    expect(mocks.state.viewingRows).toHaveLength(1);
+    expect(mocks.state.viewingRows[0]).toMatchObject({
+      sessionId: 7,
+      participantId: 41,
+      watchedSeconds: 20,
+    });
+    expect(mocks.state.viewingRows.map((row) => row.participantId)).toEqual([41]);
+  });
+
   it("lists only trainings in the authenticated participant's governorate", async () => {
     const accessToken = makeToken("governorate-access");
     mocks.state.participants = [makeParticipant({ accessTokenHash: tokenHash(accessToken) })];
