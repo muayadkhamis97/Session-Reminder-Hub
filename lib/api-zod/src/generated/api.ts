@@ -749,6 +749,97 @@ export const UpdateAdminSharedCcResponse = zod.object({
 
 
 /**
+ * @summary List saved CC presets
+ */
+export const listAdminCcPresetsResponseNameMax = 100;
+
+export const listAdminCcPresetsResponseCcMax = 2000;
+
+
+
+export const ListAdminCcPresetsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string().min(1).max(listAdminCcPresetsResponseNameMax),
+  "cc": zod.string().max(listAdminCcPresetsResponseCcMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListAdminCcPresetsResponse = zod.array(ListAdminCcPresetsResponseItem)
+
+
+/**
+ * @summary Create a saved CC preset
+ */
+export const createAdminCcPresetBodyNameMax = 100;
+
+export const createAdminCcPresetBodyCcMax = 2000;
+
+
+
+export const CreateAdminCcPresetBody = zod.object({
+  "name": zod.string().min(1).max(createAdminCcPresetBodyNameMax),
+  "cc": zod.string().min(1).max(createAdminCcPresetBodyCcMax)
+})
+
+export const createAdminCcPresetResponseNameMax = 100;
+
+export const createAdminCcPresetResponseCcMax = 2000;
+
+
+
+export const CreateAdminCcPresetResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string().min(1).max(createAdminCcPresetResponseNameMax),
+  "cc": zod.string().max(createAdminCcPresetResponseCcMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update a saved CC preset
+ */
+export const UpdateAdminCcPresetParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const updateAdminCcPresetBodyNameMax = 100;
+
+export const updateAdminCcPresetBodyCcMax = 2000;
+
+
+
+export const UpdateAdminCcPresetBody = zod.object({
+  "name": zod.string().min(1).max(updateAdminCcPresetBodyNameMax),
+  "cc": zod.string().min(1).max(updateAdminCcPresetBodyCcMax)
+})
+
+export const updateAdminCcPresetResponseNameMax = 100;
+
+export const updateAdminCcPresetResponseCcMax = 2000;
+
+
+
+export const UpdateAdminCcPresetResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string().min(1).max(updateAdminCcPresetResponseNameMax),
+  "cc": zod.string().max(updateAdminCcPresetResponseCcMax),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a saved CC preset
+ */
+export const DeleteAdminCcPresetParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteAdminCcPresetResponse = zod.void()
+
+
+/**
  * @summary Begin Google authorization for portal email
  */
 export const ConnectAdminGmailResponse = zod.void()

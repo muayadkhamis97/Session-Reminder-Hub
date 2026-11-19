@@ -26,6 +26,13 @@ import {
   GetAdminAnnouncementFailedRecipientsParams,
   GetAdminAnnouncementFailedRecipientsResponse,
   GetAdminSharedCcResponse,
+  ListAdminCcPresetsResponse,
+  CreateAdminCcPresetBody,
+  CreateAdminCcPresetResponse,
+  UpdateAdminCcPresetParams,
+  UpdateAdminCcPresetBody,
+  UpdateAdminCcPresetResponse,
+  DeleteAdminCcPresetParams,
   ListAdminReminderFailuresResponse,
   GetAdminSessionReminderStatusParams,
   GetAdminSessionReminderStatusResponse,
@@ -66,6 +73,7 @@ import {
   gmailConnectionsTable,
   gmailOAuthStatesTable,
   portalAdminAccessTable,
+  portalAdminCcPresetsTable,
   portalAdminEmailSettingsTable,
   participantsTable,
   reminderDeliveriesTable,
@@ -122,6 +130,19 @@ const PARTICIPANT_VERIFICATION_RESEND_ACKNOWLEDGEMENT =
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+function normalizeCcPresetName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "23505"
+  );
 }
 
 function isVerifiedEmail(user: Awaited<ReturnType<typeof clerkClient.users.getUser>>, email: string): boolean {
@@ -1017,6 +1038,146 @@ router.get("/admin/shared-cc", requireAdmin, async (_req, res): Promise<void> =>
   res.json(GetAdminSharedCcResponse.parse({ cc: settings?.cc ?? "" }));
 });
 
+router.get("/admin/cc-presets", requireAdmin, async (_req, res): Promise<void> => {
+  let presets = await db
+    .select()
+    .from(portalAdminCcPresetsTable)
+    .orderBy(asc(portalAdminCcPresetsTable.name));
+
+  if (presets.length === 0) {
+    const [legacySettings] = await db
+      .select({
+        id: portalAdminEmailSettingsTable.id,
+        cc: portalAdminEmailSettingsTable.sharedCc,
+      })
+      .from(portalAdminEmailSettingsTable)
+      .limit(1);
+    if (legacySettings?.cc) {
+      const legacyCc = formatCcRecipients(legacySettings.cc) ?? "";
+      if (legacyCc) {
+        await db
+          .insert(portalAdminCcPresetsTable)
+          .values({ name: "Shared CC", cc: legacyCc })
+          .onConflictDoNothing();
+      }
+      await db
+        .update(portalAdminEmailSettingsTable)
+        .set({ sharedCc: "", updatedAt: new Date() })
+        .where(eq(portalAdminEmailSettingsTable.id, legacySettings.id));
+      presets = await db
+        .select()
+        .from(portalAdminCcPresetsTable)
+        .orderBy(asc(portalAdminCcPresetsTable.name));
+    }
+  }
+  res.json(ListAdminCcPresetsResponse.parse(presets));
+});
+
+router.post("/admin/cc-presets", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = CreateAdminCcPresetBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const name = normalizeCcPresetName(parsed.data.name);
+  if (!name) {
+    res.status(400).json({ error: "Enter a preset name." });
+    return;
+  }
+  let cc: string;
+  try {
+    cc = formatCcRecipients(parsed.data.cc) ?? "";
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : "Invalid CC address.",
+    });
+    return;
+  }
+  if (!cc) {
+    res.status(400).json({ error: "Add at least one CC address to this preset." });
+    return;
+  }
+  try {
+    const [preset] = await db
+      .insert(portalAdminCcPresetsTable)
+      .values({ name, cc })
+      .returning();
+    res.status(201).json(CreateAdminCcPresetResponse.parse(preset));
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      res.status(409).json({ error: "A CC preset with this name already exists." });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.patch("/admin/cc-presets/:id", requireAdmin, async (req, res): Promise<void> => {
+  const params = UpdateAdminCcPresetParams.safeParse(req.params);
+  const parsed = UpdateAdminCcPresetBody.safeParse(req.body);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const name = normalizeCcPresetName(parsed.data.name);
+  if (!name) {
+    res.status(400).json({ error: "Enter a preset name." });
+    return;
+  }
+  let cc: string;
+  try {
+    cc = formatCcRecipients(parsed.data.cc) ?? "";
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : "Invalid CC address.",
+    });
+    return;
+  }
+  if (!cc) {
+    res.status(400).json({ error: "Add at least one CC address to this preset." });
+    return;
+  }
+  try {
+    const [preset] = await db
+      .update(portalAdminCcPresetsTable)
+      .set({ name, cc, updatedAt: new Date() })
+      .where(eq(portalAdminCcPresetsTable.id, params.data.id))
+      .returning();
+    if (!preset) {
+      res.status(404).json({ error: "CC preset not found." });
+      return;
+    }
+    res.json(UpdateAdminCcPresetResponse.parse(preset));
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      res.status(409).json({ error: "A CC preset with this name already exists." });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.delete("/admin/cc-presets/:id", requireAdmin, async (req, res): Promise<void> => {
+  const params = DeleteAdminCcPresetParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const [preset] = await db
+    .delete(portalAdminCcPresetsTable)
+    .where(eq(portalAdminCcPresetsTable.id, params.data.id))
+    .returning({ id: portalAdminCcPresetsTable.id });
+  if (!preset) {
+    res.status(404).json({ error: "CC preset not found." });
+    return;
+  }
+  res.sendStatus(204);
+});
+
 router.put("/admin/shared-cc", requireAdmin, async (req, res): Promise<void> => {
   const parsed = UpdateAdminSharedCcBody.safeParse(req.body);
   if (!parsed.success) {
@@ -1165,7 +1326,7 @@ router.get(
       | { governorate: string | null; isPortalAdmin?: boolean }
       | undefined;
     const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
-    const visibleRows = isRestrictedParticipant
+    const visibleRows = participant && !participant.isPortalAdmin
       ? rows.filter((session) => canAccessTraining(participant.governorate, session))
       : rows;
     res.json(
@@ -1201,7 +1362,7 @@ router.get(
       | { governorate: string | null; isPortalAdmin?: boolean }
       | undefined;
     const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
-    if (isRestrictedParticipant && !canAccessTraining(participant.governorate, session)) {
+    if (participant && !participant.isPortalAdmin && !canAccessTraining(participant.governorate, session)) {
       res.status(404).json({ error: "Session not found." });
       return;
     }

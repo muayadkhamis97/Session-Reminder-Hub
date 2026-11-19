@@ -33,6 +33,9 @@ import type {
   AnnouncementInput,
   AnnouncementRecipientCount,
   AnnouncementResult,
+  CcPreset,
+  CcPresetInput,
+  CcPresetUpdate,
   EmailGroup,
   EmailGroupBulkAddResult,
   EmailGroupBulkMemberInput,
@@ -2784,6 +2787,358 @@ export const useUpdateAdminSharedCc = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateAdminSharedCcMutationOptions(options), queryClient);
+    }
+
+export const getListAdminCcPresetsUrl = () => {
+
+
+
+
+  return `/api/admin/cc-presets`
+}
+
+/**
+ * @summary List saved CC presets
+ */
+export const listAdminCcPresets = async ( options?: Parameters<typeof customFetch>[1]): Promise<CcPreset[]> => {
+
+  return customFetch<CcPreset[]>(getListAdminCcPresetsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminCcPresetsQueryKey = () => {
+    return [
+    `/api/admin/cc-presets`
+    ] as const;
+    }
+
+
+export const getListAdminCcPresetsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminCcPresets>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminCcPresets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminCcPresetsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminCcPresets>>> = ({ signal }) => listAdminCcPresets({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminCcPresets>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAdminCcPresetsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminCcPresets>>>
+export type ListAdminCcPresetsQueryError = ErrorType<void>
+
+
+export function useListAdminCcPresets<TData = Awaited<ReturnType<typeof listAdminCcPresets>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminCcPresets>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminCcPresets>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminCcPresets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminCcPresets<TData = Awaited<ReturnType<typeof listAdminCcPresets>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminCcPresets>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminCcPresets>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminCcPresets>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListAdminCcPresets<TData = Awaited<ReturnType<typeof listAdminCcPresets>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminCcPresets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List saved CC presets
+ */
+
+export function useListAdminCcPresets<TData = Awaited<ReturnType<typeof listAdminCcPresets>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminCcPresets>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAdminCcPresetsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminCcPresetUrl = () => {
+
+
+
+
+  return `/api/admin/cc-presets`
+}
+
+/**
+ * @summary Create a saved CC preset
+ */
+export const createAdminCcPreset = async (ccPresetInput: CcPresetInput, options?: Parameters<typeof customFetch>[1]): Promise<CcPreset> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CcPreset>(getCreateAdminCcPresetUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ccPresetInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminCcPresetMutationKey = () => ['createAdminCcPreset'] as const;
+
+export const getCreateAdminCcPresetMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminCcPreset>>, TError,CreateAdminCcPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminCcPreset>>, TError,CreateAdminCcPresetMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminCcPresetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminCcPreset>>, CreateAdminCcPresetMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminCcPreset(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminCcPresetMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminCcPreset>>>
+    export type CreateAdminCcPresetMutationBody = BodyType<CcPresetInput>
+    export type CreateAdminCcPresetMutationError = ErrorType<void>
+    export type CreateAdminCcPresetMutationVariables = {data: BodyType<CcPresetInput>}
+
+    /**
+ * @summary Create a saved CC preset
+ */
+export const useCreateAdminCcPreset = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminCcPreset>>, TError,CreateAdminCcPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminCcPreset>>,
+        TError,
+        CreateAdminCcPresetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminCcPresetMutationOptions(options), queryClient);
+    }
+
+export const getUpdateAdminCcPresetUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/cc-presets/${id}`
+}
+
+/**
+ * @summary Update a saved CC preset
+ */
+export const updateAdminCcPreset = async (id: number,
+    ccPresetUpdate: CcPresetUpdate, options?: Parameters<typeof customFetch>[1]): Promise<CcPreset> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CcPreset>(getUpdateAdminCcPresetUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(ccPresetUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminCcPresetMutationKey = () => ['updateAdminCcPreset'] as const;
+
+export const getUpdateAdminCcPresetMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCcPreset>>, TError,UpdateAdminCcPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminCcPreset>>, TError,UpdateAdminCcPresetMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminCcPresetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminCcPreset>>, UpdateAdminCcPresetMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateAdminCcPreset(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminCcPresetMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminCcPreset>>>
+    export type UpdateAdminCcPresetMutationBody = BodyType<CcPresetUpdate>
+    export type UpdateAdminCcPresetMutationError = ErrorType<void>
+    export type UpdateAdminCcPresetMutationVariables = {id: number;data: BodyType<CcPresetUpdate>}
+
+    /**
+ * @summary Update a saved CC preset
+ */
+export const useUpdateAdminCcPreset = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminCcPreset>>, TError,UpdateAdminCcPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminCcPreset>>,
+        TError,
+        UpdateAdminCcPresetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminCcPresetMutationOptions(options), queryClient);
+    }
+
+export const getDeleteAdminCcPresetUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/cc-presets/${id}`
+}
+
+/**
+ * @summary Delete a saved CC preset
+ */
+export const deleteAdminCcPreset = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteAdminCcPresetUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminCcPresetMutationKey = () => ['deleteAdminCcPreset'] as const;
+
+export const getDeleteAdminCcPresetMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCcPreset>>, TError,DeleteAdminCcPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCcPreset>>, TError,DeleteAdminCcPresetMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminCcPresetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminCcPreset>>, DeleteAdminCcPresetMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAdminCcPreset(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminCcPresetMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminCcPreset>>>
+
+    export type DeleteAdminCcPresetMutationError = ErrorType<void>
+    export type DeleteAdminCcPresetMutationVariables = {id: number}
+
+    /**
+ * @summary Delete a saved CC preset
+ */
+export const useDeleteAdminCcPreset = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminCcPreset>>, TError,DeleteAdminCcPresetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminCcPreset>>,
+        TError,
+        DeleteAdminCcPresetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminCcPresetMutationOptions(options), queryClient);
     }
 
 export const getConnectAdminGmailUrl = () => {

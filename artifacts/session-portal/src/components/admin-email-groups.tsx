@@ -27,7 +27,8 @@ import {
   type EmailGroupMember,
 } from '@workspace/api-client-react';
 import { BulkAddAdminEmailGroupMembersBody } from '@workspace/api-zod';
-import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
+import { CcPresetField } from '@/components/cc-preset-field';
+import { isValidCcInput } from '@/components/cc-address-field';
 
 type Language = 'en' | 'ar';
 type Copy = {
@@ -213,7 +214,7 @@ function getBulkCandidates(input: string): Array<{ row: number; email: string }>
   return candidates;
 }
 
-export function AdminEmailGroups({ language, sharedCc }: { language: Language; sharedCc: string }) {
+export function AdminEmailGroups({ language }: { language: Language }) {
   const t = text[language];
   const isAr = language === 'ar';
   const client = useQueryClient();
@@ -647,7 +648,7 @@ export function AdminEmailGroups({ language, sharedCc }: { language: Language; s
                 <label className="block"><span className="mb-1.5 block text-xs font-semibold">{t.message}</span><textarea value={body} maxLength={20000} onChange={(event) => setBody(event.target.value)} rows={7} className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-3 text-sm leading-6 placeholder:text-muted-foreground/70" data-testid="textarea-email-group-message" /></label>
                 <div className="flex flex-col justify-between gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
                   <p className="text-[11px] leading-5 text-muted-foreground">{members.length ? t.recipients : t.emptySend}</p>
-                  <button className={buttonClass} disabled={!gmail.data?.connected || detail.isLoading || detail.isError || !members.length || !subject.trim() || !body.trim() || sendGroup.isPending} onClick={() => { setCc(sharedCc); setCcError(''); setSendResult(null); setConfirmSend(true); }} data-testid="button-review-send-email-group">
+                  <button className={buttonClass} disabled={!gmail.data?.connected || detail.isLoading || detail.isError || !members.length || !subject.trim() || !body.trim() || sendGroup.isPending} onClick={() => { setCc(''); setCcError(''); setSendResult(null); setConfirmSend(true); }} data-testid="button-review-send-email-group">
                     <Send size={14} />{t.send}
                   </button>
                 </div>
@@ -758,7 +759,7 @@ export function AdminEmailGroups({ language, sharedCc }: { language: Language; s
           <p className="mt-3 break-words text-sm font-semibold">{subject}</p>
           <p className="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{body}</p>
         </div>
-        <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-email-group-cc" className="mt-4" />
+        <CcPresetField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-email-group-cc" className="mt-4" />
         {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
         <p className="mt-3 text-[11px] text-muted-foreground">{t.recipients}</p>
         <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">

@@ -1,4 +1,5 @@
 import { createInsertSchema } from "drizzle-zod";
+import { sql } from "drizzle-orm";
 import {
   date,
   integer,
@@ -205,6 +206,25 @@ export const portalAdminEmailSettingsTable = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
+);
+
+export const portalAdminCcPresetsTable = pgTable(
+  "portal_admin_cc_presets",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    cc: text("cc").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("portal_admin_cc_presets_name_idx").on(sql`lower(${table.name})`),
+  ],
 );
 
 export const portalAdminAccessTable = pgTable(

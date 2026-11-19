@@ -571,6 +571,90 @@ paths:
           description: Sign in is required
         "403":
           description: Administrator access is required
+  /admin/cc-presets:
+    get:
+      operationId: listAdminCcPresets
+      tags: [admin]
+      summary: List saved CC presets
+      responses:
+        "200":
+          description: Saved CC presets
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CcPreset" }
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+    post:
+      operationId: createAdminCcPreset
+      tags: [admin]
+      summary: Create a saved CC preset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CcPresetInput" }
+      responses:
+        "201":
+          description: CC preset created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CcPreset" }
+        "400":
+          description: Invalid preset name or recipients
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "409":
+          description: A preset with this name already exists
+  /admin/cc-presets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer }
+    patch:
+      operationId: updateAdminCcPreset
+      tags: [admin]
+      summary: Update a saved CC preset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CcPresetUpdate" }
+      responses:
+        "200":
+          description: CC preset updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CcPreset" }
+        "400":
+          description: Invalid preset name or recipients
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: CC preset not found
+        "409":
+          description: A preset with this name already exists
+    delete:
+      operationId: deleteAdminCcPreset
+      tags: [admin]
+      summary: Delete a saved CC preset
+      responses:
+        "204":
+          description: CC preset deleted
+        "401":
+          description: Sign in is required
+        "403":
+          description: Administrator access is required
+        "404":
+          description: CC preset not found
   /admin/gmail/connect:
     get:
       operationId: connectAdminGmail
@@ -1255,6 +1339,27 @@ components:
       properties:
         cc: { type: string, maxLength: 2000 }
       required: [cc]
+    CcPreset:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        cc: { type: string, maxLength: 2000 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, name, cc, createdAt, updatedAt]
+    CcPresetInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        cc: { type: string, minLength: 1, maxLength: 2000 }
+      required: [name, cc]
+    CcPresetUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        cc: { type: string, minLength: 1, maxLength: 2000 }
+      required: [name, cc]
     AdminAccessEntry:
       type: object
       properties:

@@ -537,6 +537,45 @@ export interface SharedCcListInput {
   cc: string;
 }
 
+export interface CcPreset {
+  id: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** @maxLength 2000 */
+  cc: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CcPresetInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  cc: string;
+}
+
+export interface CcPresetUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  cc: string;
+}
+
 export type AdminAccessEntryStatus = typeof AdminAccessEntryStatus[keyof typeof AdminAccessEntryStatus];
 
 

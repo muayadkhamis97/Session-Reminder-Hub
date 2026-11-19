@@ -9,12 +9,12 @@ import {
   Activity, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Bell, BookOpen,
   FileVideo2, Globe2, LayoutDashboard, LoaderCircle, LockKeyhole, Mail, Menu,
   Plus, Search, Send, ShieldCheck, Sparkles, Users, X,
-  AlertTriangle, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink, Download,
+  AlertTriangle, CalendarDays, Check, ChevronRight, CircleHelp, Clock3, ExternalLink, Download, Trash2,
 } from 'lucide-react';
 import {
   getGetAdminOverviewQueryKey,
   getGetAdminGmailStatusQueryKey,
-  getGetAdminSharedCcQueryKey,
+  getListAdminCcPresetsQueryKey,
   getGetAdminSessionAnnouncementRecipientCountQueryKey,
   getGetAdminSessionAnnouncementStatusQueryKey,
   useGetAdminAnnouncementFailedRecipients,
@@ -30,7 +30,7 @@ import {
   useDisconnectAdminGmail,
   useDeleteSession,
   useGetAdminGmailStatus,
-  useGetAdminSharedCc,
+  useListAdminCcPresets,
   useGetAdminOverview,
   useGetAdminSessionAnnouncementRecipientCount,
   useGetAdminSessionAnnouncementStatus,
@@ -49,7 +49,9 @@ import {
   useSendAnnouncement,
   useInvitePortalAdmin,
   useUpdateSession,
-  useUpdateAdminSharedCc,
+  useCreateAdminCcPreset,
+  useDeleteAdminCcPreset,
+  useUpdateAdminCcPreset,
   type AdminAccessEntry,
   type Participant,
   type Session,
@@ -62,6 +64,7 @@ import {
   type AdminReminderFailure,
   type AnnouncementResult,
   type FailedAnnouncementRecipient,
+  type CcPreset,
 } from '@workspace/api-client-react';
 import {
   formatSessionSchedule,
@@ -79,6 +82,7 @@ import { ParticipantGovernorate } from '@/components/participant-governorate';
 import { PORTAL_GOVERNORATES } from '@/lib/governorates';
 import { BulkGovernorateImport } from '@/components/bulk-governorate-import';
 import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
+import { CcPresetField } from '@/components/cc-preset-field';
 import { RemovePortalMember } from '@/components/remove-portal-member';
 import { useImportSessionZoomLinks } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -772,10 +776,9 @@ function AdminArea({ language }: { language: Language }) {
   const adminEnabled = teamAccess.isSuccess;
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), enabled: adminEnabled } });
   const gmailStatus = useGetAdminGmailStatus({ query: { queryKey: getGetAdminGmailStatusQueryKey(), enabled: adminEnabled } });
-  const sharedCcSettings = useGetAdminSharedCc({
-    query: { queryKey: getGetAdminSharedCcQueryKey(), enabled: adminEnabled },
+  const ccPresets = useListAdminCcPresets({
+    query: { queryKey: getListAdminCcPresetsQueryKey(), enabled: adminEnabled },
   });
-  const sharedCc = sharedCcSettings.data?.cc ?? '';
   const sessions = useListSessions({ query: { queryKey: getListSessionsQueryKey() } });
   const reminderFailures = useListAdminReminderFailures({
     query: {
@@ -1072,7 +1075,7 @@ function AdminArea({ language }: { language: Language }) {
       {scheduleImportResult && <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" role="status">{language === 'ar' ? `نتيجة الاستيراد: ${scheduleImportResult.added} أُضيفت، ${scheduleImportResult.skipped} موجودة، ${scheduleImportResult.failed} تعذّرت.` : `Import result: ${scheduleImportResult.added} added, ${scheduleImportResult.skipped} already listed, ${scheduleImportResult.failed} failed.`}</p>}
        {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> : filteredSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات لهذه المحافظة.' : 'No sessions for this governorate.'} /> :
          <div className="space-y-3">{filteredSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span>{session.allGovernorates && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[9px] font-semibold text-blue-800">{language === 'ar' ? 'كل المحافظات' : 'All governorates'}</span>}</div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p><AnnouncementStatusPanel session={session} language={language} expanded={announcementStatusSessionId === session.id} onToggle={() => setAnnouncementStatusSessionId((current) => current === session.id ? null : session.id)} />{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} sharedCc={sharedCc} />}</div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span>{session.allGovernorates && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[9px] font-semibold text-blue-800">{language === 'ar' ? 'كل المحافظات' : 'All governorates'}</span>}</div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p><AnnouncementStatusPanel session={session} language={language} expanded={announcementStatusSessionId === session.id} onToggle={() => setAnnouncementStatusSessionId((current) => current === session.id ? null : session.id)} />{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} />}</div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
@@ -1173,25 +1176,24 @@ function AdminArea({ language }: { language: Language }) {
                   </button>}
               </div>
             </div>}
-        <SharedCcSettings
+        <CcPresetSettings
           language={language}
-          value={sharedCc}
-          loading={sharedCcSettings.isLoading}
-          loadError={sharedCcSettings.isError}
-          onRetry={() => void sharedCcSettings.refetch()}
+          presets={ccPresets.data ?? []}
+          loading={ccPresets.isLoading}
+          loadError={ccPresets.isError}
+          onRetry={() => void ccPresets.refetch()}
           onSaved={() => {
-            setNotice(language === 'ar' ? 'تم حفظ قائمة النسخة إلى المشتركة.' : 'Shared CC list saved.');
+            setNotice(language === 'ar' ? 'تم حفظ قائمة النسخة إلى.' : 'CC list saved.');
           }}
         />
       </div>
     </section>}
 
-    {tab === 'email-groups' && <AdminEmailGroups language={language} sharedCc={sharedCc} />}
+    {tab === 'email-groups' && <AdminEmailGroups language={language} />}
 
     {tab === 'team' && <TeamAccessPanel
       language={language}
       admins={teamAccess.data.admins}
-      sharedCc={sharedCc}
       onInviteSuccess={() => {
         void queryClient.invalidateQueries({ queryKey: getGetAdminTeamAccessQueryKey() });
         setNotice(language === 'ar' ? 'تم إرسال دعوة المسؤول.' : 'Administrator invitation sent.');
@@ -1202,17 +1204,16 @@ function AdminArea({ language }: { language: Language }) {
       }}
     />}
 
-    {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} sharedCc={sharedCc} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}
+    {editor && <SessionEditor session={editor === 'new' ? null : editor} language={language} pending={createSession.isPending || updateSession.isPending} onClose={() => setEditor(null)} onSubmit={submitEditor} />}
     {announcement && <AnnouncementConfirm
       session={announcement.session}
       kind={announcement.kind}
       language={language}
-      sharedCc={sharedCc}
       pending={sendAnnouncement.isPending}
       onCancel={() => setAnnouncement(null)}
       onConfirm={confirmAnnouncement}
     />}
-    {participantInvite && <ParticipantAccessInviteConfirm key={`${participantInvite.person.id}-${participantInvite.resend}`} person={participantInvite.person} resend={participantInvite.resend} language={language} sharedCc={sharedCc} pending={approveParticipant.isPending} onCancel={() => setParticipantInvite(null)} onConfirm={(cc) => { approveAndSendParticipantLink(participantInvite.person.id, participantInvite.resend, cc); setParticipantInvite(null); }} />}
+    {participantInvite && <ParticipantAccessInviteConfirm key={`${participantInvite.person.id}-${participantInvite.resend}`} person={participantInvite.person} resend={participantInvite.resend} language={language} pending={approveParticipant.isPending} onCancel={() => setParticipantInvite(null)} onConfirm={(cc) => { approveAndSendParticipantLink(participantInvite.person.id, participantInvite.resend, cc); setParticipantInvite(null); }} />}
   </main>;
 }
 
@@ -1220,16 +1221,16 @@ function EmptyPanel({ language, text, action }: { language: Language; text: stri
   return <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-background/45 px-6 py-12 text-center"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-primary"><BookOpen size={18} /></span><p className={`mt-4 max-w-sm text-sm text-muted-foreground ${language === 'ar' ? 'font-arabic' : ''}`}>{text}</p>{action}</div>;
 }
 
-function SharedCcSettings({
+function CcPresetSettings({
   language,
-  value,
+  presets,
   loading,
   loadError,
   onRetry,
   onSaved,
 }: {
   language: Language;
-  value: string;
+  presets: CcPreset[];
   loading: boolean;
   loadError: boolean;
   onRetry: () => void;
@@ -1237,67 +1238,121 @@ function SharedCcSettings({
 }) {
   const isAr = language === 'ar';
   const client = useQueryClient();
-  const save = useUpdateAdminSharedCc();
-  const [draft, setDraft] = useState(value);
-  const [dirty, setDirty] = useState(false);
+  const createPreset = useCreateAdminCcPreset();
+  const updatePreset = useUpdateAdminCcPreset();
+  const deletePreset = useDeleteAdminCcPreset();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [name, setName] = useState('');
+  const [cc, setCc] = useState('');
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!dirty) setDraft(value);
-  }, [dirty, value]);
+  const selectedPreset = presets.find((preset) => preset.id === selectedId);
+  const pending = createPreset.isPending || updatePreset.isPending || deletePreset.isPending;
+  const clearEditor = () => {
+    setSelectedId(null);
+    setName('');
+    setCc('');
+    setError('');
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!isValidCcInput(draft)) {
+    if (!name.trim()) {
+      setError(isAr ? 'أدخل اسمًا للقائمة.' : 'Enter a name for this list.');
+      return;
+    }
+    if (!cc.trim() || !isValidCcInput(cc)) {
       setError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
       return;
     }
     setError('');
-    save.mutate({ data: { cc: draft } }, {
-      onSuccess: (result) => {
-        client.setQueryData(getGetAdminSharedCcQueryKey(), result);
-        setDraft(result.cc);
-        setDirty(false);
+    const data = { name: name.trim(), cc };
+    const onSuccess = (result: CcPreset) => {
+      void client.invalidateQueries({ queryKey: getListAdminCcPresetsQueryKey() });
+      setSelectedId(result.id);
+      setName(result.name);
+      setCc(result.cc);
+      setError('');
+      onSaved();
+    };
+    const onError = () => setError(isAr
+      ? 'تعذّر حفظ القائمة. تحقق من عدم تكرار الاسم وحاول مرة أخرى.'
+      : 'The list could not be saved. Check that its name is unique and try again.');
+    if (selectedId === null) {
+      createPreset.mutate({ data }, {
+        onSuccess,
+        onError,
+      });
+    } else {
+      updatePreset.mutate({ id: selectedId, data }, {
+        onSuccess,
+        onError,
+      });
+    }
+  };
+
+  const remove = () => {
+    if (!selectedPreset) return;
+    const confirmed = window.confirm(isAr
+      ? `هل تريد حذف قائمة «${selectedPreset.name}»؟`
+      : `Delete “${selectedPreset.name}”?`);
+    if (!confirmed) return;
+    deletePreset.mutate({ id: selectedPreset.id }, {
+      onSuccess: () => {
+        void client.invalidateQueries({ queryKey: getListAdminCcPresetsQueryKey() });
+        clearEditor();
         onSaved();
       },
-      onError: () => setError(isAr ? 'تعذّر حفظ القائمة. حاول مرة أخرى.' : 'The list could not be saved. Please try again.'),
+      onError: () => setError(isAr ? 'تعذّر حذف القائمة. حاول مرة أخرى.' : 'The list could not be deleted. Please try again.'),
     });
   };
 
-  return <section className="mt-5 rounded-2xl border border-border bg-card p-6 sm:p-8" data-testid="panel-shared-cc-settings">
-    <p className="text-[10px] font-semibold uppercase tracking-[.17em] text-accent">{isAr ? 'قائمة مشتركة' : 'SHARED LIST'}</p>
-    <h2 className={`mt-1 text-xl font-semibold ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'عناوين النسخة إلى الافتراضية' : 'Default CC recipients'}</h2>
-    <p className={`mt-2 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'تُملأ هذه العناوين تلقائيًا في الدعوات والإعلانات ورسائل المجموعات والتذكيرات. يمكنك تعديلها أو حذفها قبل كل إرسال.' : 'These addresses are prefilled for invitations, announcements, group emails, and reminders. Edit or remove them before each send.'}</p>
-    {loading ? <div className="mt-5"><LoadingLine label={isAr ? 'جارٍ تحميل القائمة…' : 'Loading the shared list…'} /></div>
+  return <section className="mt-5 rounded-2xl border border-border bg-card p-6 sm:p-8" data-testid="panel-cc-presets">
+    <p className="text-[10px] font-semibold uppercase tracking-[.17em] text-accent">{isAr ? 'قوائم النسخة إلى' : 'CC LISTS'}</p>
+    <h2 className={`mt-1 text-xl font-semibold ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'قوائم مستلمين محفوظة' : 'Saved recipient lists'}</h2>
+    <p className={`mt-2 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'أنشئ قوائم بأسماء واضحة لجماهير مختلفة. اختر قائمة أو ابدأ دون مستلمين في CC، ويمكنك تعديل العناوين قبل الإرسال.' : 'Create named lists for different audiences. Choose a list or start with no CC recipients; addresses remain editable before sending.'}</p>
+    {loading ? <div className="mt-5"><LoadingLine label={isAr ? 'جارٍ تحميل القوائم…' : 'Loading saved lists…'} /></div>
       : loadError ? <div className="mt-4"><ErrorLine language={language} onRetry={onRetry} /></div>
-        : <form onSubmit={submit} className="mt-5">
-          <CcAddressField
-            value={draft}
-            onChange={(next) => { setDraft(next); setDirty(true); setError(''); }}
-            language={language}
-            testId="input-shared-cc-settings"
-            maxLength={2000}
-          />
-          {error && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="status-shared-cc-error">{error}</p>}
-          <div className="mt-4 flex justify-end">
-            <button type="submit" disabled={save.isPending} className="rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:opacity-50" data-testid="button-save-shared-cc">
-              {save.isPending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ القائمة' : 'Save shared list')}
+        : <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <div>
+            <button type="button" onClick={clearEditor} className={`mb-2 w-full rounded-xl border px-3 py-2.5 text-start text-xs font-semibold ${selectedId === null ? 'border-primary/40 bg-primary/5 text-primary' : 'border-border hover:bg-secondary'}`} data-testid="button-new-cc-preset">
+              <Plus size={14} className="me-2 inline" />{isAr ? 'إنشاء قائمة جديدة' : 'Create a new list'}
             </button>
+            {presets.length ? <ul className="space-y-2" data-testid="list-cc-presets">
+              {presets.map((preset) => <li key={preset.id}>
+                <button type="button" onClick={() => { setSelectedId(preset.id); setName(preset.name); setCc(preset.cc); setError(''); }} className={`w-full rounded-xl border px-3 py-2.5 text-start ${selectedId === preset.id ? 'border-primary/40 bg-primary/5' : 'border-border hover:bg-secondary'}`} data-testid={`button-edit-cc-preset-${preset.id}`}>
+                  <span className="block text-xs font-semibold">{preset.name}</span>
+                  <span className="mt-1 block truncate text-[10px] text-muted-foreground">{preset.cc || (isAr ? 'بدون مستلمين' : 'No recipients')}</span>
+                </button>
+              </li>)}
+            </ul> : <p className="rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">{isAr ? 'لا توجد قوائم محفوظة بعد.' : 'No saved lists yet.'}</p>}
           </div>
-        </form>}
+          <form onSubmit={submit} className="rounded-xl border border-border bg-background p-4">
+            <h3 className="text-sm font-semibold">{selectedId === null ? (isAr ? 'قائمة جديدة' : 'New list') : (isAr ? 'تعديل القائمة' : 'Edit list')}</h3>
+            <label className="mt-4 block">
+              <span className="mb-1.5 block text-xs font-medium">{isAr ? 'اسم القائمة' : 'List name'}</span>
+              <input value={name} onChange={(event) => { setName(event.target.value); setError(''); }} required maxLength={100} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" data-testid="input-cc-preset-name" />
+            </label>
+            <CcAddressField value={cc} onChange={(value) => { setCc(value); setError(''); }} language={language} testId="input-cc-preset-recipients" className="mt-4" maxLength={2000} />
+            {error && <p className="mt-2 text-xs text-destructive" role="alert" data-testid="status-cc-preset-error">{error}</p>}
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              {selectedPreset && <button type="button" onClick={remove} disabled={pending} className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/25 px-3 py-2 text-xs font-semibold text-destructive disabled:opacity-50" data-testid="button-delete-cc-preset"><Trash2 size={13} />{isAr ? 'حذف' : 'Delete'}</button>}
+              <button type="submit" disabled={pending} className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50" data-testid="button-save-cc-preset">
+                {pending ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : selectedId === null ? (isAr ? 'حفظ القائمة' : 'Save list') : (isAr ? 'حفظ التغييرات' : 'Save changes')}
+              </button>
+            </div>
+          </form>
+        </div>}
   </section>;
 }
 
 function TeamAccessPanel({
   language,
   admins,
-  sharedCc,
   onInviteSuccess,
   onRetrySuccess,
 }: {
   language: Language;
   admins: AdminAccessEntry[];
-  sharedCc: string;
   onInviteSuccess: () => void;
   onRetrySuccess: () => void;
 }) {
@@ -1310,13 +1365,6 @@ function TeamAccessPanel({
   const [retryTarget, setRetryTarget] = useState('');
   const [error, setError] = useState('');
   const [retryError, setRetryError] = useState<{ email: string; message: string } | null>(null);
-  const [inviteCcEdited, setInviteCcEdited] = useState(false);
-  const [retryCcEdited, setRetryCcEdited] = useState(false);
-
-  useEffect(() => {
-    if (!inviteCcEdited) setInviteCc(sharedCc);
-    if (!retryCcEdited) setRetryCc(sharedCc);
-  }, [inviteCcEdited, retryCcEdited, sharedCc]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1335,8 +1383,7 @@ function TeamAccessPanel({
       {
         onSuccess: () => {
           setEmail('');
-          setInviteCc(sharedCc);
-          setInviteCcEdited(false);
+          setInviteCc('');
           onInviteSuccess();
         },
         onError: (cause) => {
@@ -1362,7 +1409,7 @@ function TeamAccessPanel({
     retryInvite.mutate(
       { data: { email: address, cc: retryCc } },
       {
-        onSuccess: () => { setRetryTarget(''); setRetryCc(sharedCc); setRetryCcEdited(false); onRetrySuccess(); },
+        onSuccess: () => { setRetryTarget(''); setRetryCc(''); onRetrySuccess(); },
         onError: (cause) => {
           const status = (cause as { status?: number }).status;
           const message = status === 409
@@ -1401,7 +1448,7 @@ function TeamAccessPanel({
             data-testid="input-admin-invite-email"
           />
         </label>
-        <CcAddressField value={inviteCc} onChange={(value) => { setInviteCc(value); setInviteCcEdited(true); }} language={language} testId="input-admin-invite-cc" />
+        <CcPresetField value={inviteCc} onChange={setInviteCc} language={language} testId="input-admin-invite-cc" />
         <button
           type="submit"
           disabled={invite.isPending}
@@ -1450,7 +1497,7 @@ function TeamAccessPanel({
                   </span>
                   {admin.status === 'pending' && admin.invitationStatus === 'expired' && retryTarget !== admin.email && <button
                     type="button"
-                    onClick={() => { setRetryTarget(admin.email); setRetryCc(sharedCc); setRetryCcEdited(false); setRetryError(null); }}
+                    onClick={() => { setRetryTarget(admin.email); setRetryCc(''); setRetryError(null); }}
                     disabled={retryInvite.isPending}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-[10px] font-semibold hover:bg-secondary disabled:opacity-50"
                     data-testid={`button-retry-admin-invitation-${admin.email}`}
@@ -1461,9 +1508,9 @@ function TeamAccessPanel({
                 </div>
               </div>
               {retryTarget === admin.email && <div className="mt-3 grid gap-3 rounded-xl border border-border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
-                <CcAddressField value={retryCc} onChange={(value) => { setRetryCc(value); setRetryCcEdited(true); }} language={language} testId={`input-admin-retry-cc-${admin.email}`} />
+                <CcPresetField value={retryCc} onChange={setRetryCc} language={language} testId={`input-admin-retry-cc-${admin.email}`} />
                 <button type="button" onClick={() => retryInvitation(admin.email)} disabled={retryInvite.isPending} className="rounded-lg bg-primary px-3 py-2 text-[10px] font-semibold text-primary-foreground disabled:opacity-50" data-testid={`button-confirm-admin-retry-${admin.email}`}>{isAr ? 'إرسال الدعوة' : 'Send invitation'}</button>
-                <button type="button" onClick={() => { setRetryTarget(''); setRetryCc(sharedCc); setRetryCcEdited(false); setRetryError(null); }} className="rounded-lg border border-border px-3 py-2 text-[10px] font-semibold" data-testid={`button-cancel-admin-retry-${admin.email}`}>{isAr ? 'إلغاء' : 'Cancel'}</button>
+                <button type="button" onClick={() => { setRetryTarget(''); setRetryCc(''); setRetryError(null); }} className="rounded-lg border border-border px-3 py-2 text-[10px] font-semibold" data-testid={`button-cancel-admin-retry-${admin.email}`}>{isAr ? 'إلغاء' : 'Cancel'}</button>
               </div>}
               {retryError?.email === admin.email && <p className="mt-2 text-xs text-destructive" role="alert" data-testid={`status-admin-retry-error-${admin.email}`}>{retryError.message}</p>}
             </li>)}
@@ -1473,21 +1520,17 @@ function TeamAccessPanel({
   </section>;
 }
 
-function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit }: { session: Session | null; language: Language; sharedCc: string; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
   const [allGovernorates, setAllGovernorates] = useState(session?.allGovernorates ?? false);
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
   const [reminderEmailGroupId, setReminderEmailGroupId] = useState(
     session?.reminderEmailGroupId ? String(session.reminderEmailGroupId) : '',
   );
-  const [reminderCc, setReminderCc] = useState(session?.reminderCc || sharedCc);
-  const [reminderCcEdited, setReminderCcEdited] = useState(false);
+  const [reminderCc, setReminderCc] = useState(session?.reminderCc ?? '');
   const emailGroups = useListAdminEmailGroups({
     query: { queryKey: getListAdminEmailGroupsQueryKey(), staleTime: 60_000 },
   });
-  useEffect(() => {
-    if (!session?.reminderCc && !reminderCcEdited) setReminderCc(sharedCc);
-  }, [reminderCcEdited, session?.reminderCc, sharedCc]);
   return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
       <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label={isAr ? 'إغلاق محرر الجلسة' : 'Close session editor'} data-testid="button-close-session-editor"><X size={18} /></button></div>
@@ -1563,7 +1606,7 @@ function SessionEditor({ session, language, sharedCc, pending, onClose, onSubmit
                       : 'The reminder goes to eligible participants in this governorate plus the selected group. Duplicate addresses are removed.')}
             </span>
           </label>
-          <CcAddressField value={reminderCc} onChange={(value) => { setReminderCc(value); setReminderCcEdited(true); }} language={language} testId="input-scheduled-reminder-cc" className="mt-4" name="reminderCc" maxLength={2000} />
+          <CcPresetField value={reminderCc} onChange={setReminderCc} language={language} testId="input-scheduled-reminder-cc" className="mt-4" name="reminderCc" maxLength={2000} />
           <p className="mt-1 text-[10px] text-muted-foreground">{isAr ? 'تُضاف هذه العناوين تلقائيًا إلى التذكيرات المجدولة.' : 'These addresses are automatically CC’d on scheduled reminders.'}</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1799,17 +1842,13 @@ function AnnouncementStatusPanel({ session, language, expanded, onToggle }: {
   </div>;
 }
 
-function ReminderStatusPanel({ session, language, sharedCc }: { session: Session; language: Language; sharedCc: string }) {
+function ReminderStatusPanel({ session, language }: { session: Session; language: Language }) {
   const isAr = language === 'ar';
   const queryClient = useQueryClient();
   const [retryNotice, setRetryNotice] = useState('');
   const [showRetryPrompt, setShowRetryPrompt] = useState(false);
   const [retryCc, setRetryCc] = useState('');
   const [retryCcError, setRetryCcError] = useState('');
-  const [retryCcEdited, setRetryCcEdited] = useState(false);
-  useEffect(() => {
-    if (!retryCcEdited) setRetryCc(sharedCc);
-  }, [retryCcEdited, sharedCc]);
   const status = useGetAdminSessionReminderStatus(session.id, {
     query: {
       queryKey: getGetAdminSessionReminderStatusQueryKey(session.id),
@@ -1884,7 +1923,7 @@ function ReminderStatusPanel({ session, language, sharedCc }: { session: Session
     {data.failedCount > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
       <button
         type="button"
-        onClick={() => { setRetryCc(sharedCc); setRetryCcEdited(false); setRetryCcError(''); setShowRetryPrompt(true); }}
+        onClick={() => { setRetryCc(''); setRetryCcError(''); setShowRetryPrompt(true); }}
         disabled={retryFailed.isPending}
         className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-semibold text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
         data-testid={`button-retry-reminders-${session.id}`}
@@ -1894,7 +1933,7 @@ function ReminderStatusPanel({ session, language, sharedCc }: { session: Session
       </button>
       {showRetryPrompt && <div className="mt-3 w-full rounded-xl border border-border bg-card p-3" data-testid={`panel-retry-reminders-cc-${session.id}`}>
         <p className="mb-3 text-xs font-semibold">{isAr ? 'إعادة إرسال التذكيرات الفاشلة' : 'Retry failed reminders'}</p>
-        <CcAddressField value={retryCc} onChange={(value) => { setRetryCc(value); setRetryCcEdited(true); setRetryCcError(''); }} language={language} testId={`input-retry-reminders-cc-${session.id}`} />
+        <CcPresetField value={retryCc} onChange={(value) => { setRetryCc(value); setRetryCcError(''); }} language={language} testId={`input-retry-reminders-cc-${session.id}`} />
         {retryCcError && <p role="alert" className="mt-2 text-[10px] text-destructive">{retryCcError}</p>}
         <div className="mt-3 flex justify-end gap-2">
           <button type="button" onClick={() => setShowRetryPrompt(false)} disabled={retryFailed.isPending} className="rounded-lg border border-border px-3 py-1.5 text-[10px] font-semibold">{isAr ? 'إلغاء' : 'Cancel'}</button>
@@ -1906,23 +1945,18 @@ function ReminderStatusPanel({ session, language, sharedCc }: { session: Session
   </div>;
 }
 
-function AnnouncementConfirm({ session, kind, language, sharedCc, pending, onCancel, onConfirm }: {
+function AnnouncementConfirm({ session, kind, language, pending, onCancel, onConfirm }: {
   session: Session;
   kind: 'reminder' | 'recording';
   language: Language;
-  sharedCc: string;
   pending: boolean;
   onCancel: () => void;
   onConfirm: (cc: string, emailGroupId: number | null) => void;
 }) {
-  const [cc, setCc] = useState(sharedCc);
-  const [ccEdited, setCcEdited] = useState(false);
+  const [cc, setCc] = useState('');
   const [ccError, setCcError] = useState('');
   const [emailGroupId, setEmailGroupId] = useState<number | null>(null);
   const isAr = language === 'ar';
-  useEffect(() => {
-    if (!ccEdited) setCc(sharedCc);
-  }, [ccEdited, sharedCc]);
   const emailGroups = useListAdminEmailGroups({
     query: {
       queryKey: getListAdminEmailGroupsQueryKey(),
@@ -1997,7 +2031,7 @@ function AnnouncementConfirm({ session, kind, language, sharedCc, pending, onCan
                 : (isAr ? 'ستُضاف المجموعة إلى المشاركين المؤهلين، وستُزال العناوين المكررة.' : 'Group members are added to the eligible participants; duplicate addresses are removed.')}
         </p>
       </div>
-      <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcEdited(true); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
+      <CcPresetField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
       {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}
       <p className={`mt-4 text-xs leading-5 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'يرجى التأكد من المحتوى والمستلمين قبل الإرسال. لا يمكن التراجع عن الإرسال.' : 'Please review the session and recipients before sending. This action cannot be undone.'}</p>
       <div className="mt-6 flex justify-end gap-3"><button onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button><button onClick={confirm} disabled={pending || countLoading || (recipientCount === 0 && !countUnavailable)} className="portal-button inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground disabled:cursor-wait disabled:opacity-60" data-testid="button-confirm-announcement">{pending || countLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Send size={14} />}{pending ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : countLoading ? (isAr ? 'جارٍ التحقق…' : 'Checking recipients…') : recipientCount === 0 && !countUnavailable ? (isAr ? 'لا يوجد مستلمون' : 'No recipients') : (isAr ? 'تأكيد الإرسال' : 'Confirm and send')}</button></div>
@@ -2005,17 +2039,13 @@ function AnnouncementConfirm({ session, kind, language, sharedCc, pending, onCan
   </div>, document.body);
 }
 
-function ParticipantAccessInviteConfirm({ person, resend, language, sharedCc, pending, onCancel, onConfirm }: {
-  person: Participant; resend: boolean; language: Language; sharedCc: string; pending: boolean;
+function ParticipantAccessInviteConfirm({ person, resend, language, pending, onCancel, onConfirm }: {
+  person: Participant; resend: boolean; language: Language; pending: boolean;
   onCancel: () => void; onConfirm: (cc: string) => void;
 }) {
-  const [cc, setCc] = useState(sharedCc);
-  const [ccEdited, setCcEdited] = useState(false);
+  const [cc, setCc] = useState('');
   const [error, setError] = useState('');
   const isAr = language === 'ar';
-  useEffect(() => {
-    if (!ccEdited) setCc(sharedCc);
-  }, [ccEdited, sharedCc]);
   const confirm = () => {
     if (!isValidCcInput(cc)) {
       setError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
@@ -2027,7 +2057,7 @@ function ParticipantAccessInviteConfirm({ person, resend, language, sharedCc, pe
     <section className="w-full max-w-md rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="participant-invite-title">
       <h2 id="participant-invite-title" className={`text-xl font-semibold ${isAr ? 'font-arabic' : ''}`}>{resend ? (isAr ? 'إعادة إرسال رابط المشارك؟' : 'Resend participant access link?') : (isAr ? 'الموافقة وإرسال الرابط؟' : 'Approve and send access link?')}</h2>
       <p className="mt-3 text-sm text-muted-foreground">{person.name} · {person.email}</p>
-      <CcAddressField value={cc} onChange={(value) => { setCc(value); setCcEdited(true); setError(''); }} language={language} testId="input-participant-invite-cc" className="mt-4" />
+      <CcPresetField value={cc} onChange={(value) => { setCc(value); setError(''); }} language={language} testId="input-participant-invite-cc" className="mt-4" />
       {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" onClick={onCancel} disabled={pending} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-muted-foreground hover:bg-secondary">{isAr ? 'إلغاء' : 'Cancel'}</button>
