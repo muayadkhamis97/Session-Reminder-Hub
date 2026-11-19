@@ -909,6 +909,7 @@ function normalizeSession<T extends PortalSession>(
   return {
     ...session,
     reminderEmailGroupId: session.reminderEmailGroupId ?? null,
+    allGovernorates: session.allGovernorates ?? false,
     showZoomLinkImmediately: session.showZoomLinkImmediately ?? false,
     sessionDate,
     startTime:
@@ -1284,6 +1285,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       endTime: parsed.data.endTime,
       cityEn: parsed.data.cityEn,
       cityAr: parsed.data.cityAr,
+      allGovernorates: parsed.data.allGovernorates ?? false,
       deliveryType: parsed.data.deliveryType,
       venueEn: parsed.data.venueEn,
       venueAr: parsed.data.venueAr,
@@ -1692,7 +1694,12 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
     return;
   }
   const [session] = await db
-    .select({ id: sessionsTable.id, cityEn: sessionsTable.cityEn, cityAr: sessionsTable.cityAr })
+    .select({
+      id: sessionsTable.id,
+      cityEn: sessionsTable.cityEn,
+      cityAr: sessionsTable.cityAr,
+      allGovernorates: sessionsTable.allGovernorates,
+    })
     .from(sessionsTable)
     .where(eq(sessionsTable.id, params.data.id));
   const isPortalAdmin = await hasPortalAdminAccess(participant.email);
@@ -1886,7 +1893,9 @@ router.post(
       const people = await tx.select({ id: participantsTable.id, email: participantsTable.email })
         .from(participantsTable);
       const sessionsForLocations = await tx.select({
-        cityEn: sessionsTable.cityEn, cityAr: sessionsTable.cityAr,
+        cityEn: sessionsTable.cityEn,
+        cityAr: sessionsTable.cityAr,
+        allGovernorates: sessionsTable.allGovernorates,
       }).from(sessionsTable);
       const resolved = resolveParticipantGovernorateAssignments(
         assignments,

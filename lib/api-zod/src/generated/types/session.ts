@@ -30,6 +30,7 @@ export interface Session {
   cityEn: string | null;
   /** @nullable */
   cityAr: string | null;
+  allGovernorates: boolean;
   /** @nullable */
   deliveryType: SessionDeliveryType;
   /** @nullable */

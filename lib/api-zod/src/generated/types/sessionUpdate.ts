@@ -31,6 +31,7 @@ export interface SessionUpdate {
   cityEn?: string | null;
   /** @nullable */
   cityAr?: string | null;
+  allGovernorates?: boolean;
   /** @nullable */
   deliveryType?: SessionUpdateDeliveryType;
   /** @nullable */

@@ -52,6 +52,7 @@ export interface Session {
   cityEn: string | null;
   /** @nullable */
   cityAr: string | null;
+  allGovernorates: boolean;
   /** @nullable */
   deliveryType: SessionDeliveryType;
   /** @nullable */
@@ -126,6 +127,7 @@ export interface SessionInput {
   cityEn: string | null;
   /** @nullable */
   cityAr: string | null;
+  allGovernorates?: boolean;
   /** @nullable */
   deliveryType: SessionInputDeliveryType;
   /** @nullable */
@@ -198,6 +200,7 @@ export interface SessionUpdate {
   cityEn?: string | null;
   /** @nullable */
   cityAr?: string | null;
+  allGovernorates?: boolean;
   /** @nullable */
   deliveryType?: SessionUpdateDeliveryType;
   /** @nullable */

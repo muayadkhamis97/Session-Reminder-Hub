@@ -31,6 +31,7 @@ export interface SessionInput {
   cityEn: string | null;
   /** @nullable */
   cityAr: string | null;
+  allGovernorates?: boolean;
   /** @nullable */
   deliveryType: SessionInputDeliveryType;
   /** @nullable */

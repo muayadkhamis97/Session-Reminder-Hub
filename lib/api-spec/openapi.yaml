@@ -987,6 +987,7 @@ components:
         endTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         cityEn: { type: ["string", "null"] }
         cityAr: { type: ["string", "null"] }
+        allGovernorates: { type: boolean }
         deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
@@ -1000,7 +1001,7 @@ components:
         reminderCc: { type: ["string", "null"], maxLength: 2000 }
         reminderEmailGroupId: { type: ["integer", "null"], minimum: 1 }
         createdAt: { type: string, format: date-time }
-      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, deliveryType, venueEn, venueAr, startsAt, recordingUrl, showZoomLinkImmediately, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, createdAt]
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, allGovernorates, deliveryType, venueEn, venueAr, startsAt, recordingUrl, showZoomLinkImmediately, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, createdAt]
     SessionInput:
       type: object
       properties:
@@ -1013,6 +1014,7 @@ components:
         endTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         cityEn: { type: ["string", "null"] }
         cityAr: { type: ["string", "null"] }
+        allGovernorates: { type: boolean, default: false }
         deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
@@ -1036,6 +1038,7 @@ components:
         endTime: { type: ["string", "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         cityEn: { type: ["string", "null"] }
         cityAr: { type: ["string", "null"] }
+        allGovernorates: { type: boolean }
         deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }

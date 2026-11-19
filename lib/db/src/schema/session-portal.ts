@@ -25,6 +25,7 @@ export const sessionsTable = pgTable(
     endTime: time("end_time"),
     cityEn: text("city_en"),
     cityAr: text("city_ar"),
+    allGovernorates: boolean("all_governorates").notNull().default(false),
     deliveryType: text("delivery_type"),
     venueEn: text("venue_en"),
     venueAr: text("venue_ar"),

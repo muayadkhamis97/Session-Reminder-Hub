@@ -213,6 +213,7 @@ describe("participant verification and viewing access", () => {
       id: 7, titleEn: "Aleppo training", titleAr: "تدريب حلب",
       descriptionEn: "", descriptionAr: "", sessionDate: "2026-12-01",
       startTime: null, endTime: null, cityEn: "Aleppo", cityAr: "حلب",
+      allGovernorates: false,
       deliveryType: "online", venueEn: null, venueAr: null, startsAt: null,
       recordingUrl: null, zoomUrl: "https://us02web.zoom.us/j/example",
       recordingPublishedAt: null, reminderEnabled: false,
@@ -536,6 +537,48 @@ describe("participant verification and viewing access", () => {
     const response = await request("GET", "/sessions", undefined, { authorization: `Bearer ${accessToken}` });
     expect(response.status).toBe(200);
     expect(((await response.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
+  });
+
+  it("lets assigned participants from every governorate view an all-governorates session", async () => {
+    const accessToken = makeToken("all-governorates-training-access");
+    mocks.state.participants = [makeParticipant({
+      governorate: "Homs",
+      accessTokenHash: tokenHash(accessToken),
+    })];
+    mocks.state.sessions.push({
+      ...mocks.state.sessions[0],
+      id: 8,
+      cityEn: "Aleppo",
+      cityAr: "حلب",
+      allGovernorates: true,
+    });
+
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const detailResponse = await request(
+      "GET",
+      "/sessions/8",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const viewingResponse = await request(
+      "POST",
+      "/sessions/8/viewing",
+      { accessToken, seconds: 12 },
+    );
+
+    expect(((await listResponse.json()) as Array<{ id: number }>).map((item) => item.id)).toContain(8);
+    expect(detailResponse.status).toBe(200);
+    expect(viewingResponse.status).toBe(200);
+    expect(mocks.state.insertedViewingValues).toContainEqual(expect.objectContaining({
+      sessionId: 8,
+      participantId: 41,
+      watchedSeconds: 12,
+    }));
   });
 
   it("lets an admin who is also a participant access sessions across governorates", async () => {
