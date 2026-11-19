@@ -85,6 +85,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AdminEmailGroups } from '@/components/admin-email-groups';
+import { WhatsAppShare } from '@/components/whatsapp-share';
 import { workshopScheduleImport } from '@/lib/workshop-schedule-import';
 
 const queryClient = new QueryClient({
@@ -1073,6 +1074,7 @@ function AdminArea({ language }: { language: Language }) {
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
+            <WhatsAppShare session={session} language={language} />
             {session.recordingUrl && <button onClick={() => setAnnouncement({ session, kind: 'recording' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-recording-${session.id}`}><Send size={13} className="mr-1 inline" />{language === 'ar' ? 'إعلان التسجيل' : 'Recording email'}</button>}
             <button onClick={() => { if (window.confirm(language === 'ar' ? 'هل تريد حذف هذه الجلسة؟ لا يمكن التراجع عن هذا الإجراء.' : 'Delete this session? This cannot be undone.')) deleteSession.mutate({ id: session.id }, { onSuccess: () => { refresh(); setNotice(language === 'ar' ? 'تم حذف الجلسة.' : 'Session deleted.'); } }); }} disabled={deleteSession.isPending} className="rounded-lg border border-destructive/20 px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/5" data-testid={`button-delete-session-${session.id}`}>{language === 'ar' ? 'حذف' : 'Delete'}</button>
           </div>
