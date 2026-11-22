@@ -12,4 +12,8 @@ sessionId: number;
  * @minimum 1
  */
 emailGroupId?: number;
+/**
+ * @items.minimum 1
+ */
+emailGroupIds?: number[];
 };

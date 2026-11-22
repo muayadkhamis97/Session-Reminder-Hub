@@ -194,10 +194,16 @@ describe("scheduled reminder recipient selection", () => {
           email: "contact@example.com",
           language: "en",
         },
+        {
+          participantId: null,
+          name: null,
+          email: "second-contact@example.com",
+          language: "en",
+        },
       ],
     );
 
-    expect(recipients).toHaveLength(3);
+    expect(recipients).toHaveLength(4);
     expect(recipients.find((item) => item.email === "same@example.com")).toMatchObject({
       participantId: 41,
       recipientIsGroup: true,
@@ -207,12 +213,17 @@ describe("scheduled reminder recipient selection", () => {
       participantId: null,
       recipientIsGroup: true,
     });
+    expect(recipients.find((item) => item.email === "second-contact@example.com")).toMatchObject({
+      participantId: null,
+      recipientIsGroup: true,
+    });
   });
 
   it("queues selected group contacts alongside eligible participants once each", async () => {
     const currentSession = {
       ...schedule(new Date(now.getTime() + 3 * 60 * 60_000)),
       reminderEmailGroupId: 3,
+      reminderEmailGroupIds: [3, 4],
     };
     mocks.state.sessions = [currentSession];
     mocks.state.emailGroupMembers = [
@@ -230,6 +241,13 @@ describe("scheduled reminder recipient selection", () => {
         participantLanguage: null,
         contactEmail: "external@example.com",
       },
+      {
+        participantId: null,
+        participantName: null,
+        participantEmail: null,
+        participantLanguage: null,
+        contactEmail: "second-external@example.com",
+      },
     ];
 
     await queueSessionReminderDeliveries(
@@ -241,7 +259,7 @@ describe("scheduled reminder recipient selection", () => {
       ),
     );
 
-    expect(mocks.state.deliveries).toHaveLength(2);
+    expect(mocks.state.deliveries).toHaveLength(3);
     expect(mocks.state.deliveries).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -252,6 +270,11 @@ describe("scheduled reminder recipient selection", () => {
         expect.objectContaining({
           participantId: null,
           recipientEmail: "external@example.com",
+          recipientIsGroup: true,
+        }),
+        expect.objectContaining({
+          participantId: null,
+          recipientEmail: "second-external@example.com",
           recipientIsGroup: true,
         }),
       ]),

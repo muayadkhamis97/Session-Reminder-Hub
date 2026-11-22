@@ -927,9 +927,15 @@ function normalizeSession<T extends PortalSession>(
   const sessionDate =
     session.sessionDate ??
     (session.startsAt ? formatDateInTimeZone(session.startsAt) : "");
+  const reminderEmailGroupIds = session.reminderEmailGroupIds?.length
+    ? session.reminderEmailGroupIds
+    : session.reminderEmailGroupId == null
+      ? []
+      : [session.reminderEmailGroupId];
   return {
     ...session,
-    reminderEmailGroupId: session.reminderEmailGroupId ?? null,
+    reminderEmailGroupId: reminderEmailGroupIds[0] ?? null,
+    reminderEmailGroupIds,
     allGovernorates: session.allGovernorates ?? false,
     showZoomLinkImmediately: session.showZoomLinkImmediately ?? false,
     sessionDate,
@@ -938,6 +944,27 @@ function normalizeSession<T extends PortalSession>(
       (session.startsAt ? formatTimeInTimeZone(session.startsAt) : null),
     endTime: normalizeTime(session.endTime),
   };
+}
+
+function getSessionReminderEmailGroupIds(input: {
+  reminderEmailGroupId?: number | null;
+  reminderEmailGroupIds?: number[];
+}): number[] {
+  const selected = input.reminderEmailGroupIds?.length
+    ? input.reminderEmailGroupIds
+    : input.reminderEmailGroupId == null
+      ? []
+      : [input.reminderEmailGroupId];
+  return [...new Set(selected)];
+}
+
+async function allEmailGroupsExist(groupIds: number[]): Promise<boolean> {
+  if (!groupIds.length) return true;
+  const groups = await db
+    .select({ id: emailGroupsTable.id })
+    .from(emailGroupsTable)
+    .where(inArray(emailGroupsTable.id, groupIds));
+  return groups.length === groupIds.length;
 }
 
 function normalizeParticipantSession(session: PortalSession) {
@@ -1397,16 +1424,10 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
   }
   const reminderEnabled = parsed.data.reminderEnabled ?? false;
   const reminderLeadMinutes = parsed.data.reminderLeadMinutes ?? 1440;
-  if (parsed.data.reminderEmailGroupId != null) {
-    const [group] = await db
-      .select({ id: emailGroupsTable.id })
-      .from(emailGroupsTable)
-      .where(eq(emailGroupsTable.id, parsed.data.reminderEmailGroupId))
-      .limit(1);
-    if (!group) {
-      res.status(400).json({ error: "Select an existing email group." });
-      return;
-    }
+  const reminderEmailGroupIds = getSessionReminderEmailGroupIds(parsed.data);
+  if (!(await allEmailGroupsExist(reminderEmailGroupIds))) {
+    res.status(400).json({ error: "Select existing email groups." });
+    return;
   }
   let reminderCc: string | null;
   try {
@@ -1454,7 +1475,8 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       reminderEnabled,
       reminderLeadMinutes,
       reminderCc,
-      reminderEmailGroupId: parsed.data.reminderEmailGroupId ?? null,
+      reminderEmailGroupId: reminderEmailGroupIds[0] ?? null,
+      reminderEmailGroupIds,
       reminderScheduleKey: reminderEnabled
         ? getReminderScheduleKey(startsAt, reminderLeadMinutes)
         : null,
@@ -1499,16 +1521,17 @@ router.patch(
     }
 
     const update: Partial<typeof sessionsTable.$inferInsert> = { ...parsed.data };
-    if (parsed.data.reminderEmailGroupId != null) {
-      const [group] = await db
-        .select({ id: emailGroupsTable.id })
-        .from(emailGroupsTable)
-        .where(eq(emailGroupsTable.id, parsed.data.reminderEmailGroupId))
-        .limit(1);
-      if (!group) {
-        res.status(400).json({ error: "Select an existing email group." });
+    if (
+      Object.hasOwn(parsed.data, "reminderEmailGroupIds") ||
+      Object.hasOwn(parsed.data, "reminderEmailGroupId")
+    ) {
+      const reminderEmailGroupIds = getSessionReminderEmailGroupIds(parsed.data);
+      if (!(await allEmailGroupsExist(reminderEmailGroupIds))) {
+        res.status(400).json({ error: "Select existing email groups." });
         return;
       }
+      update.reminderEmailGroupIds = reminderEmailGroupIds;
+      update.reminderEmailGroupId = reminderEmailGroupIds[0] ?? null;
     }
     if (Object.hasOwn(parsed.data, "reminderCc")) {
       try {
@@ -2270,7 +2293,7 @@ type AnnouncementRecipient = {
 
 async function getAnnouncementRecipients(
   session: PortalSession,
-  emailGroupId?: number,
+  emailGroupIds: number[] = [],
 ): Promise<AnnouncementRecipient[] | null> {
   const approvedParticipants = await db
     .select({
@@ -2297,13 +2320,9 @@ async function getAnnouncementRecipients(
     });
   }
 
-  if (emailGroupId !== undefined) {
-    const [group] = await db
-      .select({ id: emailGroupsTable.id })
-      .from(emailGroupsTable)
-      .where(eq(emailGroupsTable.id, emailGroupId))
-      .limit(1);
-    if (!group) return null;
+  const selectedGroupIds = [...new Set(emailGroupIds)];
+  if (selectedGroupIds.length) {
+    if (!(await allEmailGroupsExist(selectedGroupIds))) return null;
 
     const groupMembers = await db
       .select({
@@ -2321,7 +2340,7 @@ async function getAnnouncementRecipients(
         emailGroupContactsTable,
         eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
       )
-      .where(eq(emailGroupMembersTable.groupId, emailGroupId));
+      .where(inArray(emailGroupMembersTable.groupId, selectedGroupIds));
 
     for (const member of groupMembers) {
       const email = member.participantEmail ?? member.contactEmail;
@@ -2358,7 +2377,12 @@ router.get(
       res.status(404).json({ error: "Session not found." });
       return;
     }
-    const recipients = await getAnnouncementRecipients(session, params.data.emailGroupId);
+    const emailGroupIds = params.data.emailGroupIds?.length
+      ? params.data.emailGroupIds
+      : params.data.emailGroupId == null
+        ? []
+        : [params.data.emailGroupId];
+    const recipients = await getAnnouncementRecipients(session, emailGroupIds);
     if (!recipients) {
       res.status(404).json({ error: "Email group not found." });
       return;
@@ -2655,7 +2679,12 @@ router.post(
       res.status(400).json({ error: "Add a recording link before announcing it." });
       return;
     }
-    const recipients = await getAnnouncementRecipients(session, parsed.data.emailGroupId);
+    const emailGroupIds = parsed.data.emailGroupIds?.length
+      ? parsed.data.emailGroupIds
+      : parsed.data.emailGroupId == null
+        ? []
+        : [parsed.data.emailGroupId];
+    const recipients = await getAnnouncementRecipients(session, emailGroupIds);
     if (!recipients) {
       res.status(404).json({ error: "Email group not found." });
       return;
@@ -2763,7 +2792,7 @@ router.post(
           {
             error: error instanceof Error ? error.message : "Unknown Gmail error",
             participantId: recipient.participantId,
-            emailGroupId: parsed.data.emailGroupId ?? null,
+            emailGroupIds,
           },
           "Could not send session announcement",
         );

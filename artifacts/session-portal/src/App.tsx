@@ -83,6 +83,7 @@ import { PORTAL_GOVERNORATES } from '@/lib/governorates';
 import { BulkGovernorateImport } from '@/components/bulk-governorate-import';
 import { CcAddressField, isValidCcInput } from '@/components/cc-address-field';
 import { CcPresetField } from '@/components/cc-preset-field';
+import { EmailGroupMultiSelect } from '@/components/email-group-multi-select';
 import { RemovePortalMember } from '@/components/remove-portal-member';
 import { useImportSessionZoomLinks } from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -993,23 +994,22 @@ function AdminArea({ language }: { language: Language }) {
       reminderCc: String(form.get('reminderCc') || '').trim() || null,
       reminderEnabled: form.get('reminderEnabled') === 'on',
       reminderLeadMinutes: Number(form.get('reminderLeadMinutes') || (editor !== 'new' ? editor?.reminderLeadMinutes ?? 1440 : 1440)) as Session['reminderLeadMinutes'],
-      reminderEmailGroupId: form.has('reminderEmailGroupId')
-        ? (String(form.get('reminderEmailGroupId') || '').trim()
-          ? Number(form.get('reminderEmailGroupId'))
-          : null)
-        : (editor !== 'new' ? editor?.reminderEmailGroupId ?? null : null),
+      reminderEmailGroupIds: form.getAll('reminderEmailGroupIds').map(Number).filter(Number.isFinite),
+      reminderEmailGroupId: form.getAll('reminderEmailGroupIds').length
+        ? (Number(form.getAll('reminderEmailGroupIds')[0]) || null)
+        : null,
     };
     const onSuccess = () => { setEditor(null); refresh(); setNotice(language === 'ar' ? 'تم حفظ الجلسة.' : 'Session saved.'); };
     if (editor === 'new') createSession.mutate({ data }, { onSuccess });
     else if (editor) updateSession.mutate({ id: editor.id, data }, { onSuccess });
   };
-  const confirmAnnouncement = (cc: string, emailGroupId: number | null) => {
+  const confirmAnnouncement = (cc: string, emailGroupIds: number[]) => {
     if (!announcement) return;
     sendAnnouncement.mutate({ data: {
       sessionId: announcement.session.id,
       kind: announcement.kind === 'reminder' ? 'reminder' : 'recording',
       cc,
-      ...(emailGroupId === null ? {} : { emailGroupId }),
+      ...(emailGroupIds.length ? { emailGroupIds } : {}),
     } }, {
       onSuccess: (result) => {
         setNotice(language === 'ar' ? `تم الإرسال إلى ${result.sent} مشاركًا.` : `Sent to ${result.sent} participants${result.failed ? `; ${result.failed} failed` : ''}.`);
@@ -1524,8 +1524,12 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
   const isAr = language === 'ar';
   const [allGovernorates, setAllGovernorates] = useState(session?.allGovernorates ?? false);
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
-  const [reminderEmailGroupId, setReminderEmailGroupId] = useState(
-    session?.reminderEmailGroupId ? String(session.reminderEmailGroupId) : '',
+  const [reminderEmailGroupIds, setReminderEmailGroupIds] = useState<number[]>(
+    session?.reminderEmailGroupIds?.length
+      ? session.reminderEmailGroupIds
+      : session?.reminderEmailGroupId
+        ? [session.reminderEmailGroupId]
+        : [],
   );
   const [reminderCc, setReminderCc] = useState(session?.reminderCc ?? '');
   const emailGroups = useListAdminEmailGroups({
@@ -1581,31 +1585,27 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
               <option value="10080">{isAr ? 'قبل أسبوع' : '1 week before'}</option>
             </select>
           </label>
-          <label className="mt-4 block max-w-md">
-            <span className="mb-1.5 block text-xs font-medium">{isAr ? 'مجموعة البريد الإضافية (اختياري)' : 'Add an email group (optional)'}</span>
-            <select
-              name="reminderEmailGroupId"
-              value={reminderEmailGroupId}
-              onChange={(event) => setReminderEmailGroupId(event.target.value)}
-              disabled={!reminderEnabled || emailGroups.isLoading || emailGroups.isError || !emailGroups.data?.length}
-              className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm disabled:opacity-50"
-              data-testid="select-scheduled-reminder-email-group"
-            >
-              <option value="">{isAr ? 'المشاركون المؤهلون فقط' : 'Eligible participants only'}</option>
-              {emailGroups.data?.map((group) => <option key={group.id} value={group.id}>{group.name} ({group.memberCount})</option>)}
-            </select>
-            <span className="mt-1 block text-[10px] leading-5 text-muted-foreground">
-              {emailGroups.isError
-                ? (isAr ? 'تعذّر تحميل المجموعات. أعد المحاولة قبل الحفظ.' : 'Could not load email groups. Retry before saving.')
-                : !emailGroups.data?.length
-                  ? (isAr ? 'أنشئ مجموعة من تبويب مجموعات البريد أولاً.' : 'Create a group in the Email groups tab first.')
-                  : (isAr
-                    ? 'يُرسل التذكير إلى المشاركين المؤهلين للمحافظة ومجموعة البريد المحددة، مع إزالة العناوين المكررة.'
-                    : allGovernorates
-                      ? 'The reminder goes to eligible participants across all four governorates plus the selected group. Duplicate addresses are removed.'
-                      : 'The reminder goes to eligible participants in this governorate plus the selected group. Duplicate addresses are removed.')}
-            </span>
-          </label>
+          <div className="mt-4">
+            {emailGroups.isError
+              ? <p className="mb-2 text-xs text-destructive">{isAr ? 'تعذّر تحميل المجموعات. أعد المحاولة قبل الحفظ.' : 'Could not load email groups. Retry before saving.'}</p>
+              : emailGroups.isLoading
+                ? <p className="mb-2 text-xs text-muted-foreground">{isAr ? 'جارٍ تحميل المجموعات…' : 'Loading email groups…'}</p>
+                : null}
+            <EmailGroupMultiSelect
+              groups={emailGroups.data ?? []}
+              selectedIds={reminderEmailGroupIds}
+              onChange={setReminderEmailGroupIds}
+              language={language}
+              disabled={!reminderEnabled || emailGroups.isLoading || emailGroups.isError}
+              name="reminderEmailGroupIds"
+              testId="scheduled-reminder-email-groups"
+            />
+            <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+              {isAr
+                ? `يُرسل التذكير إلى المشاركين المؤهلين ${allGovernorates ? 'من جميع المحافظات' : 'في المحافظة المحددة'} وإلى المجموعات المحددة.`
+                : `The reminder goes to eligible participants ${allGovernorates ? 'across all four governorates' : 'in this governorate'} plus the selected groups.`}
+            </p>
+          </div>
           <CcPresetField value={reminderCc} onChange={setReminderCc} language={language} testId="input-scheduled-reminder-cc" className="mt-4" name="reminderCc" maxLength={2000} />
           <p className="mt-1 text-[10px] text-muted-foreground">{isAr ? 'تُضاف هذه العناوين تلقائيًا إلى التذكيرات المجدولة.' : 'These addresses are automatically CC’d on scheduled reminders.'}</p>
         </div>
@@ -1951,11 +1951,11 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
   language: Language;
   pending: boolean;
   onCancel: () => void;
-  onConfirm: (cc: string, emailGroupId: number | null) => void;
+  onConfirm: (cc: string, emailGroupIds: number[]) => void;
 }) {
   const [cc, setCc] = useState('');
   const [ccError, setCcError] = useState('');
-  const [emailGroupId, setEmailGroupId] = useState<number | null>(null);
+  const [emailGroupIds, setEmailGroupIds] = useState<number[]>([]);
   const isAr = language === 'ar';
   const emailGroups = useListAdminEmailGroups({
     query: {
@@ -1965,7 +1965,7 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
   });
   const countParams = {
     sessionId: session.id,
-    ...(emailGroupId !== null ? { emailGroupId } : {}),
+    ...(emailGroupIds.length ? { emailGroupIds } : {}),
   };
   const recipientCountQuery = useGetAdminSessionAnnouncementRecipientCount(countParams, {
     query: { queryKey: getGetAdminSessionAnnouncementRecipientCountQueryKey(countParams) },
@@ -1973,13 +1973,13 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
   const recipientCount = recipientCountQuery.data?.recipientCount ?? null;
   const countLoading = recipientCountQuery.isLoading || recipientCountQuery.isFetching;
   const countUnavailable = recipientCountQuery.isError;
-  const hasSelectedGroup = emailGroupId !== null;
+  const hasSelectedGroup = emailGroupIds.length > 0;
   const confirm = () => {
     if (!isValidCcInput(cc)) {
       setCcError(isAr ? 'تحقق من عناوين البريد في خانة النسخة إلى.' : 'Check the CC email addresses.');
       return;
     }
-    onConfirm(cc, emailGroupId);
+    onConfirm(cc, emailGroupIds);
   };
   const recipientMessage = countLoading
     ? (isAr ? 'جارٍ التحقق من عدد المستلمين لهذه الجلسة…' : 'Checking the recipient count for this session…')
@@ -1990,17 +1990,17 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
     : recipientCount !== null && !countUnavailable
       ? (isAr
         ? hasSelectedGroup
-          ? `سيُرسل هذا البريد إلى ${recipientCount} مستلمًا فريدًا من المجموعة المختارة والمشاركين المؤهلين لهذه الجلسة، بعد إزالة التكرار.`
+          ? `سيُرسل هذا البريد إلى ${recipientCount} مستلمًا فريدًا من المجموعات المحددة والمشاركين المؤهلين لهذه الجلسة، بعد إزالة التكرار.`
           : `سيُرسل هذا البريد إلى ${recipientCount} من المشاركين المؤهلين للوصول إلى هذه الجلسة.`
         : hasSelectedGroup
-          ? `This email will go to ${recipientCount} unique recipients from the selected group and session-eligible participants, with duplicates removed.`
+          ? `This email will go to ${recipientCount} unique recipients from the selected groups and session-eligible participants, with duplicates removed.`
           : `This email will be sent to ${recipientCount} eligible participant${recipientCount === 1 ? '' : 's'} with access to this session.`)
       : (isAr
         ? hasSelectedGroup
-          ? `تعذّر تحميل العدد الدقيق. سيصل البريد إلى المجموعة المختارة والمشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم${session.allGovernorates ? ' من جميع المحافظات' : ' في المحافظة المطابقة لهذه الجلسة'}.`
+          ? `تعذّر تحميل العدد الدقيق. سيصل البريد إلى المجموعات المحددة والمشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم${session.allGovernorates ? ' من جميع المحافظات' : ' في المحافظة المطابقة لهذه الجلسة'}.`
           : `تعذّر تحميل العدد الدقيق. سيصل البريد فقط إلى المشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم${session.allGovernorates ? ' من جميع المحافظات' : ' في المحافظة المطابقة لهذه الجلسة'}.`
         : hasSelectedGroup
-          ? `The exact count could not be loaded. The email will go to the selected group and approved, verified participants${session.allGovernorates ? ' across all governorates' : ' whose governorate matches this session'}.`
+          ? `The exact count could not be loaded. The email will go to the selected groups and approved, verified participants${session.allGovernorates ? ' across all governorates' : ' whose governorate matches this session'}.`
           : `The exact count could not be loaded. The email will only go to approved, verified participants${session.allGovernorates ? ' across all governorates' : ' whose governorate matches this session'}.`);
   return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
@@ -2009,27 +2009,19 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
       <p role={countLoading || countUnavailable ? 'status' : undefined} className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{recipientMessage}</p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
       <div className="mt-4">
-        <label htmlFor="announcement-email-group" className={`mb-1.5 block text-xs font-medium ${isAr ? 'font-arabic' : ''}`}>{isAr ? 'إضافة مجموعة بريد إلكتروني (اختياري)' : 'Add an email group (optional)'}</label>
-        <select
-          id="announcement-email-group"
-          value={emailGroupId ?? ''}
-          onChange={(event) => setEmailGroupId(event.target.value ? Number(event.target.value) : null)}
-          disabled={pending || emailGroups.isLoading || emailGroups.isError || !emailGroups.data?.length}
-          className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm disabled:opacity-60"
-          data-testid="select-announcement-email-group"
-        >
-          <option value="">{isAr ? 'المشاركون المؤهلون فقط' : 'Eligible participants only'}</option>
-          {emailGroups.data?.map((group) => <option key={group.id} value={group.id}>{group.name} ({group.memberCount})</option>)}
-        </select>
-        <p className={`mt-1.5 text-[10px] leading-4 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>
-          {emailGroups.isLoading
-            ? (isAr ? 'جارٍ تحميل المجموعات…' : 'Loading email groups…')
-            : emailGroups.isError
-              ? (isAr ? 'تعذّر تحميل المجموعات. يمكنك المتابعة بالمشاركين المؤهلين فقط.' : 'Email groups could not be loaded. You can continue with eligible participants only.')
-              : !emailGroups.data?.length
-                ? (isAr ? 'أنشئ مجموعة من تبويب مجموعات البريد الإلكتروني أولاً.' : 'Create a group in the Email groups tab first.')
-                : (isAr ? 'ستُضاف المجموعة إلى المشاركين المؤهلين، وستُزال العناوين المكررة.' : 'Group members are added to the eligible participants; duplicate addresses are removed.')}
-        </p>
+        {emailGroups.isError
+          ? <p className="mb-2 text-xs text-destructive">{isAr ? 'تعذّر تحميل المجموعات؛ يمكنك الإرسال إلى المشاركين المؤهلين فقط.' : 'Email groups could not be loaded; you can still send to eligible participants.'}</p>
+          : emailGroups.isLoading
+            ? <p className="mb-2 text-xs text-muted-foreground">{isAr ? 'جارٍ تحميل المجموعات…' : 'Loading email groups…'}</p>
+            : null}
+        <EmailGroupMultiSelect
+          groups={emailGroups.data ?? []}
+          selectedIds={emailGroupIds}
+          onChange={setEmailGroupIds}
+          language={language}
+          disabled={pending || emailGroups.isLoading || emailGroups.isError}
+          testId="announcement-email-groups"
+        />
       </div>
       <CcPresetField value={cc} onChange={(value) => { setCc(value); setCcError(''); }} language={language} testId="input-announcement-cc" className="mt-4" />
       {ccError && <p role="alert" className="mt-2 text-xs text-destructive">{ccError}</p>}

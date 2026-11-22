@@ -28,6 +28,7 @@ export const listSessionsResponseReminderCcMax = 2000;
 
 
 
+
 export const ListSessionsResponseItem = zod.object({
   "id": zod.number().int(),
   "titleEn": zod.string(),
@@ -52,6 +53,7 @@ export const ListSessionsResponseItem = zod.object({
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "reminderCc": zod.string().max(listSessionsResponseReminderCcMax).nullish(),
   "reminderEmailGroupId": zod.number().int().min(1).nullable(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)),
   "createdAt": zod.coerce.date()
 })
 export const ListSessionsResponse = zod.array(ListSessionsResponseItem)
@@ -72,6 +74,7 @@ export const createSessionBodyReminderCcMax = 2000;
 
 
 
+export const createSessionBodyReminderEmailGroupIdsDefault = [];
 
 export const CreateSessionBody = zod.object({
   "titleEn": zod.string().min(1),
@@ -93,13 +96,15 @@ export const CreateSessionBody = zod.object({
   "reminderEnabled": zod.boolean().optional(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional(),
   "reminderCc": zod.string().max(createSessionBodyReminderCcMax).nullish(),
-  "reminderEmailGroupId": zod.number().int().min(1).nullish()
+  "reminderEmailGroupId": zod.number().int().min(1).nullish(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)).default(createSessionBodyReminderEmailGroupIdsDefault)
 })
 
 export const createSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const createSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionResponseReminderCcMax = 2000;
+
 
 
 
@@ -128,6 +133,7 @@ export const CreateSessionResponse = zod.object({
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "reminderCc": zod.string().max(createSessionResponseReminderCcMax).nullish(),
   "reminderEmailGroupId": zod.number().int().min(1).nullable(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)),
   "createdAt": zod.coerce.date()
 })
 
@@ -143,6 +149,7 @@ export const getSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2
 export const getSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getSessionResponseReminderCcMax = 2000;
+
 
 
 
@@ -171,6 +178,7 @@ export const GetSessionResponse = zod.object({
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "reminderCc": zod.string().max(getSessionResponseReminderCcMax).nullish(),
   "reminderEmailGroupId": zod.number().int().min(1).nullable(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)),
   "createdAt": zod.coerce.date()
 })
 
@@ -190,6 +198,7 @@ export const updateSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0
 export const updateSessionBodyZoomUrlMax = 2048;
 
 export const updateSessionBodyReminderCcMax = 2000;
+
 
 
 
@@ -214,13 +223,15 @@ export const UpdateSessionBody = zod.object({
   "reminderEnabled": zod.boolean().optional(),
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]).optional(),
   "reminderCc": zod.string().max(updateSessionBodyReminderCcMax).nullish(),
-  "reminderEmailGroupId": zod.number().int().min(1).nullish()
+  "reminderEmailGroupId": zod.number().int().min(1).nullish(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)).optional()
 })
 
 export const updateSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const updateSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionResponseReminderCcMax = 2000;
+
 
 
 
@@ -249,6 +260,7 @@ export const UpdateSessionResponse = zod.object({
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "reminderCc": zod.string().max(updateSessionResponseReminderCcMax).nullish(),
   "reminderEmailGroupId": zod.number().int().min(1).nullable(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)),
   "createdAt": zod.coerce.date()
 })
 
@@ -367,6 +379,7 @@ export const getAdminOverviewResponseUpcomingSessionsItemReminderCcMax = 2000;
 
 
 
+
 export const GetAdminOverviewResponse = zod.object({
   "participantCount": zod.number().int(),
   "sessionCount": zod.number().int(),
@@ -396,6 +409,7 @@ export const GetAdminOverviewResponse = zod.object({
   "reminderLeadMinutes": zod.union([zod.literal(60),zod.literal(1440),zod.literal(2880),zod.literal(10080)]),
   "reminderCc": zod.string().max(getAdminOverviewResponseUpcomingSessionsItemReminderCcMax).nullish(),
   "reminderEmailGroupId": zod.number().int().min(1).nullable(),
+  "reminderEmailGroupIds": zod.array(zod.number().int().min(1)),
   "createdAt": zod.coerce.date()
 }))
 })
@@ -551,9 +565,11 @@ export const GetSessionAnalyticsResponse = zod.array(GetSessionAnalyticsResponse
 
 
 
+
 export const GetAdminSessionAnnouncementRecipientCountQueryParams = zod.object({
   "sessionId": zod.coerce.number().int(),
-  "emailGroupId": zod.coerce.number().int().min(1).optional()
+  "emailGroupId": zod.coerce.number().int().min(1).optional(),
+  "emailGroupIds": zod.array(zod.coerce.number().int().min(1)).optional()
 })
 
 export const GetAdminSessionAnnouncementRecipientCountResponse = zod.object({
@@ -682,11 +698,13 @@ export const sendAnnouncementBodyCcMax = 2000;
 
 
 
+
 export const SendAnnouncementBody = zod.object({
   "sessionId": zod.number().int(),
   "kind": zod.enum(['reminder', 'recording']),
   "cc": zod.string().max(sendAnnouncementBodyCcMax).optional(),
-  "emailGroupId": zod.number().int().min(1).optional()
+  "emailGroupId": zod.number().int().min(1).optional(),
+  "emailGroupIds": zod.array(zod.number().int().min(1)).optional()
 })
 
 export const SendAnnouncementResponse = zod.object({

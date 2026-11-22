@@ -35,6 +35,7 @@ export const sessionsTable = pgTable(
     reminderLeadMinutes: integer("reminder_lead_minutes").notNull().default(1440),
     reminderCc: text("reminder_cc"),
     reminderEmailGroupId: integer("reminder_email_group_id"),
+    reminderEmailGroupIds: integer("reminder_email_group_ids").array().notNull().default([]),
     reminderScheduleKey: text("reminder_schedule_key"),
     recordingUrl: text("recording_url"),
     zoomUrl: text("zoom_url"),

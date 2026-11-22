@@ -80,6 +80,8 @@ export interface Session {
      * @nullable
      */
   reminderEmailGroupId: number | null;
+  /** @items.minimum 1 */
+  reminderEmailGroupIds: number[];
   createdAt: string;
 }
 
@@ -154,6 +156,8 @@ export interface SessionInput {
      * @nullable
      */
   reminderEmailGroupId?: number | null;
+  /** @items.minimum 1 */
+  reminderEmailGroupIds?: number[];
 }
 
 /**
@@ -227,6 +231,8 @@ export interface SessionUpdate {
      * @nullable
      */
   reminderEmailGroupId?: number | null;
+  /** @items.minimum 1 */
+  reminderEmailGroupIds?: number[];
 }
 
 export interface ZoomImportResult {
@@ -392,6 +398,8 @@ export interface AnnouncementInput {
   cc?: string;
   /** @minimum 1 */
   emailGroupId?: number;
+  /** @items.minimum 1 */
+  emailGroupIds?: number[];
 }
 
 export interface ReminderRetryInput {
@@ -775,6 +783,10 @@ sessionId: number;
  * @minimum 1
  */
 emailGroupId?: number;
+/**
+ * @items.minimum 1
+ */
+emailGroupIds?: number[];
 };
 
 export type HandleAdminGmailCallbackParams = {

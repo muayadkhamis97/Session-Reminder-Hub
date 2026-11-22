@@ -131,7 +131,10 @@ export async function queueSessionReminderDeliveries(
   scheduledFor: Date,
 ): Promise<void> {
   const [session] = await db
-    .select({ reminderEmailGroupId: sessionsTable.reminderEmailGroupId })
+    .select({
+      reminderEmailGroupId: sessionsTable.reminderEmailGroupId,
+      reminderEmailGroupIds: sessionsTable.reminderEmailGroupIds,
+    })
     .from(sessionsTable)
     .where(eq(sessionsTable.id, sessionId))
     .limit(1);
@@ -152,7 +155,12 @@ export async function queueSessionReminderDeliveries(
       governorateMatchSql(),
     ));
 
-  const groupRecipients = session.reminderEmailGroupId
+  const reminderEmailGroupIds = session.reminderEmailGroupIds?.length
+    ? session.reminderEmailGroupIds
+    : session.reminderEmailGroupId == null
+      ? []
+      : [session.reminderEmailGroupId];
+  const groupRecipients = reminderEmailGroupIds.length
     ? await db
         .select({
           participantId: emailGroupMembersTable.participantId,
@@ -170,7 +178,7 @@ export async function queueSessionReminderDeliveries(
           emailGroupContactsTable,
           eq(emailGroupMembersTable.contactId, emailGroupContactsTable.id),
         )
-        .where(eq(emailGroupMembersTable.groupId, session.reminderEmailGroupId))
+        .where(inArray(emailGroupMembersTable.groupId, reminderEmailGroupIds))
     : [];
 
   const recipients = mergeReminderRecipients(

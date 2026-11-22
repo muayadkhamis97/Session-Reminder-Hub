@@ -179,6 +179,27 @@ describe("session announcement recipient count", () => {
     await expect(response.json()).resolves.toEqual({ recipientCount: 2 });
   });
 
+  it("adds contacts from every selected group and deduplicates addresses", async () => {
+    mocks.state.selectResults = [
+      [session],
+      [eligibleParticipant, otherGovernorateParticipant],
+      [{ id: 8 }, { id: 9 }],
+      [
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "ELIGIBLE@example.com" },
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "manual@example.com" },
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "MANUAL@example.com" },
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "second@example.com" },
+      ],
+    ];
+
+    const response = await request(
+      "/admin/announcement-recipient-count?sessionId=12&emailGroupIds=8&emailGroupIds=9",
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ recipientCount: 3 });
+  });
+
   it("returns zero when there are no eligible participants or group recipients", async () => {
     mocks.state.selectResults = [[session], []];
 
@@ -237,11 +258,12 @@ describe("session announcement recipient count", () => {
         startsAt: null,
       }],
       [eligibleParticipant, otherGovernorateParticipant],
-      [{ id: 8 }],
+      [{ id: 8 }, { id: 9 }],
       [
         { participantId: 1, participantName: "Eligible participant", participantEmail: "eligible@example.com", contactEmail: null },
         { participantId: null, participantName: null, participantEmail: null, contactEmail: "manual@example.com" },
         { participantId: 2, participantName: "Other governorate", participantEmail: "other@example.com", contactEmail: null },
+        { participantId: null, participantName: null, participantEmail: null, contactEmail: "second@example.com" },
       ],
       [{
         encryptedRefreshToken: "encrypted-test-token",
@@ -250,7 +272,7 @@ describe("session announcement recipient count", () => {
     ];
     mocks.state.insertResults = [
       [{ id: 51, createdAt: new Date("2026-11-18T10:00:00.000Z") }],
-      [{ id: 61 }, { id: 62 }, { id: 63 }],
+      [{ id: 61 }, { id: 62 }, { id: 63 }, { id: 64 }],
     ];
 
     const response = await request("/admin/announcements", {
@@ -259,7 +281,7 @@ describe("session announcement recipient count", () => {
       body: JSON.stringify({
         sessionId: 12,
         kind: "recording",
-        emailGroupId: 8,
+        emailGroupIds: [8, 9],
         cc: " Lead@Example.org; partner@example.org\nlead@example.org ",
       }),
     });
@@ -271,7 +293,7 @@ describe("session announcement recipient count", () => {
       sendId: 51,
       kind: "recording",
       sentAt: "2026-11-18T10:00:00.000Z",
-      sent: 2,
+      sent: 3,
       failed: 1,
       pending: 0,
       deliveries: [
@@ -296,13 +318,21 @@ describe("session announcement recipient count", () => {
           status: "sent",
           failureReason: null,
         },
+        {
+          participantId: null,
+          name: null,
+          email: "second@example.com",
+          status: "sent",
+          failureReason: null,
+        },
       ],
     });
-    expect(mocks.sendBrandedEmail).toHaveBeenCalledTimes(3);
+    expect(mocks.sendBrandedEmail).toHaveBeenCalledTimes(4);
     expect(mocks.sendBrandedEmail.mock.calls.map((call) => call[1]).sort()).toEqual([
       "eligible@example.com",
       "manual@example.com",
       "other@example.com",
+      "second@example.com",
     ]);
     for (const call of mocks.sendBrandedEmail.mock.calls) {
       expect(call[6]).toEqual(["lead@example.org", "partner@example.org"]);
@@ -317,9 +347,11 @@ describe("session announcement recipient count", () => {
       { sendId: 51, participantId: 1, name: "Eligible participant", email: "eligible@example.com", status: "pending" },
       { sendId: 51, participantId: null, name: null, email: "manual@example.com", status: "pending" },
       { sendId: 51, participantId: 2, name: "Other governorate", email: "other@example.com", status: "pending" },
+      { sendId: 51, participantId: null, name: null, email: "second@example.com", status: "pending" },
     ]);
     expect(mocks.state.updateValues).toEqual([
       { status: "failed", errorMessage: "Gmail could not send this announcement. Check the connected mailbox and retry." },
+      { status: "sent", errorMessage: null },
       { status: "sent", errorMessage: null },
       { status: "sent", errorMessage: null },
     ]);

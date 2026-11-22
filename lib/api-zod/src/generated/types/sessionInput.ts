@@ -58,4 +58,6 @@ export interface SessionInput {
      * @nullable
      */
   reminderEmailGroupId?: number | null;
+  /** @items.minimum 1 */
+  reminderEmailGroupIds?: number[];
 }

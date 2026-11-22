@@ -58,5 +58,7 @@ export interface Session {
      * @nullable
      */
   reminderEmailGroupId: number | null;
+  /** @items.minimum 1 */
+  reminderEmailGroupIds: number[];
   createdAt: Date;
 }
