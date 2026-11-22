@@ -978,12 +978,15 @@ function AdminArea({ language }: { language: Language }) {
     const deliveryType: Session['deliveryType'] = deliveryValue === 'online' || deliveryValue === 'in-person'
       ? deliveryValue
       : null;
+    const selectedCity = PORTAL_GOVERNORATES.find(
+      (governorate) => governorate.en === String(form.get('cityEn') || ''),
+    );
     const data = {
       titleEn: String(form.get('titleEn')).trim(), titleAr: String(form.get('titleAr')).trim(),
       descriptionEn: String(form.get('descriptionEn')).trim(), descriptionAr: String(form.get('descriptionAr')).trim(),
       sessionDate, startTime, endTime,
-      cityEn: String(form.get('cityEn') || '').trim() || null,
-      cityAr: String(form.get('cityAr') || '').trim() || null,
+      cityEn: selectedCity?.en ?? null,
+      cityAr: selectedCity?.ar ?? null,
       allGovernorates: form.get('allGovernorates') === 'on',
       accessEmailGroupIds: form.getAll('accessEmailGroupIds').map(Number).filter(Number.isFinite),
       deliveryType,
@@ -1524,6 +1527,10 @@ function TeamAccessPanel({
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
   const [allGovernorates, setAllGovernorates] = useState(session?.allGovernorates ?? false);
+  const selectedSessionLocation = PORTAL_GOVERNORATES.find((governorate) =>
+    governorate.en.toLocaleLowerCase() === session?.cityEn?.trim().toLocaleLowerCase() ||
+    governorate.ar === session?.cityAr?.trim(),
+  );
   const [accessEmailGroupIds, setAccessEmailGroupIds] = useState<number[]>(
     session?.accessEmailGroupIds ?? [],
   );
@@ -1556,10 +1563,25 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'وقت البدء (اختياري)' : 'Start time (optional)'}</span><input type="time" name="startTime" step="60" defaultValue={session?.startTime?.slice(0, 5) || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'وقت الانتهاء (اختياري)' : 'End time (optional)'}</span><input type="time" name="endTime" step="60" defaultValue={session?.endTime?.slice(0, 5) || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block"><span className="mb-1.5 block text-xs font-medium">City · English</span><input name="cityEn" defaultValue={session?.cityEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
-          <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">المدينة · العربية</span><input name="cityAr" defaultValue={session?.cityAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
-        </div>
+        <label className="block max-w-md">
+          <span className="mb-1.5 block text-xs font-medium">
+            {isAr ? 'المدينة / المحافظة' : 'City / governorate'}
+          </span>
+          <select
+            name="cityEn"
+            defaultValue={selectedSessionLocation?.en ?? ''}
+            required={!allGovernorates}
+            className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm"
+            data-testid="select-session-city"
+          >
+            <option value="">{isAr ? 'اختر مدينة' : 'Choose a city'}</option>
+            {PORTAL_GOVERNORATES.map((governorate) => (
+              <option key={governorate.en} value={governorate.en}>
+                {governorate.en} · {governorate.ar}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-start gap-3 rounded-xl border border-border bg-secondary/35 p-4 text-sm font-semibold">
           <input type="checkbox" name="allGovernorates" checked={allGovernorates} onChange={(event) => setAllGovernorates(event.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" data-testid="checkbox-session-all-governorates" />
           <span>
