@@ -8,6 +8,7 @@ export function EmailGroupMultiSelect({
   disabled = false,
   name,
   testId,
+  purpose = 'recipients',
 }: {
   groups: EmailGroup[];
   selectedIds: number[];
@@ -16,8 +17,10 @@ export function EmailGroupMultiSelect({
   disabled?: boolean;
   name?: string;
   testId: string;
+  purpose?: 'recipients' | 'session-access';
 }) {
   const isAr = language === 'ar';
+  const isSessionAccess = purpose === 'session-access';
   const allSelected = groups.length > 0 && groups.every((group) => selectedIds.includes(group.id));
   const toggleGroup = (id: number, checked: boolean) => {
     onChange(checked
@@ -26,7 +29,9 @@ export function EmailGroupMultiSelect({
   };
 
   return <fieldset disabled={disabled} className="min-w-0">
-    <legend className="mb-2 text-xs font-medium">{isAr ? 'مجموعات البريد الإضافية (اختياري)' : 'Additional email groups (optional)'}</legend>
+    <legend className="mb-2 text-xs font-medium">{isAr
+      ? isSessionAccess ? 'مجموعات المشاركين المسموح لهم بحضور الجلسة (اختياري)' : 'مجموعات البريد الإضافية (اختياري)'
+      : isSessionAccess ? 'Groups allowed to access this session (optional)' : 'Additional email groups (optional)'}</legend>
     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-3">
         <button
@@ -67,11 +72,17 @@ export function EmailGroupMultiSelect({
         </label>)}
       </div>}
     <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
-      {selectedIds.length === 0
-        ? (isAr ? 'لن تُضاف مجموعات؛ سيصل البريد إلى المشاركين المؤهلين فقط.' : 'No groups selected; only session-eligible participants will receive the email.')
-        : (isAr
-          ? `تم تحديد ${selectedIds.length} مجموعة. تُضاف إلى المشاركين المؤهلين، وتُحذف العناوين المكررة.`
-          : `${selectedIds.length} group${selectedIds.length === 1 ? '' : 's'} selected. Added to eligible participants; duplicate addresses are removed.`)}
+      {isSessionAccess
+        ? selectedIds.length === 0
+          ? (isAr ? 'من دون تحديد مجموعات، يمكن للمشاركين المؤهلين في المحافظة رؤية الجلسة.' : 'With no groups selected, session access follows the governorate rule only.')
+          : (isAr
+            ? `يمكن للمشاركين الأعضاء في مجموعة واحدة على الأقل من ${selectedIds.length} مجموعة محددة رؤية الجلسة، مع استمرار تطبيق شرط المحافظة.`
+            : `${selectedIds.length} group${selectedIds.length === 1 ? '' : 's'} selected. Members of any selected group can access, subject to the governorate rule.`)
+        : selectedIds.length === 0
+          ? (isAr ? 'لن تُضاف مجموعات؛ سيصل البريد إلى المشاركين المؤهلين فقط.' : 'No groups selected; only session-eligible participants will receive the email.')
+          : (isAr
+            ? `تم تحديد ${selectedIds.length} مجموعة. تُضاف إلى المشاركين المؤهلين، وتُحذف العناوين المكررة.`
+            : `${selectedIds.length} group${selectedIds.length === 1 ? '' : 's'} selected. Added to eligible participants; duplicate addresses are removed.`)}
     </p>
   </fieldset>;
 }

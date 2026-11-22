@@ -985,6 +985,7 @@ function AdminArea({ language }: { language: Language }) {
       cityEn: String(form.get('cityEn') || '').trim() || null,
       cityAr: String(form.get('cityAr') || '').trim() || null,
       allGovernorates: form.get('allGovernorates') === 'on',
+      accessEmailGroupIds: form.getAll('accessEmailGroupIds').map(Number).filter(Number.isFinite),
       deliveryType,
       venueEn: String(form.get('venueEn') || '').trim() || null,
       venueAr: String(form.get('venueAr') || '').trim() || null,
@@ -1523,6 +1524,9 @@ function TeamAccessPanel({
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
   const [allGovernorates, setAllGovernorates] = useState(session?.allGovernorates ?? false);
+  const [accessEmailGroupIds, setAccessEmailGroupIds] = useState<number[]>(
+    session?.accessEmailGroupIds ?? [],
+  );
   const [reminderEnabled, setReminderEnabled] = useState(session?.reminderEnabled ?? false);
   const [reminderEmailGroupIds, setReminderEmailGroupIds] = useState<number[]>(
     session?.reminderEmailGroupIds?.length
@@ -1567,6 +1571,26 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
             </span>
           </span>
         </label>
+        <div className="rounded-xl border border-border bg-secondary/35 p-4">
+          {emailGroups.isError
+            ? <p className="mb-2 text-xs text-destructive">{isAr ? 'تعذّر تحميل المجموعات؛ أعد المحاولة قبل الحفظ.' : 'Could not load email groups. Retry before saving.'}</p>
+            : null}
+          <EmailGroupMultiSelect
+            groups={emailGroups.data ?? []}
+            selectedIds={accessEmailGroupIds}
+            onChange={setAccessEmailGroupIds}
+            language={language}
+            disabled={pending || emailGroups.isLoading || emailGroups.isError}
+            name="accessEmailGroupIds"
+            purpose="session-access"
+            testId="session-access-email-groups"
+          />
+          <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+            {isAr
+              ? 'يجب أن يكون المشارك معتمدًا ومتحققًا من بريده، وأن يكون عضوًا في مجموعة محددة ومن المحافظة المسموح بها أعلاه. جهات الاتصال البريدية الخارجية تحتاج إلى التسجيل والموافقة قبل عرض الجلسة.'
+              : 'Participants must be approved and email-verified, belong to at least one selected group, and meet the governorate rule above. External email contacts must register and be approved before they can view sessions.'}
+          </p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'طريقة الحضور' : 'Delivery type'}</span><select name="deliveryType" defaultValue={session?.deliveryType || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm"><option value="">{isAr ? 'غير محدد' : 'Not specified'}</option><option value="online">{isAr ? 'عن بُعد' : 'Online'}</option><option value="in-person">{isAr ? 'حضوري' : 'In person'}</option></select></label>
           <span className="hidden sm:block" />

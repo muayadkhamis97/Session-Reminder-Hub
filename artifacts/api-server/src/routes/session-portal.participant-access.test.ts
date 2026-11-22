@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   const state = {
     participants: [] as Array<Record<string, unknown>>,
     sessions: [] as Array<Record<string, unknown>>,
+    emailGroupMembers: [] as Array<Record<string, unknown>>,
     portalAdmins: [] as Array<Record<string, unknown>>,
     gmailConnections: [] as Array<Record<string, unknown>>,
     viewingRows: [] as Array<Record<string, unknown>>,
@@ -77,6 +78,7 @@ vi.mock("../middlewares/requirePortalAdmin", () => ({
 }));
 
 import {
+  emailGroupMembersTable,
   gmailConnectionsTable,
   participantsTable,
   sessionsTable,
@@ -208,12 +210,14 @@ async function request(
 describe("participant verification and viewing access", () => {
   beforeEach(() => {
     mocks.state.participants = [];
+    mocks.state.emailGroupMembers = [];
     mocks.state.portalAdmins = [];
     mocks.state.sessions = [{
       id: 7, titleEn: "Aleppo training", titleAr: "تدريب حلب",
       descriptionEn: "", descriptionAr: "", sessionDate: "2026-12-01",
       startTime: null, endTime: null, cityEn: "Aleppo", cityAr: "حلب",
       allGovernorates: false,
+      accessEmailGroupIds: [],
       deliveryType: "online", venueEn: null, venueAr: null, startsAt: null,
       recordingUrl: null, zoomUrl: "https://us02web.zoom.us/j/example",
       recordingPublishedAt: null, reminderEnabled: false,
@@ -235,6 +239,8 @@ describe("participant verification and viewing access", () => {
         const source =
           table === participantsTable
             ? mocks.state.participants
+            : table === emailGroupMembersTable
+              ? mocks.state.emailGroupMembers
             : table === portalAdminAccessTable
               ? mocks.state.portalAdmins
             : table === sessionsTable
@@ -246,6 +252,7 @@ describe("participant verification and viewing access", () => {
       };
       const query: {
         from: (selectedTable: unknown) => typeof query;
+        leftJoin: (...args: unknown[]) => typeof query;
         where: (whereCondition: unknown) => typeof query;
         orderBy: (...columns: unknown[]) => typeof query;
         limit: (count: number) => Promise<Array<Record<string, unknown>>>;
@@ -256,6 +263,9 @@ describe("participant verification and viewing access", () => {
       } = {
         from(selectedTable) {
           table = selectedTable;
+          return query;
+        },
+        leftJoin() {
           return query;
         },
         where(whereCondition) {
@@ -579,6 +589,97 @@ describe("participant verification and viewing access", () => {
       participantId: 41,
       watchedSeconds: 12,
     }));
+  });
+
+  it("requires membership in a selected session access group", async () => {
+    const accessToken = makeToken("session-access-group");
+    mocks.state.participants = [makeParticipant({ accessTokenHash: tokenHash(accessToken) })];
+    mocks.state.sessions[0].accessEmailGroupIds = [76, 77];
+    mocks.state.emailGroupMembers = [{
+      groupId: 77,
+      participantId: 41,
+      contactId: null,
+      contactEmail: null,
+    }];
+
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const detailResponse = await request(
+      "GET",
+      "/sessions/7",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const viewingResponse = await request(
+      "POST",
+      "/sessions/7/viewing",
+      { accessToken, seconds: 12 },
+    );
+
+    expect(((await listResponse.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
+    expect(detailResponse.status).toBe(200);
+    expect(viewingResponse.status).toBe(200);
+  });
+
+  it("blocks nonmembers while keeping the governorate restriction", async () => {
+    const accessToken = makeToken("session-access-group-deny");
+    mocks.state.participants = [
+      makeParticipant({ governorate: "Homs", accessTokenHash: tokenHash(accessToken) }),
+    ];
+    mocks.state.sessions[0].accessEmailGroupIds = [77];
+    mocks.state.emailGroupMembers = [{
+      groupId: 77,
+      participantId: 41,
+      contactId: null,
+      contactEmail: null,
+    }];
+
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const detailResponse = await request(
+      "GET",
+      "/sessions/7",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const viewingResponse = await request(
+      "POST",
+      "/sessions/7/viewing",
+      { accessToken, seconds: 12 },
+    );
+
+    expect(await listResponse.json()).toEqual([]);
+    expect(detailResponse.status).toBe(404);
+    expect(viewingResponse.status).toBe(404);
+  });
+
+  it("matches a group email contact to a registered participant by email", async () => {
+    const accessToken = makeToken("session-access-group-contact");
+    mocks.state.participants = [makeParticipant({ accessTokenHash: tokenHash(accessToken) })];
+    mocks.state.sessions[0].accessEmailGroupIds = [77];
+    mocks.state.emailGroupMembers = [{
+      groupId: 77,
+      participantId: null,
+      contactId: 5,
+      contactEmail: "PARTICIPANT@example.com",
+    }];
+
+    const detailResponse = await request(
+      "GET",
+      "/sessions/7",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+
+    expect(detailResponse.status).toBe(200);
   });
 
   it("lets an admin who is also a participant access sessions across governorates", async () => {

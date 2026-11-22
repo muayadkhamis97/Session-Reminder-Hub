@@ -111,7 +111,15 @@ import {
   getSafeReminderFailureReason,
 } from "../lib/scheduled-reminders";
 import { sendBrandedEmail } from "../lib/branded-email";
-import { canAccessTraining, governorateMatchSql } from "../lib/governorate-access";
+import {
+  canAccessTraining,
+  sessionAudienceMatchSql,
+} from "../lib/governorate-access";
+import {
+  getParticipantEmailGroupIds,
+  hasSessionEmailGroupAccess,
+  participantCanAccessSessionGroups,
+} from "../lib/participant-session-access";
 import { normalizeZoomUrl } from "../lib/zoom-links";
 import { isParticipantZoomVisible } from "../lib/zoom-availability";
 import { importWorkshopZoomLinks } from "../lib/import-workshop-zoom-links";
@@ -936,6 +944,7 @@ function normalizeSession<T extends PortalSession>(
     ...session,
     reminderEmailGroupId: reminderEmailGroupIds[0] ?? null,
     reminderEmailGroupIds,
+    accessEmailGroupIds: session.accessEmailGroupIds ?? [],
     allGovernorates: session.allGovernorates ?? false,
     showZoomLinkImmediately: session.showZoomLinkImmediately ?? false,
     sessionDate,
@@ -959,12 +968,13 @@ function getSessionReminderEmailGroupIds(input: {
 }
 
 async function allEmailGroupsExist(groupIds: number[]): Promise<boolean> {
-  if (!groupIds.length) return true;
+  const selectedGroupIds = [...new Set(groupIds)];
+  if (!selectedGroupIds.length) return true;
   const groups = await db
     .select({ id: emailGroupsTable.id })
     .from(emailGroupsTable)
-    .where(inArray(emailGroupsTable.id, groupIds));
-  return groups.length === groupIds.length;
+    .where(inArray(emailGroupsTable.id, selectedGroupIds));
+  return groups.length === selectedGroupIds.length;
 }
 
 function normalizeParticipantSession(session: PortalSession) {
@@ -1350,12 +1360,23 @@ router.get(
       .from(sessionsTable)
       .orderBy(asc(scheduledDateExpression), asc(sessionsTable.startTime));
     const participant = res.locals.participant as
-      | { governorate: string | null; isPortalAdmin?: boolean }
+      | { id: number; email: string; governorate: string | null; isPortalAdmin?: boolean }
       | undefined;
     const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
-    const visibleRows = participant && !participant.isPortalAdmin
-      ? rows.filter((session) => canAccessTraining(participant.governorate, session))
-      : rows;
+    let visibleRows = rows;
+    if (participant && !participant.isPortalAdmin) {
+      const requiresGroupMembership = rows.some(
+        (session) => session.accessEmailGroupIds?.length,
+      );
+      const groupIds = requiresGroupMembership
+        ? await getParticipantEmailGroupIds(participant)
+        : new Set<number>();
+      visibleRows = rows.filter(
+        (session) =>
+          canAccessTraining(participant.governorate, session) &&
+          hasSessionEmailGroupAccess(groupIds, session),
+      );
+    }
     res.json(
       ListSessionsResponse.parse(
         visibleRows.map((session) =>
@@ -1386,12 +1407,18 @@ router.get(
       return;
     }
     const participant = res.locals.participant as
-      | { governorate: string | null; isPortalAdmin?: boolean }
+      | { id: number; email: string; governorate: string | null; isPortalAdmin?: boolean }
       | undefined;
     const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
-    if (participant && !participant.isPortalAdmin && !canAccessTraining(participant.governorate, session)) {
-      res.status(404).json({ error: "Session not found." });
-      return;
+    if (participant && !participant.isPortalAdmin) {
+      const canAccessGroups = await participantCanAccessSessionGroups(participant, session);
+      if (
+        !canAccessTraining(participant.governorate, session) ||
+        !canAccessGroups
+      ) {
+        res.status(404).json({ error: "Session not found." });
+        return;
+      }
     }
     res.json(
       GetSessionResponse.parse(
@@ -1425,7 +1452,8 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
   const reminderEnabled = parsed.data.reminderEnabled ?? false;
   const reminderLeadMinutes = parsed.data.reminderLeadMinutes ?? 1440;
   const reminderEmailGroupIds = getSessionReminderEmailGroupIds(parsed.data);
-  if (!(await allEmailGroupsExist(reminderEmailGroupIds))) {
+  const accessEmailGroupIds = [...new Set(parsed.data.accessEmailGroupIds ?? [])];
+  if (!(await allEmailGroupsExist([...reminderEmailGroupIds, ...accessEmailGroupIds]))) {
     res.status(400).json({ error: "Select existing email groups." });
     return;
   }
@@ -1468,6 +1496,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       cityEn: parsed.data.cityEn,
       cityAr: parsed.data.cityAr,
       allGovernorates: parsed.data.allGovernorates ?? false,
+      accessEmailGroupIds,
       deliveryType: parsed.data.deliveryType,
       venueEn: parsed.data.venueEn,
       venueAr: parsed.data.venueAr,
@@ -1532,6 +1561,14 @@ router.patch(
       }
       update.reminderEmailGroupIds = reminderEmailGroupIds;
       update.reminderEmailGroupId = reminderEmailGroupIds[0] ?? null;
+    }
+    if (Object.hasOwn(parsed.data, "accessEmailGroupIds")) {
+      const accessEmailGroupIds = [...new Set(parsed.data.accessEmailGroupIds ?? [])];
+      if (!(await allEmailGroupsExist(accessEmailGroupIds))) {
+        res.status(400).json({ error: "Select existing email groups." });
+        return;
+      }
+      update.accessEmailGroupIds = accessEmailGroupIds;
     }
     if (Object.hasOwn(parsed.data, "reminderCc")) {
       try {
@@ -1745,6 +1782,7 @@ router.post("/participants/resend-verification", async (req, res): Promise<void>
       id: participantsTable.id,
       name: participantsTable.name,
       email: participantsTable.email,
+      governorate: participantsTable.governorate,
       language: participantsTable.language,
     });
 
@@ -1877,17 +1915,23 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
     res.status(401).json({ error: "Verify your email to record viewing activity." });
     return;
   }
-  const [session] = await db
+    const [session] = await db
     .select({
       id: sessionsTable.id,
       cityEn: sessionsTable.cityEn,
       cityAr: sessionsTable.cityAr,
       allGovernorates: sessionsTable.allGovernorates,
+        accessEmailGroupIds: sessionsTable.accessEmailGroupIds,
     })
     .from(sessionsTable)
     .where(eq(sessionsTable.id, params.data.id));
   const isPortalAdmin = await hasPortalAdminAccess(participant.email);
-  if (!session || (!isPortalAdmin && !canAccessTraining(participant.governorate, session))) {
+    if (
+      !session ||
+      (!isPortalAdmin &&
+        (!canAccessTraining(participant.governorate, session) ||
+          !(await participantCanAccessSessionGroups(participant, session))))
+    ) {
     res.status(404).json({ error: "Session not found." });
     return;
   }
@@ -2300,13 +2344,14 @@ async function getAnnouncementRecipients(
       id: participantsTable.id,
       name: participantsTable.name,
       email: participantsTable.email,
-      governorate: participantsTable.governorate,
     })
     .from(participantsTable)
+    .innerJoin(sessionsTable, eq(sessionsTable.id, session.id))
     .where(
       and(
         eq(participantsTable.approvalStatus, "approved"),
         isNotNull(participantsTable.verifiedAt),
+        sessionAudienceMatchSql(),
       ),
     );
 
@@ -2424,7 +2469,7 @@ async function getSessionReminderStatus(session: PortalSession) {
                 and(
                   eq(participantsTable.approvalStatus, "approved"),
                   isNotNull(participantsTable.verifiedAt),
-                  governorateMatchSql(),
+                  sessionAudienceMatchSql(),
                 ),
               ),
               eq(

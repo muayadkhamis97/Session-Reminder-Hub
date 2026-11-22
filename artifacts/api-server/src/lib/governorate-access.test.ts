@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { canAccessTraining } from "./governorate-access";
-import { governorateMatchSql } from "./governorate-access";
+import { governorateMatchSql, sessionAudienceMatchSql } from "./governorate-access";
 
 describe("governorate training access", () => {
   it("matches English and Arabic locations ignoring case and surrounding whitespace", () => {
@@ -28,5 +28,13 @@ describe("governorate training access", () => {
     expect(query.sql).toContain("participants");
     expect(query.sql).toContain("city_en");
     expect(query.sql).toContain("city_ar");
+  });
+  it("adds selected email-group membership as an access requirement", () => {
+    const query = new PgDialect().sqlToQuery(sessionAudienceMatchSql());
+    expect(query.sql).toContain("all_governorates");
+    expect(query.sql).toContain("access_email_group_ids");
+    expect(query.sql).toContain("portal_email_group_members");
+    expect(query.sql).toContain("portal_email_group_contacts");
+    expect(query.sql.toLowerCase()).toContain("any(");
   });
 });

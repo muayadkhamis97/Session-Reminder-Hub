@@ -53,6 +53,8 @@ export interface Session {
   /** @nullable */
   cityAr: string | null;
   allGovernorates: boolean;
+  /** @items.minimum 1 */
+  accessEmailGroupIds: number[];
   /** @nullable */
   deliveryType: SessionDeliveryType;
   /** @nullable */
@@ -130,6 +132,8 @@ export interface SessionInput {
   /** @nullable */
   cityAr: string | null;
   allGovernorates?: boolean;
+  /** @items.minimum 1 */
+  accessEmailGroupIds?: number[];
   /** @nullable */
   deliveryType: SessionInputDeliveryType;
   /** @nullable */
@@ -205,6 +209,8 @@ export interface SessionUpdate {
   /** @nullable */
   cityAr?: string | null;
   allGovernorates?: boolean;
+  /** @items.minimum 1 */
+  accessEmailGroupIds?: number[];
   /** @nullable */
   deliveryType?: SessionUpdateDeliveryType;
   /** @nullable */

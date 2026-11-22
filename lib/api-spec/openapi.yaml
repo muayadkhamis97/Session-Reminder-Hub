@@ -1081,6 +1081,7 @@ components:
         cityEn: { type: ["string", "null"] }
         cityAr: { type: ["string", "null"] }
         allGovernorates: { type: boolean }
+        accessEmailGroupIds: { type: array, uniqueItems: true, items: { type: integer, minimum: 1 } }
         deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
@@ -1095,7 +1096,7 @@ components:
         reminderEmailGroupId: { type: ["integer", "null"], minimum: 1 }
         reminderEmailGroupIds: { type: array, uniqueItems: true, items: { type: integer, minimum: 1 } }
         createdAt: { type: string, format: date-time }
-      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, allGovernorates, deliveryType, venueEn, venueAr, startsAt, recordingUrl, showZoomLinkImmediately, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, reminderEmailGroupIds, createdAt]
+      required: [id, titleEn, titleAr, descriptionEn, descriptionAr, sessionDate, startTime, endTime, cityEn, cityAr, allGovernorates, accessEmailGroupIds, deliveryType, venueEn, venueAr, startsAt, recordingUrl, showZoomLinkImmediately, recordingPublishedAt, reminderEnabled, reminderLeadMinutes, reminderEmailGroupId, reminderEmailGroupIds, createdAt]
     SessionInput:
       type: object
       properties:
@@ -1109,6 +1110,7 @@ components:
         cityEn: { type: ["string", "null"] }
         cityAr: { type: ["string", "null"] }
         allGovernorates: { type: boolean, default: false }
+        accessEmailGroupIds: { type: array, uniqueItems: true, items: { type: integer, minimum: 1 }, default: [] }
         deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }
@@ -1134,6 +1136,7 @@ components:
         cityEn: { type: ["string", "null"] }
         cityAr: { type: ["string", "null"] }
         allGovernorates: { type: boolean }
+        accessEmailGroupIds: { type: array, uniqueItems: true, items: { type: integer, minimum: 1 } }
         deliveryType: { type: ["string", "null"], enum: [online, in-person, null] }
         venueEn: { type: ["string", "null"] }
         venueAr: { type: ["string", "null"] }

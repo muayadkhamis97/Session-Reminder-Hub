@@ -23,6 +23,7 @@ export const HealthCheckResponse = zod.object({
 export const listSessionsResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const listSessionsResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const listSessionsResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 export const listSessionsResponseReminderCcMax = 2000;
 
 
@@ -41,6 +42,7 @@ export const ListSessionsResponseItem = zod.object({
   "cityEn": zod.string().nullable(),
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
@@ -68,6 +70,7 @@ export const createSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}
 export const createSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyAllGovernoratesDefault = false;
+export const createSessionBodyAccessEmailGroupIdsDefault = [];
 export const createSessionBodyZoomUrlMax = 2048;
 
 export const createSessionBodyReminderCcMax = 2000;
@@ -87,6 +90,7 @@ export const CreateSessionBody = zod.object({
   "cityEn": zod.string().nullable(),
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean().default(createSessionBodyAllGovernoratesDefault),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)).default(createSessionBodyAccessEmailGroupIdsDefault),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
@@ -103,6 +107,7 @@ export const CreateSessionBody = zod.object({
 export const createSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const createSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 export const createSessionResponseReminderCcMax = 2000;
 
 
@@ -121,6 +126,7 @@ export const CreateSessionResponse = zod.object({
   "cityEn": zod.string().nullable(),
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
@@ -148,6 +154,7 @@ export const GetSessionParams = zod.object({
 export const getSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const getSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 export const getSessionResponseReminderCcMax = 2000;
 
 
@@ -166,6 +173,7 @@ export const GetSessionResponse = zod.object({
   "cityEn": zod.string().nullable(),
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
@@ -195,6 +203,7 @@ export const UpdateSessionParams = zod.object({
 export const updateSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const updateSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 export const updateSessionBodyZoomUrlMax = 2048;
 
 export const updateSessionBodyReminderCcMax = 2000;
@@ -214,6 +223,7 @@ export const UpdateSessionBody = zod.object({
   "cityEn": zod.string().nullish(),
   "cityAr": zod.string().nullish(),
   "allGovernorates": zod.boolean().optional(),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)).optional(),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullish(),
   "venueEn": zod.string().nullish(),
   "venueAr": zod.string().nullish(),
@@ -230,6 +240,7 @@ export const UpdateSessionBody = zod.object({
 export const updateSessionResponseSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const updateSessionResponseStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const updateSessionResponseEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 export const updateSessionResponseReminderCcMax = 2000;
 
 
@@ -248,6 +259,7 @@ export const UpdateSessionResponse = zod.object({
   "cityEn": zod.string().nullable(),
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),
@@ -374,6 +386,7 @@ export const RecordViewingTimeResponse = zod.object({
 export const getAdminOverviewResponseUpcomingSessionsItemSessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const getAdminOverviewResponseUpcomingSessionsItemStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const getAdminOverviewResponseUpcomingSessionsItemEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
 export const getAdminOverviewResponseUpcomingSessionsItemReminderCcMax = 2000;
 
 
@@ -397,6 +410,7 @@ export const GetAdminOverviewResponse = zod.object({
   "cityEn": zod.string().nullable(),
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
+  "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
   "venueAr": zod.string().nullable(),

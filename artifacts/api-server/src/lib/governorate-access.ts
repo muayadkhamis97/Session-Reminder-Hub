@@ -1,5 +1,10 @@
 import { sql } from "drizzle-orm";
-import { participantsTable, sessionsTable } from "@workspace/db";
+import {
+  emailGroupContactsTable,
+  emailGroupMembersTable,
+  participantsTable,
+  sessionsTable,
+} from "@workspace/db";
 
 type TrainingLocation = {
   cityEn?: string | null;
@@ -33,4 +38,26 @@ export function governorateMatchSql() {
       )
     )
   )`;
+}
+
+/** Group access is additive to the session governorate rule; an empty list keeps legacy access. */
+export function sessionEmailGroupMatchSql() {
+  return sql`(
+    coalesce(cardinality(${sessionsTable.accessEmailGroupIds}), 0) = 0
+    or exists (
+      select 1
+      from ${emailGroupMembersTable}
+      left join ${emailGroupContactsTable}
+        on ${emailGroupContactsTable.id} = ${emailGroupMembersTable.contactId}
+      where ${emailGroupMembersTable.groupId} = any(${sessionsTable.accessEmailGroupIds})
+        and (
+          ${emailGroupMembersTable.participantId} = ${participantsTable.id}
+          or lower(trim(${emailGroupContactsTable.email})) = lower(trim(${participantsTable.email}))
+        )
+    )
+  )`;
+}
+
+export function sessionAudienceMatchSql() {
+  return sql`(${governorateMatchSql()} and ${sessionEmailGroupMatchSql()})`;
 }

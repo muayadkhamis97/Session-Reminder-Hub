@@ -31,6 +31,8 @@ export interface Session {
   /** @nullable */
   cityAr: string | null;
   allGovernorates: boolean;
+  /** @items.minimum 1 */
+  accessEmailGroupIds: number[];
   /** @nullable */
   deliveryType: SessionDeliveryType;
   /** @nullable */

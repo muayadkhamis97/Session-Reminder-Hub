@@ -16,7 +16,7 @@ import {
   sendGmailMessage,
 } from "./gmail";
 import { buildBrandedEmailMessage } from "./branded-email";
-import { governorateMatchSql } from "./governorate-access";
+import { sessionAudienceMatchSql } from "./governorate-access";
 import { parseCcRecipients } from "./cc-recipients";
 
 const POLL_INTERVAL_MS = 30_000;
@@ -58,7 +58,7 @@ export async function getUpcomingReminderFailures(now = new Date()) {
           and(
             eq(participantsTable.approvalStatus, "approved"),
             isNotNull(participantsTable.verifiedAt),
-            governorateMatchSql(),
+            sessionAudienceMatchSql(),
           ),
         ),
       ),
@@ -152,7 +152,7 @@ export async function queueSessionReminderDeliveries(
     .where(and(
       eq(participantsTable.approvalStatus, "approved"),
       isNotNull(participantsTable.verifiedAt),
-      governorateMatchSql(),
+      sessionAudienceMatchSql(),
     ));
 
   const reminderEmailGroupIds = session.reminderEmailGroupIds?.length
@@ -366,7 +366,7 @@ export async function queueUpcomingParticipantReminderDeliveries(
     .innerJoin(participantsTable, eq(participantsTable.id, participantId))
     .where(
       and(
-        governorateMatchSql(),
+        sessionAudienceMatchSql(),
         eq(sessionsTable.reminderEnabled, true),
         isNotNull(sessionsTable.startsAt),
         isNotNull(sessionsTable.reminderScheduleKey),
@@ -424,7 +424,7 @@ export async function retryFailedSessionReminderDeliveries(
           and(
             eq(participantsTable.approvalStatus, "approved"),
             isNotNull(participantsTable.verifiedAt),
-            governorateMatchSql(),
+            sessionAudienceMatchSql(),
           ),
         ),
         eq(reminderDeliveriesTable.sessionId, sessionId),
@@ -650,7 +650,7 @@ export async function deliverDueReminders(): Promise<void> {
             and(
               eq(participantsTable.approvalStatus, "approved"),
               isNotNull(participantsTable.verifiedAt),
-              governorateMatchSql(),
+              sessionAudienceMatchSql(),
             ),
           ),
           eq(reminderDeliveriesTable.sessionId, session.id),
