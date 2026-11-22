@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/skills-sessions-hub-deck/"
+title = "Skills to work Sessions Hub"
+description = "A bilingual English–Arabic presentation introducing the Skills to work Sessions Hub, its participant experience, administrator tools, session access, communications, and reporting."
+version = "1.0.0"
+id = "artifacts/skills-sessions-hub-deck"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/skills-sessions-hub-deck/" ]
+localPort = 21083
+
+[services.development]
+run = "pnpm --filter @workspace/skills-sessions-hub-deck run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/skills-sessions-hub-deck", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/skills-sessions-hub-deck/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21083"
+BASE_PATH = "/skills-sessions-hub-deck/"
