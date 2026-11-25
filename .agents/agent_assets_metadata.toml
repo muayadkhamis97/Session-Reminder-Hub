@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "rU6awvSlBrqwI1DAnbuHR"
+uri = "file://.local/outputs/Skills-to-work-Sessions-Hub.pptx"
+type = "slides"
+title = "Skills to work Sessions Hub.pptx"
