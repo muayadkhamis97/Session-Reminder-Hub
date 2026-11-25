@@ -1,4 +1,5 @@
 import type { Session } from "@workspace/api-client-react";
+import { PORTAL_GOVERNORATES } from "@/lib/governorates";
 
 const TIME_ZONE = "Asia/Damascus";
 
@@ -120,6 +121,16 @@ export function formatSessionSchedule(session: Session, language: "en" | "ar"): 
 }
 
 export function getSessionCity(session: Session, language: "en" | "ar"): string {
+  if (session.targetGovernorates?.length > 1) {
+    return session.targetGovernorates
+      .map((target) => {
+        const location = PORTAL_GOVERNORATES.find(
+          (governorate) => governorate.en.toLocaleLowerCase() === target.trim().toLocaleLowerCase(),
+        );
+        return language === "ar" ? location?.ar ?? target : location?.en ?? target;
+      })
+      .join(language === "ar" ? "، " : ", ");
+  }
   return (language === "ar" ? session.cityAr : session.cityEn) ?? "";
 }
 

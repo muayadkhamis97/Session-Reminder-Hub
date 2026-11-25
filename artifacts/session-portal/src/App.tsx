@@ -1014,14 +1014,21 @@ function AdminArea({ language }: { language: Language }) {
     const deliveryType: Session['deliveryType'] = deliveryValue === 'online' || deliveryValue === 'in-person'
       ? deliveryValue
       : null;
-    const selectedCity = PORTAL_GOVERNORATES.find(
-      (governorate) => governorate.en === String(form.get('cityEn') || ''),
-    );
     const targetGovernorates = form.getAll('targetGovernorates').map(String).filter(Boolean);
     if (targetGovernorates.length === 0) {
       setNotice(language === 'ar' ? 'اختر محافظة واحدة على الأقل.' : 'Choose at least one governorate.');
       return;
     }
+    const previousSessionLocation = editor && editor !== 'new'
+      ? PORTAL_GOVERNORATES.find((governorate) =>
+        governorate.en.toLocaleLowerCase() === editor.cityEn?.trim().toLocaleLowerCase() ||
+        governorate.ar === editor.cityAr?.trim(),
+      )
+      : undefined;
+    const selectedCity =
+      previousSessionLocation && targetGovernorates.includes(previousSessionLocation.en)
+        ? previousSessionLocation
+        : PORTAL_GOVERNORATES.find((governorate) => targetGovernorates.includes(governorate.en));
     const data = {
       titleEn: String(form.get('titleEn')).trim(), titleAr: String(form.get('titleAr')).trim(),
       descriptionEn: String(form.get('descriptionEn')).trim(), descriptionAr: String(form.get('descriptionAr')).trim(),
@@ -1624,32 +1631,8 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'وقت البدء (اختياري)' : 'Start time (optional)'}</span><input type="time" name="startTime" step="60" defaultValue={session?.startTime?.slice(0, 5) || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'وقت الانتهاء (اختياري)' : 'End time (optional)'}</span><input type="time" name="endTime" step="60" defaultValue={session?.endTime?.slice(0, 5) || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
         </div>
-        <label className="block max-w-md">
-          <span className="mb-1.5 block text-xs font-medium">
-            {isAr ? 'موقع الجلسة' : 'Session location'}
-          </span>
-          <select
-            name="cityEn"
-            defaultValue={selectedSessionLocation?.en ?? ''}
-            required={!allGovernorates}
-            className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm"
-            data-testid="select-session-city"
-          >
-            <option value="">{isAr ? 'اختر مدينة' : 'Choose a city'}</option>
-            {PORTAL_GOVERNORATES.map((governorate) => (
-              <option key={governorate.en} value={governorate.en}>
-                {governorate.en} · {governorate.ar}
-              </option>
-            ))}
-          </select>
-          <span className="mt-1 block text-[10px] leading-5 text-muted-foreground">
-            {isAr
-              ? 'هذا هو موقع الجلسة المعروض في التفاصيل. حدد محافظات وصول المشاركين في القسم التالي.'
-              : 'This is the location shown in session details. Choose participant access governorates in the next section.'}
-          </span>
-        </label>
         <fieldset className="rounded-xl border border-border bg-secondary/35 p-4">
-          <legend className="px-1 text-xs font-semibold">{isAr ? 'المحافظات التي يمكنها مشاهدة الجلسة' : 'Governorates that can view this session'}</legend>
+          <legend className="px-1 text-xs font-semibold">{isAr ? 'محافظات الجلسة' : 'Session governorates'}</legend>
           <label className="mb-3 flex items-start gap-3 rounded-lg border border-border bg-background/70 p-3 text-xs font-semibold">
             <input
               type="checkbox"
@@ -1682,8 +1665,8 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           </div>
           <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
             {isAr
-              ? `المحدد: ${selectedGovernorateLabels.length ? selectedGovernorateLabels.join('، ') : 'لا توجد محافظة'}. اختر محافظة واحدة على الأقل.`
-              : `Selected: ${selectedGovernorateLabels.length ? selectedGovernorateLabels.join(', ') : 'none'}. Choose at least one governorate.`}
+              ? `المحدد: ${selectedGovernorateLabels.length ? selectedGovernorateLabels.join('، ') : 'لا توجد محافظة'}. اختر محافظة واحدة على الأقل؛ سيظهر الموقع وفقًا لاختيارك.`
+              : `Selected: ${selectedGovernorateLabels.length ? selectedGovernorateLabels.join(', ') : 'none'}. Choose at least one; the session location will follow your selection.`}
           </p>
           {governorateError && <p role="alert" className="mt-2 text-xs text-destructive">{isAr ? 'اختر محافظة واحدة على الأقل قبل الحفظ.' : 'Choose at least one governorate before saving.'}</p>}
         </fieldset>
