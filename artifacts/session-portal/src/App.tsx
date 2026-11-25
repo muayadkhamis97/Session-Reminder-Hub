@@ -93,6 +93,42 @@ import { AdminEmailGroups } from '@/components/admin-email-groups';
 import { WhatsAppShare } from '@/components/whatsapp-share';
 import { workshopScheduleImport } from '@/lib/workshop-schedule-import';
 
+function getSessionTargetGovernorates(
+  session: Pick<Session, 'targetGovernorates' | 'allGovernorates' | 'cityEn' | 'cityAr'>,
+) {
+  if (session.allGovernorates) return PORTAL_GOVERNORATES.map((item) => item.en);
+  if (session.targetGovernorates?.length) return session.targetGovernorates;
+  const legacyLocation = PORTAL_GOVERNORATES.find((item) =>
+    item.en.toLocaleLowerCase() === session.cityEn?.trim().toLocaleLowerCase() ||
+    item.ar === session.cityAr?.trim(),
+  );
+  return legacyLocation ? [legacyLocation.en] : [];
+}
+
+function getSessionTargetGovernorateLabels(
+  session: Pick<Session, 'targetGovernorates' | 'allGovernorates' | 'cityEn' | 'cityAr'>,
+  language: Language,
+) {
+  return getSessionTargetGovernorates(session).map((target) => {
+    const match = PORTAL_GOVERNORATES.find(
+      (item) => item.en.toLocaleLowerCase() === target.trim().toLocaleLowerCase() || item.ar === target.trim(),
+    );
+    return language === 'ar' ? match?.ar ?? target : match?.en ?? target;
+  });
+}
+
+function sessionAudienceDescription(session: Session, language: Language) {
+  const targets = getSessionTargetGovernorates(session);
+  if (targets.length === PORTAL_GOVERNORATES.length) {
+    return language === 'ar' ? 'من جميع المحافظات' : 'across all governorates';
+  }
+  const labels = getSessionTargetGovernorateLabels(session, language);
+  if (!labels.length) return language === 'ar' ? 'في المحافظة المطابقة' : 'in the matching governorate';
+  return language === 'ar'
+    ? `في ${labels.join('، ')}`
+    : `in ${labels.join(', ')}`;
+}
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 20_000 } },
 });
@@ -828,13 +864,13 @@ function AdminArea({ language }: { language: Language }) {
     return [...options.values()].sort((a, b) => a.en.localeCompare(b.en));
   }, [allSessions]);
   const hasSessionsWithoutGovernorate = allSessions.some(
-    (session) => !session.cityEn?.trim() && !session.cityAr?.trim(),
+    (session) => getSessionTargetGovernorates(session).length === 0,
   );
   const filteredSessions = useMemo(() => {
     if (!sessionGovernorateFilter) return allSessions;
     if (sessionGovernorateFilter === '__without_governorate__') {
       return allSessions.filter(
-        (session) => !session.cityEn?.trim() && !session.cityAr?.trim(),
+        (session) => getSessionTargetGovernorates(session).length === 0,
       );
     }
     const selected = sessionGovernorates.find((governorate) => governorate.value === sessionGovernorateFilter);
@@ -845,9 +881,9 @@ function AdminArea({ language }: { language: Language }) {
       selected.ar.toLocaleLowerCase(),
     ]);
     return allSessions.filter((session) =>
-      session.allGovernorates ||
-      [session.cityEn, session.cityAr]
-        .some((city) => city?.trim() && matches.has(city.trim().toLocaleLowerCase())),
+      getSessionTargetGovernorates(session).some((target) =>
+        matches.has(target.trim().toLocaleLowerCase()),
+      ),
     );
   }, [allSessions, sessionGovernorateFilter, sessionGovernorates]);
   const analyticsGovernorates = useMemo(() => {
@@ -981,13 +1017,19 @@ function AdminArea({ language }: { language: Language }) {
     const selectedCity = PORTAL_GOVERNORATES.find(
       (governorate) => governorate.en === String(form.get('cityEn') || ''),
     );
+    const targetGovernorates = form.getAll('targetGovernorates').map(String).filter(Boolean);
+    if (targetGovernorates.length === 0) {
+      setNotice(language === 'ar' ? 'اختر محافظة واحدة على الأقل.' : 'Choose at least one governorate.');
+      return;
+    }
     const data = {
       titleEn: String(form.get('titleEn')).trim(), titleAr: String(form.get('titleAr')).trim(),
       descriptionEn: String(form.get('descriptionEn')).trim(), descriptionAr: String(form.get('descriptionAr')).trim(),
       sessionDate, startTime, endTime,
       cityEn: selectedCity?.en ?? null,
       cityAr: selectedCity?.ar ?? null,
-      allGovernorates: form.get('allGovernorates') === 'on',
+      allGovernorates: targetGovernorates.length === PORTAL_GOVERNORATES.length,
+      targetGovernorates: targetGovernorates as SessionInput['targetGovernorates'],
       accessEmailGroupIds: form.getAll('accessEmailGroupIds').map(Number).filter(Number.isFinite),
       deliveryType,
       venueEn: String(form.get('venueEn') || '').trim() || null,
@@ -1079,7 +1121,7 @@ function AdminArea({ language }: { language: Language }) {
       {scheduleImportResult && <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" role="status">{language === 'ar' ? `نتيجة الاستيراد: ${scheduleImportResult.added} أُضيفت، ${scheduleImportResult.skipped} موجودة، ${scheduleImportResult.failed} تعذّرت.` : `Import result: ${scheduleImportResult.added} added, ${scheduleImportResult.skipped} already listed, ${scheduleImportResult.failed} failed.`}</p>}
        {sessions.isLoading ? <LoadingLine label={language === 'ar' ? 'جارٍ تحميل الجلسات…' : 'Loading sessions…'} /> : allSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'ابدأ بإضافة الجلسة الأولى.' : 'Your first session is ready to take shape.'} action={<button onClick={() => setEditor('new')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground"><Plus size={14} />{language === 'ar' ? 'إضافة جلسة' : 'Add a session'}</button>} /> : filteredSessions.length === 0 ? <EmptyPanel language={language} text={language === 'ar' ? 'لا توجد جلسات لهذه المحافظة.' : 'No sessions for this governorate.'} /> :
          <div className="space-y-3">{filteredSessions.slice().sort((a, b) => getSessionSortTime(b) - getSessionSortTime(a)).map((session) => <div key={session.id} className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6" data-testid={`row-admin-session-${session.id}`}>
-          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span>{session.allGovernorates && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[9px] font-semibold text-blue-800">{language === 'ar' ? 'كل المحافظات' : 'All governorates'}</span>}</div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p><AnnouncementStatusPanel session={session} language={language} expanded={announcementStatusSessionId === session.id} onToggle={() => setAnnouncementStatusSessionId((current) => current === session.id ? null : session.id)} />{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} />}</div>
+          <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold">{language === 'ar' ? session.titleAr : session.titleEn}</h3><span className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.1em] ${session.recordingUrl ? 'bg-[#fff1f2] text-primary' : 'bg-secondary text-muted-foreground'}`}>{session.recordingUrl ? (language === 'ar' ? 'تسجيل متاح' : 'Recording live') : (language === 'ar' ? 'بدون تسجيل' : 'No recording')}</span>{getSessionTargetGovernorates(session).length === PORTAL_GOVERNORATES.length ? <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[9px] font-semibold text-blue-800">{language === 'ar' ? 'كل المحافظات' : 'All governorates'}</span> : getSessionTargetGovernorates(session).length > 1 && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[9px] font-semibold text-blue-800">{getSessionTargetGovernorateLabels(session, language).join(language === 'ar' ? ' · ' : ' · ')}</span>}</div><p className="mt-2 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p><p className="mt-1 text-xs text-muted-foreground">{[getSessionCity(session, language), getSessionDeliveryType(session, language), getSessionVenue(session, language)].filter(Boolean).join(' · ')}</p><AnnouncementStatusPanel session={session} language={language} expanded={announcementStatusSessionId === session.id} onToggle={() => setAnnouncementStatusSessionId((current) => current === session.id ? null : session.id)} />{session.reminderEnabled && <ReminderStatusPanel session={session} language={language} />}</div>
           <div className="mt-4 flex flex-wrap gap-2 sm:mt-0">
             <button onClick={() => setEditor(session)} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-edit-session-${session.id}`}>{language === 'ar' ? 'تعديل' : 'Edit'}</button>
             <button onClick={() => setAnnouncement({ session, kind: 'reminder' })} className="rounded-lg border border-border px-3 py-2 text-xs font-semibold hover:bg-secondary" data-testid={`button-send-reminder-${session.id}`}><Mail size={13} className="mr-1 inline" />{language === 'ar' ? 'تذكير' : 'Reminder'}</button>
@@ -1526,11 +1568,30 @@ function TeamAccessPanel({
 
 function SessionEditor({ session, language, pending, onClose, onSubmit }: { session: Session | null; language: Language; pending: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const isAr = language === 'ar';
-  const [allGovernorates, setAllGovernorates] = useState(session?.allGovernorates ?? false);
   const selectedSessionLocation = PORTAL_GOVERNORATES.find((governorate) =>
     governorate.en.toLocaleLowerCase() === session?.cityEn?.trim().toLocaleLowerCase() ||
     governorate.ar === session?.cityAr?.trim(),
   );
+  const [selectedGovernorates, setSelectedGovernorates] = useState<string[]>(() => {
+    if (session?.targetGovernorates?.length) return session.targetGovernorates;
+    if (session?.allGovernorates) return PORTAL_GOVERNORATES.map((item) => item.en);
+    return selectedSessionLocation ? [selectedSessionLocation.en] : [];
+  });
+  const [governorateError, setGovernorateError] = useState(false);
+  const allGovernorates = selectedGovernorates.length === PORTAL_GOVERNORATES.length;
+  const selectedGovernorateLabels = selectedGovernorates.map((target) => {
+    const match = PORTAL_GOVERNORATES.find((item) => item.en === target);
+    return isAr ? match?.ar ?? target : match?.en ?? target;
+  });
+  const handleEditorSubmit = (event: FormEvent<HTMLFormElement>) => {
+    if (selectedGovernorates.length === 0) {
+      event.preventDefault();
+      setGovernorateError(true);
+      return;
+    }
+    setGovernorateError(false);
+    onSubmit(event);
+  };
   const [accessEmailGroupIds, setAccessEmailGroupIds] = useState<number[]>(
     session?.accessEmailGroupIds ?? [],
   );
@@ -1549,7 +1610,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
   return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="session-editor-title">
       <div className="mb-6 flex items-start justify-between"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-accent">{isAr ? 'تفاصيل البرنامج' : 'PROGRAM DETAILS'}</p><h2 id="session-editor-title" className={`mt-2 text-2xl font-semibold tracking-[-.05em] ${isAr ? 'font-arabic' : ''}`}>{session ? (isAr ? 'تعديل الجلسة' : 'Edit session') : (isAr ? 'إنشاء جلسة' : 'Create a session')}</h2></div><button onClick={onClose} className="rounded-full p-2 text-muted-foreground hover:bg-secondary" aria-label={isAr ? 'إغلاق محرر الجلسة' : 'Close session editor'} data-testid="button-close-session-editor"><X size={18} /></button></div>
-      <form onSubmit={onSubmit} className="space-y-4">
+       <form onSubmit={handleEditorSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-medium">Title · English</span><input name="titleEn" required defaultValue={session?.titleEn || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
           <label className="block" dir="rtl"><span className="mb-1.5 block text-xs font-medium font-arabic">العنوان · العربية</span><input name="titleAr" required defaultValue={session?.titleAr || ''} className="font-arabic h-11 w-full rounded-xl border border-input bg-card px-3 text-sm" /></label>
@@ -1565,7 +1626,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
         </div>
         <label className="block max-w-md">
           <span className="mb-1.5 block text-xs font-medium">
-            {isAr ? 'المدينة / المحافظة' : 'City / governorate'}
+            {isAr ? 'موقع الجلسة' : 'Session location'}
           </span>
           <select
             name="cityEn"
@@ -1581,18 +1642,51 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
               </option>
             ))}
           </select>
-        </label>
-        <label className="flex items-start gap-3 rounded-xl border border-border bg-secondary/35 p-4 text-sm font-semibold">
-          <input type="checkbox" name="allGovernorates" checked={allGovernorates} onChange={(event) => setAllGovernorates(event.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" data-testid="checkbox-session-all-governorates" />
-          <span>
-            {isAr ? 'إتاحة هذه الجلسة لجميع المحافظات' : 'Make this session available in all governorates'}
-            <span className="mt-1 block text-[10px] font-normal leading-5 text-muted-foreground">
-              {isAr
-                ? 'ستظهر للمشاركين المعتمدين في حلب ودمشق وريف دمشق وحمص. يبقى الخيار غير محدد افتراضيًا.'
-                : 'Approved participants in Aleppo, Damascus, Rural Damascus, and Homs will see this session. Off by default.'}
-            </span>
+          <span className="mt-1 block text-[10px] leading-5 text-muted-foreground">
+            {isAr
+              ? 'هذا هو موقع الجلسة المعروض في التفاصيل. حدد محافظات وصول المشاركين في القسم التالي.'
+              : 'This is the location shown in session details. Choose participant access governorates in the next section.'}
           </span>
         </label>
+        <fieldset className="rounded-xl border border-border bg-secondary/35 p-4">
+          <legend className="px-1 text-xs font-semibold">{isAr ? 'المحافظات التي يمكنها مشاهدة الجلسة' : 'Governorates that can view this session'}</legend>
+          <label className="mb-3 flex items-start gap-3 rounded-lg border border-border bg-background/70 p-3 text-xs font-semibold">
+            <input
+              type="checkbox"
+              checked={allGovernorates}
+              onChange={(event) => setSelectedGovernorates(event.target.checked ? PORTAL_GOVERNORATES.map((item) => item.en) : [])}
+              className="mt-0.5 h-4 w-4 accent-primary"
+              data-testid="checkbox-session-all-governorates"
+            />
+            <span>{isAr ? 'اختيار المحافظات الأربع' : 'Select all four governorates'}</span>
+          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {PORTAL_GOVERNORATES.map((governorate) => (
+              <label key={governorate.en} className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-xs">
+                <input
+                  type="checkbox"
+                  name="targetGovernorates"
+                  value={governorate.en}
+                  checked={selectedGovernorates.includes(governorate.en)}
+                  onChange={(event) => setSelectedGovernorates((current) =>
+                    event.target.checked
+                      ? [...current, governorate.en]
+                      : current.filter((value) => value !== governorate.en),
+                  )}
+                  className="h-4 w-4 accent-primary"
+                  data-testid={`checkbox-session-governorate-${governorate.en.toLowerCase().replaceAll(' ', '-')}`}
+                />
+                <span>{governorate.en} · {governorate.ar}</span>
+              </label>
+            ))}
+          </div>
+          <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
+            {isAr
+              ? `المحدد: ${selectedGovernorateLabels.length ? selectedGovernorateLabels.join('، ') : 'لا توجد محافظة'}. اختر محافظة واحدة على الأقل.`
+              : `Selected: ${selectedGovernorateLabels.length ? selectedGovernorateLabels.join(', ') : 'none'}. Choose at least one governorate.`}
+          </p>
+          {governorateError && <p role="alert" className="mt-2 text-xs text-destructive">{isAr ? 'اختر محافظة واحدة على الأقل قبل الحفظ.' : 'Choose at least one governorate before saving.'}</p>}
+        </fieldset>
         <div className="rounded-xl border border-border bg-secondary/35 p-4">
           {emailGroups.isError
             ? <p className="mb-2 text-xs text-destructive">{isAr ? 'تعذّر تحميل المجموعات؛ أعد المحاولة قبل الحفظ.' : 'Could not load email groups. Retry before saving.'}</p>
@@ -1648,8 +1742,8 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
             />
             <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
               {isAr
-                ? `يُرسل التذكير إلى المشاركين المؤهلين ${allGovernorates ? 'من جميع المحافظات' : 'في المحافظة المحددة'} وإلى المجموعات المحددة.`
-                : `The reminder goes to eligible participants ${allGovernorates ? 'across all four governorates' : 'in this governorate'} plus the selected groups.`}
+                ? `يُرسل التذكير إلى المشاركين المؤهلين في ${selectedGovernorateLabels.join('، ') || 'المحافظات المحددة'} وإلى المجموعات المحددة.`
+                : `The reminder goes to eligible participants in ${selectedGovernorateLabels.join(', ') || 'the selected governorates'} plus the selected groups.`}
             </p>
           </div>
           <CcPresetField value={reminderCc} onChange={setReminderCc} language={language} testId="input-scheduled-reminder-cc" className="mt-4" name="reminderCc" maxLength={2000} />
@@ -1667,10 +1761,8 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
               {isAr ? 'إظهار رابط Zoom للمشاركين الآن' : 'Show the Zoom link to participants now'}
               <span className="mt-1 block text-[10px] font-normal leading-5 text-muted-foreground">
                 {isAr
-                  ? 'يظهر الرابط للمشاركين المعتمدين من المحافظة المطابقة فور الحفظ، ويختفي عند انتهاء الجلسة. يلزم تحديد وقت انتهاء؛ وإلا يبقى مخفيًا.'
-                  : allGovernorates
-                    ? 'The link appears to approved participants across all four governorates as soon as you save, and disappears when the session ends. An end time is required; otherwise it stays hidden.'
-                    : 'The link appears to approved participants in the matching governorate as soon as you save, and disappears when the session ends. An end time is required; otherwise it stays hidden.'}
+                  ? `يظهر الرابط للمشاركين المعتمدين في ${selectedGovernorateLabels.join('، ') || 'المحافظات المحددة'} فور الحفظ، ويختفي عند انتهاء الجلسة. يلزم تحديد وقت انتهاء؛ وإلا يبقى مخفيًا.`
+                  : `The link appears to approved participants in ${selectedGovernorateLabels.join(', ') || 'the selected governorates'} as soon as you save, and disappears when the session ends. An end time is required; otherwise it stays hidden.`}
               </span>
             </span>
           </label>
@@ -2043,11 +2135,11 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
           : `This email will be sent to ${recipientCount} eligible participant${recipientCount === 1 ? '' : 's'} with access to this session.`)
       : (isAr
         ? hasSelectedGroup
-          ? `تعذّر تحميل العدد الدقيق. سيصل البريد إلى المجموعات المحددة والمشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم${session.allGovernorates ? ' من جميع المحافظات' : ' في المحافظة المطابقة لهذه الجلسة'}.`
-          : `تعذّر تحميل العدد الدقيق. سيصل البريد فقط إلى المشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم${session.allGovernorates ? ' من جميع المحافظات' : ' في المحافظة المطابقة لهذه الجلسة'}.`
+          ? `تعذّر تحميل العدد الدقيق. سيصل البريد إلى المجموعات المحددة والمشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم ${sessionAudienceDescription(session, language)}.`
+          : `تعذّر تحميل العدد الدقيق. سيصل البريد فقط إلى المشاركين الذين تمت الموافقة عليهم والتحقق من بريدهم ${sessionAudienceDescription(session, language)}.`
         : hasSelectedGroup
-          ? `The exact count could not be loaded. The email will go to the selected groups and approved, verified participants${session.allGovernorates ? ' across all governorates' : ' whose governorate matches this session'}.`
-          : `The exact count could not be loaded. The email will only go to approved, verified participants${session.allGovernorates ? ' across all governorates' : ' whose governorate matches this session'}.`);
+          ? `The exact count could not be loaded. The email will go to the selected groups and approved, verified participants ${sessionAudienceDescription(session, language)}.`
+          : `The exact count could not be loaded. The email will only go to approved, verified participants ${sessionAudienceDescription(session, language)}.`);
   return createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-[2px]">
     <section className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[1.5rem] border border-border bg-background p-6 shadow-2xl sm:p-8" role="alertdialog" aria-modal="true" aria-labelledby="announcement-title">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>

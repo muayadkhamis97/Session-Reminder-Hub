@@ -946,6 +946,7 @@ function normalizeSession<T extends PortalSession>(
     reminderEmailGroupIds,
     accessEmailGroupIds: session.accessEmailGroupIds ?? [],
     allGovernorates: session.allGovernorates ?? false,
+    targetGovernorates: session.targetGovernorates ?? [],
     showZoomLinkImmediately: session.showZoomLinkImmediately ?? false,
     sessionDate,
     startTime:
@@ -1495,7 +1496,10 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
       endTime: parsed.data.endTime,
       cityEn: parsed.data.cityEn,
       cityAr: parsed.data.cityAr,
-      allGovernorates: parsed.data.allGovernorates ?? false,
+      allGovernorates:
+        parsed.data.allGovernorates === true ||
+        (parsed.data.targetGovernorates?.length ?? 0) === 4,
+      targetGovernorates: [...new Set(parsed.data.targetGovernorates ?? [])],
       accessEmailGroupIds,
       deliveryType: parsed.data.deliveryType,
       venueEn: parsed.data.venueEn,
@@ -1550,6 +1554,12 @@ router.patch(
     }
 
     const update: Partial<typeof sessionsTable.$inferInsert> = { ...parsed.data };
+    if (Object.hasOwn(parsed.data, "targetGovernorates")) {
+      const targetGovernorates = [...new Set(parsed.data.targetGovernorates ?? [])];
+      update.targetGovernorates = targetGovernorates;
+      update.allGovernorates =
+        parsed.data.allGovernorates === true || targetGovernorates.length === 4;
+    }
     if (
       Object.hasOwn(parsed.data, "reminderEmailGroupIds") ||
       Object.hasOwn(parsed.data, "reminderEmailGroupId")
@@ -1921,6 +1931,7 @@ router.post("/sessions/:id/viewing", async (req, res): Promise<void> => {
       cityEn: sessionsTable.cityEn,
       cityAr: sessionsTable.cityAr,
       allGovernorates: sessionsTable.allGovernorates,
+      targetGovernorates: sessionsTable.targetGovernorates,
         accessEmailGroupIds: sessionsTable.accessEmailGroupIds,
     })
     .from(sessionsTable)
@@ -2344,6 +2355,7 @@ async function getAnnouncementRecipients(
       id: participantsTable.id,
       name: participantsTable.name,
       email: participantsTable.email,
+      governorate: participantsTable.governorate,
     })
     .from(participantsTable)
     .innerJoin(sessionsTable, eq(sessionsTable.id, session.id))

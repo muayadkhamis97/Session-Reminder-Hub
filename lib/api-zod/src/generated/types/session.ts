@@ -7,6 +7,7 @@
  */
 import type { SessionDeliveryType } from './sessionDeliveryType';
 import type { SessionReminderLeadMinutes } from './sessionReminderLeadMinutes';
+import type { SessionTargetGovernoratesItem } from './sessionTargetGovernoratesItem';
 
 export interface Session {
   id: number;
@@ -31,6 +32,7 @@ export interface Session {
   /** @nullable */
   cityAr: string | null;
   allGovernorates: boolean;
+  targetGovernorates: SessionTargetGovernoratesItem[];
   /** @items.minimum 1 */
   accessEmailGroupIds: number[];
   /** @nullable */

@@ -22,12 +22,25 @@ describe("governorate training access", () => {
     expect(canAccessTraining(null, session)).toBe(false);
     expect(canAccessTraining("Homs", { cityEn: "Aleppo", allGovernorates: false })).toBe(false);
   });
+  it("allows only explicitly selected governorates when a session has a subset audience", () => {
+    const session = {
+      cityEn: "Aleppo",
+      cityAr: "حلب",
+      allGovernorates: false,
+      targetGovernorates: ["Aleppo", "Homs"],
+    };
+    expect(canAccessTraining("Aleppo", session)).toBe(true);
+    expect(canAccessTraining("Homs", session)).toBe(true);
+    expect(canAccessTraining("Damascus", session)).toBe(false);
+    expect(canAccessTraining("Rural Damascus", session)).toBe(false);
+  });
   it("keeps the SQL audience rule aligned with the in-memory access check", () => {
     const query = new PgDialect().sqlToQuery(governorateMatchSql());
     expect(query.sql).toContain("all_governorates");
     expect(query.sql).toContain("participants");
     expect(query.sql).toContain("city_en");
     expect(query.sql).toContain("city_ar");
+    expect(query.sql).toContain("target_governorates");
   });
   it("adds selected email-group membership as an access requirement", () => {
     const query = new PgDialect().sqlToQuery(sessionAudienceMatchSql());

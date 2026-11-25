@@ -217,6 +217,7 @@ describe("participant verification and viewing access", () => {
       descriptionEn: "", descriptionAr: "", sessionDate: "2026-12-01",
       startTime: null, endTime: null, cityEn: "Aleppo", cityAr: "حلب",
       allGovernorates: false,
+      targetGovernorates: [],
       accessEmailGroupIds: [],
       deliveryType: "online", venueEn: null, venueAr: null, startsAt: null,
       recordingUrl: null, zoomUrl: "https://us02web.zoom.us/j/example",
@@ -547,6 +548,42 @@ describe("participant verification and viewing access", () => {
     const response = await request("GET", "/sessions", undefined, { authorization: `Bearer ${accessToken}` });
     expect(response.status).toBe(200);
     expect(((await response.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
+  });
+
+  it("allows a participant from either selected governorate and hides other governorates", async () => {
+    const accessToken = makeToken("two-governorate-training-access");
+    mocks.state.participants = [makeParticipant({
+      governorate: "Homs",
+      accessTokenHash: tokenHash(accessToken),
+    })];
+    mocks.state.sessions.push(
+      {
+        ...mocks.state.sessions[0],
+        id: 8,
+        targetGovernorates: ["Aleppo", "Homs"],
+      },
+      {
+        ...mocks.state.sessions[0],
+        id: 9,
+        targetGovernorates: ["Aleppo", "Damascus"],
+      },
+    );
+
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const hiddenSessionResponse = await request(
+      "GET",
+      "/sessions/9",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+
+    expect(((await listResponse.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([8]);
+    expect(hiddenSessionResponse.status).toBe(404);
   });
 
   it("lets assigned participants from every governorate view an all-governorates session", async () => {

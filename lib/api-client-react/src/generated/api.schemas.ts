@@ -9,6 +9,16 @@ export interface HealthStatus {
   status: string;
 }
 
+export type SessionTargetGovernoratesItem = typeof SessionTargetGovernoratesItem[keyof typeof SessionTargetGovernoratesItem];
+
+
+export const SessionTargetGovernoratesItem = {
+  Aleppo: 'Aleppo',
+  Damascus: 'Damascus',
+  Rural_Damascus: 'Rural Damascus',
+  Homs: 'Homs',
+} as const;
+
 /**
  * @nullable
  */
@@ -53,6 +63,7 @@ export interface Session {
   /** @nullable */
   cityAr: string | null;
   allGovernorates: boolean;
+  targetGovernorates: SessionTargetGovernoratesItem[];
   /** @items.minimum 1 */
   accessEmailGroupIds: number[];
   /** @nullable */
@@ -86,6 +97,16 @@ export interface Session {
   reminderEmailGroupIds: number[];
   createdAt: string;
 }
+
+export type SessionInputTargetGovernoratesItem = typeof SessionInputTargetGovernoratesItem[keyof typeof SessionInputTargetGovernoratesItem];
+
+
+export const SessionInputTargetGovernoratesItem = {
+  Aleppo: 'Aleppo',
+  Damascus: 'Damascus',
+  Rural_Damascus: 'Rural Damascus',
+  Homs: 'Homs',
+} as const;
 
 /**
  * @nullable
@@ -132,6 +153,7 @@ export interface SessionInput {
   /** @nullable */
   cityAr: string | null;
   allGovernorates?: boolean;
+  targetGovernorates?: SessionInputTargetGovernoratesItem[];
   /** @items.minimum 1 */
   accessEmailGroupIds?: number[];
   /** @nullable */
@@ -163,6 +185,16 @@ export interface SessionInput {
   /** @items.minimum 1 */
   reminderEmailGroupIds?: number[];
 }
+
+export type SessionUpdateTargetGovernoratesItem = typeof SessionUpdateTargetGovernoratesItem[keyof typeof SessionUpdateTargetGovernoratesItem];
+
+
+export const SessionUpdateTargetGovernoratesItem = {
+  Aleppo: 'Aleppo',
+  Damascus: 'Damascus',
+  Rural_Damascus: 'Rural Damascus',
+  Homs: 'Homs',
+} as const;
 
 /**
  * @nullable
@@ -209,6 +241,7 @@ export interface SessionUpdate {
   /** @nullable */
   cityAr?: string | null;
   allGovernorates?: boolean;
+  targetGovernorates?: SessionUpdateTargetGovernoratesItem[];
   /** @items.minimum 1 */
   accessEmailGroupIds?: number[];
   /** @nullable */

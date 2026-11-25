@@ -10,6 +10,7 @@ type TrainingLocation = {
   cityEn?: string | null;
   cityAr?: string | null;
   allGovernorates?: boolean | null;
+  targetGovernorates?: string[] | null;
 };
 
 export function canAccessTraining(
@@ -18,6 +19,13 @@ export function canAccessTraining(
 ): boolean {
   const value = governorate?.trim().toLowerCase();
   if (!value) return false;
+  const targetGovernorates = training.targetGovernorates ?? [];
+  if (targetGovernorates.length) {
+    return Boolean(
+      training.allGovernorates ||
+        targetGovernorates.some((target) => target.trim().toLowerCase() === value),
+    );
+  }
   return Boolean(
     training.allGovernorates ||
       [training.cityEn, training.cityAr].some(
@@ -33,8 +41,19 @@ export function governorateMatchSql() {
     and (
       coalesce(${sessionsTable.allGovernorates}, false) = true
       or (
-      lower(trim(${participantsTable.governorate})) = lower(trim(${sessionsTable.cityEn}))
-      or lower(trim(${participantsTable.governorate})) = lower(trim(${sessionsTable.cityAr}))
+        coalesce(cardinality(${sessionsTable.targetGovernorates}), 0) > 0
+        and exists (
+          select 1
+          from unnest(${sessionsTable.targetGovernorates}) as target(governorate)
+          where lower(trim(target.governorate)) = lower(trim(${participantsTable.governorate}))
+        )
+      )
+      or (
+        coalesce(cardinality(${sessionsTable.targetGovernorates}), 0) = 0
+        and (
+          lower(trim(${participantsTable.governorate})) = lower(trim(${sessionsTable.cityEn}))
+          or lower(trim(${participantsTable.governorate})) = lower(trim(${sessionsTable.cityAr}))
+        )
       )
     )
   )`;

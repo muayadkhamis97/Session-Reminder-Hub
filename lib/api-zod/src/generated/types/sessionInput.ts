@@ -7,6 +7,7 @@
  */
 import type { SessionInputDeliveryType } from './sessionInputDeliveryType';
 import type { SessionInputReminderLeadMinutes } from './sessionInputReminderLeadMinutes';
+import type { SessionInputTargetGovernoratesItem } from './sessionInputTargetGovernoratesItem';
 
 export interface SessionInput {
   /** @minLength 1 */
@@ -32,6 +33,7 @@ export interface SessionInput {
   /** @nullable */
   cityAr: string | null;
   allGovernorates?: boolean;
+  targetGovernorates?: SessionInputTargetGovernoratesItem[];
   /** @items.minimum 1 */
   accessEmailGroupIds?: number[];
   /** @nullable */
