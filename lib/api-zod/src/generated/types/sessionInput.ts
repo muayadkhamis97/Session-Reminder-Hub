@@ -34,6 +34,7 @@ export interface SessionInput {
   cityAr: string | null;
   allGovernorates?: boolean;
   targetGovernorates?: SessionInputTargetGovernoratesItem[];
+  publicLinkEnabled?: boolean;
   /** @items.minimum 1 */
   accessEmailGroupIds?: number[];
   /** @nullable */

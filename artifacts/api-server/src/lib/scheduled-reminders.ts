@@ -395,7 +395,7 @@ export async function queueUpcomingParticipantReminderDeliveries(
 export async function retryFailedSessionReminderDeliveries(
   session: Pick<
     typeof sessionsTable.$inferSelect,
-    "id" | "titleEn" | "titleAr" | "startsAt" | "reminderScheduleKey" | "reminderCc"
+    "id" | "titleEn" | "titleAr" | "startsAt" | "reminderScheduleKey" | "reminderCc" | "publicLinkEnabled"
   >,
   additionalCc: string[] = [],
 ): Promise<void> {
@@ -434,6 +434,14 @@ export async function retryFailedSessionReminderDeliveries(
     );
   if (!failedDeliveries.length) return;
 
+  const openedForEmail = !session.publicLinkEnabled;
+  if (openedForEmail) {
+    await db
+      .update(sessionsTable)
+      .set({ publicLinkEnabled: true })
+      .where(eq(sessionsTable.id, sessionId));
+  }
+  let successfulDeliveryCount = 0;
   let gmailCredentials: GmailCredentials;
   try {
     gmailCredentials = await getGmailCredentials();
@@ -453,6 +461,12 @@ export async function retryFailedSessionReminderDeliveries(
       { sessionId, error: message },
       "Could not access Gmail to retry failed reminders",
     );
+    if (openedForEmail) {
+      await db
+        .update(sessionsTable)
+        .set({ publicLinkEnabled: false })
+        .where(eq(sessionsTable.id, sessionId));
+    }
     return;
   }
 
@@ -486,6 +500,7 @@ export async function retryFailedSessionReminderDeliveries(
           ...additionalCc,
         ]),
       );
+      successfulDeliveryCount += 1;
       await db
         .update(reminderDeliveriesTable)
         .set({ status: "sent", sentAt: new Date(), errorMessage: null })
@@ -501,6 +516,12 @@ export async function retryFailedSessionReminderDeliveries(
         "Could not retry scheduled participant reminder",
       );
     }
+  }
+  if (openedForEmail && successfulDeliveryCount === 0) {
+    await db
+      .update(sessionsTable)
+      .set({ publicLinkEnabled: false })
+      .where(eq(sessionsTable.id, sessionId));
   }
 }
 
@@ -660,6 +681,15 @@ export async function deliverDueReminders(): Promise<void> {
         ),
       );
 
+    const openedForEmail = dueDeliveries.length > 0 && !session.publicLinkEnabled;
+    if (openedForEmail) {
+      await db
+        .update(sessionsTable)
+        .set({ publicLinkEnabled: true })
+        .where(eq(sessionsTable.id, session.id));
+      session.publicLinkEnabled = true;
+    }
+    let successfulDeliveryCount = 0;
     for (const delivery of dueDeliveries) {
       const [claimed] = await db
         .update(reminderDeliveriesTable)
@@ -687,6 +717,7 @@ export async function deliverDueReminders(): Promise<void> {
             startsAt: session.startsAt,
           }, gmailCredentials.senderEmail, parseCcRecipients(session.reminderCc)),
         );
+        successfulDeliveryCount += 1;
         await db
           .update(reminderDeliveriesTable)
           .set({ status: "sent", sentAt: new Date(), errorMessage: null })
@@ -706,6 +737,13 @@ export async function deliverDueReminders(): Promise<void> {
           "Could not send scheduled participant reminder",
         );
       }
+    }
+    if (openedForEmail && successfulDeliveryCount === 0) {
+      await db
+        .update(sessionsTable)
+        .set({ publicLinkEnabled: false })
+        .where(eq(sessionsTable.id, session.id));
+      session.publicLinkEnabled = false;
     }
   }
 }

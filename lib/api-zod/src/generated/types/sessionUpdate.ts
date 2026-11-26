@@ -34,6 +34,7 @@ export interface SessionUpdate {
   cityAr?: string | null;
   allGovernorates?: boolean;
   targetGovernorates?: SessionUpdateTargetGovernoratesItem[];
+  publicLinkEnabled?: boolean;
   /** @items.minimum 1 */
   accessEmailGroupIds?: number[];
   /** @nullable */

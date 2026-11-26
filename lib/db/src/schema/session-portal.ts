@@ -28,6 +28,7 @@ export const sessionsTable = pgTable(
     cityAr: text("city_ar"),
     allGovernorates: boolean("all_governorates").notNull().default(false),
     targetGovernorates: text("target_governorates").array().notNull().default([]),
+    publicLinkEnabled: boolean("public_link_enabled").notNull().default(false),
     accessEmailGroupIds: integer("access_email_group_ids").array().notNull().default([]),
     deliveryType: text("delivery_type"),
     venueEn: text("venue_en"),

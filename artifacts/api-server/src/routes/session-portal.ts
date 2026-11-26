@@ -87,6 +87,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or,
 import {
   Router,
   type IRouter,
+  type NextFunction,
   type RequestHandler,
 } from "express";
 import {
@@ -892,7 +893,29 @@ const requireParticipantOrAdmin: RequestHandler = async (req, res, next) => {
     next();
     return;
   }
-  await requireAdmin(req, res, next);
+  const rawSessionId = req.params.id;
+  const sessionId = typeof rawSessionId === "string" ? Number(rawSessionId) : NaN;
+  if (req.method === "GET" && Number.isSafeInteger(sessionId) && sessionId > 0) {
+    const [session] = await db
+      .select({ publicLinkEnabled: sessionsTable.publicLinkEnabled })
+      .from(sessionsTable)
+      .where(eq(sessionsTable.id, sessionId))
+      .limit(1);
+    if (session?.publicLinkEnabled) {
+      res.locals.publicSessionAccess = true;
+      next();
+      return;
+    }
+  }
+  const adminNext: NextFunction = (error) => {
+    if (error) {
+      next(error);
+      return;
+    }
+    res.locals.isPortalAdmin = true;
+    next();
+  };
+  await requireAdmin(req, res, adminNext);
 };
 
 const SESSION_TIME_ZONE = "Asia/Damascus";
@@ -947,6 +970,7 @@ function normalizeSession<T extends PortalSession>(
     accessEmailGroupIds: session.accessEmailGroupIds ?? [],
     allGovernorates: session.allGovernorates ?? false,
     targetGovernorates: session.targetGovernorates ?? [],
+    publicLinkEnabled: session.publicLinkEnabled ?? false,
     showZoomLinkImmediately: session.showZoomLinkImmediately ?? false,
     sessionDate,
     startTime:
@@ -1410,8 +1434,14 @@ router.get(
     const participant = res.locals.participant as
       | { id: number; email: string; governorate: string | null; isPortalAdmin?: boolean }
       | undefined;
-    const isRestrictedParticipant = Boolean(participant && !participant.isPortalAdmin);
-    if (participant && !participant.isPortalAdmin) {
+    const isPortalAdmin = Boolean(participant?.isPortalAdmin || res.locals.isPortalAdmin);
+    const publicSessionAccess = Boolean(session.publicLinkEnabled);
+    if (!isPortalAdmin && !participant && !publicSessionAccess) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+    const isRestrictedParticipant = !isPortalAdmin && (Boolean(participant) || publicSessionAccess);
+    if (participant && !isPortalAdmin && !publicSessionAccess) {
       const canAccessGroups = await participantCanAccessSessionGroups(participant, session);
       if (
         !canAccessTraining(participant.governorate, session) ||
@@ -1500,6 +1530,7 @@ router.post("/sessions", requireAdmin, async (req, res): Promise<void> => {
         parsed.data.allGovernorates === true ||
         (parsed.data.targetGovernorates?.length ?? 0) === 4,
       targetGovernorates: [...new Set(parsed.data.targetGovernorates ?? [])],
+      publicLinkEnabled: parsed.data.publicLinkEnabled ?? false,
       accessEmailGroupIds,
       deliveryType: parsed.data.deliveryType,
       venueEn: parsed.data.venueEn,
@@ -1559,6 +1590,9 @@ router.patch(
       update.targetGovernorates = targetGovernorates;
       update.allGovernorates =
         parsed.data.allGovernorates === true || targetGovernorates.length === 4;
+    }
+    if (Object.hasOwn(parsed.data, "publicLinkEnabled")) {
+      update.publicLinkEnabled = parsed.data.publicLinkEnabled ?? false;
     }
     if (
       Object.hasOwn(parsed.data, "reminderEmailGroupIds") ||
@@ -2801,6 +2835,13 @@ router.post(
       res.status(500).json({ error: "Could not record announcement recipients." });
       return;
     }
+    const openedForEmail = recipients.length > 0 && !session.publicLinkEnabled;
+    if (openedForEmail) {
+      await db
+        .update(sessionsTable)
+        .set({ publicLinkEnabled: true })
+        .where(eq(sessionsTable.id, session.id));
+    }
 
     let sent = 0;
     let failed = 0;
@@ -2868,6 +2909,12 @@ router.post(
         status: deliveryStatus,
         failureReason,
       });
+    }
+    if (openedForEmail && sent === 0) {
+      await db
+        .update(sessionsTable)
+        .set({ publicLinkEnabled: false })
+        .where(eq(sessionsTable.id, session.id));
     }
 
     const result = SendAnnouncementResponse.parse({

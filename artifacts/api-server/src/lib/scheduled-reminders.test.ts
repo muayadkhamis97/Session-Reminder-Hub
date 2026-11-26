@@ -317,6 +317,7 @@ function schedule(startsAt: Date, leadMinutes = 60) {
     reminderEnabled: true,
     reminderLeadMinutes: leadMinutes,
     reminderScheduleKey: scheduleKey,
+    publicLinkEnabled: false,
     startsAt,
     reminderCc: null,
   };
@@ -434,12 +435,19 @@ function createSelectBuilder() {
   return builder;
 }
 
-function createUpdateBuilder() {
+function createUpdateBuilder(table?: unknown) {
   let values: Record<string, unknown> = {};
   let applied = false;
   const apply = () => {
     if (applied) return [];
     applied = true;
+
+    if (table === sessionsTable) {
+      for (const session of mocks.state.sessions) {
+        Object.assign(session, values);
+      }
+      return [];
+    }
 
     if (values.status === "sending") {
       const pendingDelivery = mocks.state.deliveries.find(
@@ -460,7 +468,7 @@ function createUpdateBuilder() {
       values = nextValues;
       return builder;
     },
-    where() {
+    where(_condition?: unknown) {
       return builder;
     },
     returning() {
@@ -541,7 +549,7 @@ beforeEach(() => {
       },
     };
   });
-  mocks.update.mockImplementation(() => createUpdateBuilder());
+  mocks.update.mockImplementation((table: unknown) => createUpdateBuilder(table));
   mocks.delete.mockImplementation(() => ({
     where: async () => [],
   }));
@@ -602,6 +610,28 @@ describe("scheduled session reminders", () => {
     expect(getCcHeader(mocks.sendGmailMessage.mock.calls.at(-1)![1])).toBe(
       "lead@example.org, partner@example.org",
     );
+    expect(currentSession.publicLinkEnabled).toBe(true);
+  });
+
+  it("keeps a session link closed when every scheduled reminder fails", async () => {
+    const currentSession = schedule(new Date(now.getTime() + 30 * 60_000));
+    mocks.state.sessions = [currentSession];
+    mocks.state.deliveries = [
+      makeDelivery(
+        currentSession.id,
+        currentSession.reminderScheduleKey as string,
+        getReminderScheduledFor(
+          currentSession.startsAt as Date,
+          currentSession.reminderLeadMinutes as number,
+        ),
+      ),
+    ];
+    mocks.sendGmailMessage.mockRejectedValueOnce(new Error("mailbox unavailable"));
+
+    await deliverDueReminders();
+
+    expect(currentSession.publicLinkEnabled).toBe(false);
+    expect(mocks.state.deliveries[0].status).toBe("failed");
   });
 
   it("combines saved and one-time CC recipients without duplicates on retry", async () => {
@@ -609,6 +639,7 @@ describe("scheduled session reminders", () => {
       ...schedule(new Date(now.getTime() + 30 * 60_000)),
       reminderCc: "Saved@Example.org, shared@example.org",
     };
+    mocks.state.sessions = [currentSession];
     mocks.state.deliveryReadStatus = "failed";
     mocks.state.claimExpectedStatus = "failed";
     mocks.state.deliveries = [
@@ -634,6 +665,7 @@ describe("scheduled session reminders", () => {
     expect(getCcHeader(mocks.sendGmailMessage.mock.calls[0][1])).toBe(
       "saved@example.org, shared@example.org, once@example.org",
     );
+    expect(currentSession.publicLinkEnabled).toBe(true);
   });
 
   it("recovers stale sends and retries a delivery only once", async () => {

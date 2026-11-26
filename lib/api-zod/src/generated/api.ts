@@ -43,6 +43,7 @@ export const ListSessionsResponseItem = zod.object({
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])),
+  "publicLinkEnabled": zod.boolean(),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
@@ -71,6 +72,7 @@ export const createSessionBodySessionDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}
 export const createSessionBodyStartTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyEndTimeRegExp = new RegExp('^([01][0-9]|2[0-3]):[0-5][0-9]$');
 export const createSessionBodyAllGovernoratesDefault = false;
+export const createSessionBodyPublicLinkEnabledDefault = false;
 export const createSessionBodyAccessEmailGroupIdsDefault = [];
 export const createSessionBodyZoomUrlMax = 2048;
 
@@ -92,6 +94,7 @@ export const CreateSessionBody = zod.object({
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean().default(createSessionBodyAllGovernoratesDefault),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])).optional(),
+  "publicLinkEnabled": zod.boolean().default(createSessionBodyPublicLinkEnabledDefault),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)).default(createSessionBodyAccessEmailGroupIdsDefault),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
@@ -129,6 +132,7 @@ export const CreateSessionResponse = zod.object({
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])),
+  "publicLinkEnabled": zod.boolean(),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
@@ -177,6 +181,7 @@ export const GetSessionResponse = zod.object({
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])),
+  "publicLinkEnabled": zod.boolean(),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
@@ -228,6 +233,7 @@ export const UpdateSessionBody = zod.object({
   "cityAr": zod.string().nullish(),
   "allGovernorates": zod.boolean().optional(),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])).optional(),
+  "publicLinkEnabled": zod.boolean().optional(),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)).optional(),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullish(),
   "venueEn": zod.string().nullish(),
@@ -265,6 +271,7 @@ export const UpdateSessionResponse = zod.object({
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])),
+  "publicLinkEnabled": zod.boolean(),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),
@@ -417,6 +424,7 @@ export const GetAdminOverviewResponse = zod.object({
   "cityAr": zod.string().nullable(),
   "allGovernorates": zod.boolean(),
   "targetGovernorates": zod.array(zod.enum(['Aleppo', 'Damascus', 'Rural Damascus', 'Homs'])),
+  "publicLinkEnabled": zod.boolean(),
   "accessEmailGroupIds": zod.array(zod.number().int().min(1)),
   "deliveryType": zod.union([zod.literal('online'),zod.literal('in-person'),zod.literal(null)]).nullable(),
   "venueEn": zod.string().nullable(),

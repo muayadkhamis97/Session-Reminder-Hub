@@ -218,6 +218,7 @@ describe("participant verification and viewing access", () => {
       startTime: null, endTime: null, cityEn: "Aleppo", cityAr: "حلب",
       allGovernorates: false,
       targetGovernorates: [],
+      publicLinkEnabled: false,
       accessEmailGroupIds: [],
       deliveryType: "online", venueEn: null, venueAr: null, startsAt: null,
       recordingUrl: null, zoomUrl: "https://us02web.zoom.us/j/example",
@@ -548,6 +549,50 @@ describe("participant verification and viewing access", () => {
     const response = await request("GET", "/sessions", undefined, { authorization: `Bearer ${accessToken}` });
     expect(response.status).toBe(200);
     expect(((await response.json()) as Array<{ id: number }>).map((item) => item.id)).toEqual([7]);
+  });
+
+  it("allows anyone with an enabled session link to open only that session", async () => {
+    mocks.state.sessions[0].publicLinkEnabled = true;
+
+    const detailResponse = await request("GET", "/sessions/7");
+    const listResponse = await request("GET", "/sessions");
+    const session = (await detailResponse.json()) as {
+      id: number;
+      publicLinkEnabled: boolean;
+      zoomUrl: string | null;
+    };
+
+    expect(detailResponse.status).toBe(200);
+    expect(session).toMatchObject({
+      id: 7,
+      publicLinkEnabled: true,
+      zoomUrl: null,
+    });
+    expect(listResponse.status).toBe(403);
+  });
+
+  it("lets a participant open a public session outside their governorate without listing it", async () => {
+    const accessToken = makeToken("public-link-out-of-governorate");
+    mocks.state.sessions[0].publicLinkEnabled = true;
+    mocks.state.participants = [
+      makeParticipant({ governorate: "Homs", accessTokenHash: tokenHash(accessToken) }),
+    ];
+
+    const detailResponse = await request(
+      "GET",
+      "/sessions/7",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+    const listResponse = await request(
+      "GET",
+      "/sessions",
+      undefined,
+      { authorization: `Bearer ${accessToken}` },
+    );
+
+    expect(detailResponse.status).toBe(200);
+    expect(await listResponse.json()).toEqual([]);
   });
 
   it("allows a participant from either selected governorate and hides other governorates", async () => {

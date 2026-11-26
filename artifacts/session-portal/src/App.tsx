@@ -667,7 +667,7 @@ function SessionPage() {
   const [zoomClock, setZoomClock] = useState(() => Date.now());
   const sessionQuery = useGetSession(id, {
     query: {
-      enabled: hasAccess && Number.isFinite(id) && id > 0,
+      enabled: Number.isFinite(id) && id > 0,
       queryKey: getGetSessionQueryKey(id),
       refetchInterval: 30_000,
       refetchOnMount: 'always',
@@ -719,7 +719,8 @@ function SessionPage() {
   const delivery = session ? getSessionDeliveryType(session, language) : '';
   const venue = session ? getSessionVenue(session, language) : '';
   const embedUrl = session?.recordingUrl?.replace(/\/view(?:\?.*)?$/, '/preview') || '';
-  if (!hasAccess) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
+  if (sessionQuery.isLoading) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-20"><div className="h-10 w-2/3 animate-pulse rounded bg-secondary" /><div className="mt-8 aspect-video animate-pulse rounded-3xl bg-secondary" /></div></PageFrame>;
+  if (!hasAccess && (sessionQuery.isError || !session?.publicLinkEnabled)) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
     <main className="mx-auto flex min-h-[55vh] max-w-3xl flex-col items-center justify-center px-5 py-16 text-center" data-testid="status-session-access-required">
       <span className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary text-primary"><LockKeyhole size={22} /></span>
       <h1 className={`mt-5 text-2xl font-semibold tracking-tight ${language === 'ar' ? 'font-arabic' : ''}`}>{t.approvalRequired}</h1>
@@ -727,7 +728,6 @@ function SessionPage() {
       <Link href="/" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-xs font-semibold text-primary-foreground no-underline">{language === 'ar' ? 'العودة إلى التسجيل' : 'Back to registration'} <ArrowRight size={14} className={language === 'ar' ? 'rotate-180' : ''} /></Link>
     </main>
   </PageFrame>;
-  if (sessionQuery.isLoading) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-20"><div className="h-10 w-2/3 animate-pulse rounded bg-secondary" /><div className="mt-8 aspect-video animate-pulse rounded-3xl bg-secondary" /></div></PageFrame>;
   if (sessionQuery.isError || !session) return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}><div className="mx-auto max-w-4xl px-5 py-14"><ErrorLine language={language} onRetry={() => void sessionQuery.refetch()} /></div></PageFrame>;
   return <PageFrame language={language} onToggle={toggleLanguage} dir={dir}>
     <main className="mx-auto max-w-[1120px] px-5 pb-16 pt-7 md:px-10 md:pt-12">
@@ -1037,6 +1037,7 @@ function AdminArea({ language }: { language: Language }) {
       cityAr: selectedCity?.ar ?? null,
       allGovernorates: targetGovernorates.length === PORTAL_GOVERNORATES.length,
       targetGovernorates: targetGovernorates as SessionInput['targetGovernorates'],
+      publicLinkEnabled: form.get('publicLinkEnabled') === 'on',
       accessEmailGroupIds: form.getAll('accessEmailGroupIds').map(Number).filter(Number.isFinite),
       deliveryType,
       venueEn: String(form.get('venueEn') || '').trim() || null,
@@ -1586,6 +1587,7 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
   });
   const [governorateError, setGovernorateError] = useState(false);
   const allGovernorates = selectedGovernorates.length === PORTAL_GOVERNORATES.length;
+  const [publicLinkEnabled, setPublicLinkEnabled] = useState(session?.publicLinkEnabled ?? false);
   const selectedGovernorateLabels = selectedGovernorates.map((target) => {
     const match = PORTAL_GOVERNORATES.find((item) => item.en === target);
     return isAr ? match?.ar ?? target : match?.en ?? target;
@@ -1686,10 +1688,28 @@ function SessionEditor({ session, language, pending, onClose, onSubmit }: { sess
           />
           <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
             {isAr
-              ? 'يجب أن يكون المشارك معتمدًا ومتحققًا من بريده، وأن يكون عضوًا في مجموعة محددة ومن المحافظة المسموح بها أعلاه. جهات الاتصال البريدية الخارجية تحتاج إلى التسجيل والموافقة قبل عرض الجلسة.'
-              : 'Participants must be approved and email-verified, belong to at least one selected group, and meet the governorate rule above. External email contacts must register and be approved before they can view sessions.'}
+              ? 'عند إيقاف الرابط العام، يجب أن يكون المشارك معتمدًا ومتحققًا من بريده، وعضوًا في مجموعة محددة ومن المحافظات المختارة. جهات الاتصال الخارجية تحتاج إلى التسجيل والموافقة.'
+              : 'When public-link access is off, participants must be approved, email-verified, in a selected group, and from a selected governorate. External contacts must register and be approved.'}
           </p>
         </div>
+        <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm font-semibold text-amber-950">
+          <input
+            type="checkbox"
+            name="publicLinkEnabled"
+            checked={publicLinkEnabled}
+            onChange={(event) => setPublicLinkEnabled(event.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-primary"
+            data-testid="checkbox-session-public-link"
+          />
+          <span>
+            {isAr ? 'السماح لأي شخص لديه رابط الجلسة بالدخول' : 'Anyone with the session link can open it'}
+            <span className="mt-1 block text-[10px] font-normal leading-5 text-amber-900/80">
+              {isAr
+                ? 'لا يلزم التسجيل أو الموافقة أو الانتماء إلى محافظة أو مجموعة. إرسال بريد عن الجلسة يفتح الرابط تلقائيًا، ويمكن إعادة توجيهه.'
+                : 'No registration, approval, governorate, or group membership is required. Sending a session email opens the link automatically; recipients can forward it.'}
+            </span>
+          </span>
+        </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-medium">{isAr ? 'طريقة الحضور' : 'Delivery type'}</span><select name="deliveryType" defaultValue={session?.deliveryType || ''} className="h-11 w-full rounded-xl border border-input bg-card px-3 text-sm"><option value="">{isAr ? 'غير محدد' : 'Not specified'}</option><option value="online">{isAr ? 'عن بُعد' : 'Online'}</option><option value="in-person">{isAr ? 'حضوري' : 'In person'}</option></select></label>
           <span className="hidden sm:block" />
@@ -2128,6 +2148,11 @@ function AnnouncementConfirm({ session, kind, language, pending, onCancel, onCon
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#fff1f2] text-primary">{kind === 'reminder' ? <Bell size={18} /> : <Send size={18} />}</span>
       <h2 id="announcement-title" className={`mt-5 text-xl font-semibold tracking-[-.04em] ${isAr ? 'font-arabic' : ''}`}>{kind === 'reminder' ? (isAr ? 'إرسال تذكير بالبريد؟' : 'Send a session reminder?') : (isAr ? 'إرسال إعلان التسجيل؟' : 'Announce the recording?')}</h2>
       <p role={countLoading || countUnavailable ? 'status' : undefined} className={`mt-3 text-sm leading-6 text-muted-foreground ${isAr ? 'font-arabic' : ''}`}>{recipientMessage}</p>
+       <p className={`mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950 ${isAr ? 'font-arabic' : ''}`} data-testid="text-session-email-public-access-warning">
+         {isAr
+           ? 'بعد نجاح إرسال بريد واحد على الأقل، يمكن لأي شخص لديه رابط الجلسة فتح هذه الجلسة فقط، حتى إذا تمت إعادة توجيه الرابط.'
+           : 'After at least one email is sent, anyone with the session link can open this session only, including people who receive a forwarded link.'}
+       </p>
       <div className="mt-4 rounded-xl bg-secondary/70 p-4"><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-muted-foreground">{isAr ? 'الجلسة' : 'SESSION'}</p><p className="mt-1 text-sm font-semibold">{isAr ? session.titleAr : session.titleEn}</p><p className="mt-1 text-xs text-muted-foreground">{formatSessionSchedule(session, language)}</p></div>
       <div className="mt-4">
         {emailGroups.isError

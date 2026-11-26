@@ -350,6 +350,7 @@ describe("session announcement recipient count", () => {
       { sendId: 51, participantId: null, name: null, email: "second@example.com", status: "pending" },
     ]);
     expect(mocks.state.updateValues).toEqual([
+      { publicLinkEnabled: true },
       { status: "failed", errorMessage: "Gmail could not send this announcement. Check the connected mailbox and retry." },
       { status: "sent", errorMessage: null },
       { status: "sent", errorMessage: null },

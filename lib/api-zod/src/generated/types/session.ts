@@ -33,6 +33,7 @@ export interface Session {
   cityAr: string | null;
   allGovernorates: boolean;
   targetGovernorates: SessionTargetGovernoratesItem[];
+  publicLinkEnabled: boolean;
   /** @items.minimum 1 */
   accessEmailGroupIds: number[];
   /** @nullable */
