@@ -1,19 +1,25 @@
-import { PairCard, SlidePage } from '@/components/DeckPrimitives';
+import { PairRow, SlidePage } from '@/components/DeckPrimitives';
+
+const base = import.meta.env.BASE_URL;
 
 export default function Slide03() {
   return (
-    <SlidePage titleEn="Two connected experiences" titleAr="تجربتان متكاملتان">
-      <div className="pair-grid">
-        <PairCard
-          accent="red"
-          english="Participants request access, find eligible sessions, and watch recordings."
-          arabic="يطلب المشاركون الوصول ويطّلعون على الجلسات المتاحة ويشاهدون التسجيلات."
+    <SlidePage titleEn="The participant experience">
+      <div className="screenshot-content">
+        <img
+          src={`${base}portal-home.jpg`}
+          alt="Participant portal home page with registration form"
+          crossOrigin="anonymous"
+          className="product-screenshot"
         />
-        <PairCard
-          accent="teal"
-          english="Administrators manage sessions, participants, communications, and viewing reports."
-          arabic="يدير المسؤولون الجلسات والمشاركين والتواصل وتقارير المشاهدة."
-        />
+        <div className="screenshot-copy">
+          <PairRow
+            english="Request access, then find eligible sessions and recordings in one place."
+          />
+          <PairRow
+            english="The portal supports Arabic and English."
+          />
+        </div>
       </div>
     </SlidePage>
   );

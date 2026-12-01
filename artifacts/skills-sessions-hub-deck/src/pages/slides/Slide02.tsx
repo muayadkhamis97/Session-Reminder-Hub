@@ -2,17 +2,15 @@ import { PairCard, SlidePage } from '@/components/DeckPrimitives';
 
 export default function Slide02() {
   return (
-    <SlidePage titleEn="One platform for the session journey" titleAr="منصة واحدة لمسار الجلسة">
+    <SlidePage titleEn="One platform, two experiences">
       <div className="pair-grid">
         <PairCard
           accent="red"
-          english="Coordinate session access, communication, and recordings in one portal."
-          arabic="إدارة الوصول إلى الجلسات والتواصل والتسجيلات من بوابة واحدة."
+          english="Participants register, access sessions, and watch recordings."
         />
         <PairCard
           accent="teal"
-          english="Support participants and program administrators."
-          arabic="خدمة المشاركين ومسؤولي البرنامج."
+          english="Admins manage sessions, people, access, and follow-up."
         />
       </div>
     </SlidePage>

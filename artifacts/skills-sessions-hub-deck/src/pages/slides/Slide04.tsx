@@ -1,12 +1,28 @@
-import { SequenceStep, SlidePage } from '@/components/DeckPrimitives';
+import { PairRow, SlidePage } from '@/components/DeckPrimitives';
+
+const base = import.meta.env.BASE_URL;
 
 export default function Slide04() {
   return (
-    <SlidePage titleEn="A clear path to participant access" titleAr="خطوات واضحة لوصول المشارك">
-      <div className="sequence-grid">
-        <SequenceStep step="01" english="Register with name and email." arabic="التسجيل بالاسم والبريد الإلكتروني." />
-        <SequenceStep step="02" english="Program admins review the request and assign a governorate." arabic="يراجع مسؤولو البرنامج الطلب ويحددون المحافظة." />
-        <SequenceStep step="03" english="After approval, the participant receives an access link by email and verifies the address." arabic="بعد الموافقة، يتلقى المشارك رابط الدخول عبر البريد ويتحقق من عنوانه." />
+    <SlidePage titleEn="Sessions in one place">
+      <div className="screenshot-content">
+        <img
+          src={`${base}session-detail.jpg`}
+          alt="Session detail page with schedule, location, and recording area"
+          crossOrigin="anonymous"
+          className="product-screenshot product-screenshot--session"
+        />
+        <div className="screenshot-copy">
+          <PairRow
+            english="Session pages show the schedule, city, and format."
+          />
+          <PairRow
+            english="A sent session email enables direct access for anyone with that link."
+          />
+          <PairRow
+            english="Zoom and recordings appear there when available."
+          />
+        </div>
       </div>
     </SlidePage>
   );

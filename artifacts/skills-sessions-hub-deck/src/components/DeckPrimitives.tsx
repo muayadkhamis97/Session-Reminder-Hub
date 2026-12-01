@@ -4,7 +4,7 @@ const base = import.meta.env.BASE_URL;
 
 type SlidePageProps = {
   titleEn: string;
-  titleAr: string;
+  titleAr?: string;
   tone?: 'light' | 'red';
   variant?: 'standard' | 'cover' | 'closing';
   watermark?: boolean;
@@ -23,7 +23,7 @@ export function SlidePage({
   const variantClass = variant === 'standard' ? '' : `page-stage--${variant}`;
 
   return (
-    <div className={`page-stage ${toneClass} ${variantClass}`}>
+    <div className={`page-stage w-screen h-screen overflow-hidden relative ${toneClass} ${variantClass}`}>
       {watermark && (
         <img
           src={`${base}jusoor-mark.png`}
@@ -43,8 +43,12 @@ export function SlidePage({
       </div>
       <header className="page-title">
         <h1 className="page-title-en" dir="ltr">{titleEn}</h1>
-        <span className="page-title-separator" aria-hidden="true">|</span>
-        <h1 className="page-title-ar" dir="rtl">{titleAr}</h1>
+        {titleAr && (
+          <>
+            <span className="page-title-separator" aria-hidden="true">|</span>
+            <h1 className="page-title-ar" dir="rtl">{titleAr}</h1>
+          </>
+        )}
       </header>
       <main className="page-content">{children}</main>
     </div>
@@ -53,16 +57,20 @@ export function SlidePage({
 
 type BilingualCopyProps = {
   english: string;
-  arabic: string;
+  arabic?: string;
   accent?: 'red' | 'teal';
 };
 
 export function PairRow({ english, arabic }: BilingualCopyProps) {
   return (
-    <div className="pair-row">
+    <div className={`pair-row ${arabic ? '' : 'pair-row--english'}`}>
       <p dir="ltr">{english}</p>
-      <span className="pair-divider" aria-hidden="true">/</span>
-      <p className="arabic-copy" dir="rtl">{arabic}</p>
+      {arabic && (
+        <>
+          <span className="pair-divider" aria-hidden="true">/</span>
+          <p className="arabic-copy" dir="rtl">{arabic}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -71,10 +79,14 @@ export function PairCard({ english, arabic, accent }: BilingualCopyProps) {
   const accentClass = accent ? `pair-card--${accent}` : '';
 
   return (
-    <div className={`pair-card ${accentClass}`}>
+    <div className={`pair-card ${accentClass} ${arabic ? '' : 'pair-card--english'}`}>
       <p dir="ltr">{english}</p>
-      <span className="pair-divider" aria-hidden="true">/</span>
-      <p className="arabic-copy" dir="rtl">{arabic}</p>
+      {arabic && (
+        <>
+          <span className="pair-divider" aria-hidden="true">/</span>
+          <p className="arabic-copy" dir="rtl">{arabic}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -85,10 +97,14 @@ export function SequenceStep({ step, english, arabic }: SequenceStepProps) {
   return (
     <div className="sequence-step">
       <span className="sequence-number">{step}</span>
-      <div className="sequence-copy">
+      <div className={`sequence-copy ${arabic ? '' : 'sequence-copy--english'}`}>
         <p dir="ltr">{english}</p>
-        <span className="pair-divider" aria-hidden="true">/</span>
-        <p className="arabic-copy" dir="rtl">{arabic}</p>
+        {arabic && (
+          <>
+            <span className="pair-divider" aria-hidden="true">/</span>
+            <p className="arabic-copy" dir="rtl">{arabic}</p>
+          </>
+        )}
       </div>
     </div>
   );
