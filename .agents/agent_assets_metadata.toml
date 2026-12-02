@@ -6,3 +6,9 @@ id = "rU6awvSlBrqwI1DAnbuHR"
 uri = "file://.local/outputs/Skills-to-work-Sessions-Hub.pptx"
 type = "slides"
 title = "Skills to work Sessions Hub.pptx"
+
+[[outputs]]
+id = "v7ZjA0mWkBHJCbPNrD00D"
+uri = "file://.local/outputs/Skills-to-work-Sessions-Hub.pdf"
+type = "pdf"
+title = "Skills to work Sessions Hub.pdf"
